@@ -8,8 +8,9 @@ borrado más alta), no solo el árbol neto. Permitido: _contexto/, <PRY>/context
 <PRY>/indice.md con cambios solo dentro de «## Referencia», donde <PRY> es un código de proyecto de tres mayúsculas
 (POS, SIG, ECO, DEV, ALI). Rechaza borrados, privado/ y las carpetas del propietario sin distinguir mayúsculas, y todo lo
 que no sea un archivo normal (enlaces simbólicos, submódulos). Rechaza también <PRY>/referencia/antigravity/: son las
-skills de Antigravity, instrucciones para otro agente, y solo cambian por un PR del propietario (ORD-POS-179). Sale con
-0 si todo está permitido y con 1 si no (o si no puede comprobarlo). Solo lee.
+skills de Antigravity, instrucciones para otro agente, y nunca cambian por commit directo (ORD-POS-179). Cambian por un
+PR, que puede abrir una sesión de agente y solo fusiona el propietario (ORD-POS-182): este script no revisa ese PR, solo
+lo que está por subirse a main. Sale con 0 si todo está permitido y con 1 si no (o si no puede comprobarlo). Solo lee.
 Zonas: docs/notas.md, «Escritura directa limitada (POS · Ideas)» y «Skills de Antigravity».
 """
 import argparse
@@ -21,7 +22,8 @@ import unicodedata
 CARPETAS_PROPIETARIO = ("ideas", "decisiones", "hallazgos", "revisiones")
 # Tramos segundo y tercero de las skills de Antigravity (<PRY>/referencia/antigravity/), ya reducidos a su esqueleto.
 SKILLS_ANTIGRAVITY = ("referencia", "antigravity")
-MOTIVO_SKILLS = "skills de Antigravity (solo por PR del propietario)"
+# El motivo nombra la vía que sí hay (ORD-POS-182): un PR, de una sesión de agente o del propietario, que fusiona él.
+MOTIVO_SKILLS = "skills de Antigravity (solo por PR; solo el propietario fusiona)"
 SECCION_PERMITIDA = "## Referencia"
 MODOS_ARCHIVO = ("100644", "100755")
 MODOS_NOMBRE = {"120000": "enlace simbólico", "160000": "submódulo"}

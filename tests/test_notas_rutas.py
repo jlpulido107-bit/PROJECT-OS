@@ -31,7 +31,7 @@ BASE = {
     "privado/secreto.md": "No leer\n",
     "00-entrada/captura.md": "Captura\n",
 }
-SKILLS = "skills de Antigravity (solo por PR del propietario)"
+SKILLS = "skills de Antigravity (solo por PR; solo el propietario fusiona)"
 FUERA = "fuera de las zonas permitidas"
 # ORD-POS-179, una fila por ruta: el motivo con el que se rechaza, o None si sigue permitida.
 RUTAS_ANTIGRAVITY = {
@@ -62,11 +62,17 @@ RUTAS_ANTIGRAVITY = {
     "POS/referencia/tema/antigravity/nota.md": None,
     "_contexto/glosario.md": None,
     "POS/contexto.md": None,
-    # Siguen fuera, como antes: la cola de encargos, su archivo y las plantillas.
+    # Siguen fuera, como antes: la cola de encargos, su archivo (el definitivo, ORD-POS-182) y las plantillas.
     "POS/encargos/ENC-001.md": FUERA,
     "POS/archivo/encargos/ENC-001.md": FUERA,
+    "POS/archivo/encargos/2026/ENC-002.md": FUERA,
+    "ECO/archivo/encargos/ENC-001.md": FUERA,
     "_plantillas/Entrega-Antigravity.md": FUERA,
 }
+# ORD-POS-182: las rutas de la carpeta real, las que lleva un PR. Sin las variantes de mayúsculas o con caracteres
+# invisibles, que aquí sí se escriben en disco y en una Mac serían la misma carpeta.
+RUTAS_POR_PR = [ruta for ruta in RUTAS_ANTIGRAVITY if ruta.split("/")[0] in ("POS", "SIG", "ECO", "DEV", "ALI")
+                and ruta.split("/")[1:3] == ["referencia", "antigravity"]]
 ENTORNO = {**os.environ, "GIT_AUTHOR_NAME": "Prueba", "GIT_AUTHOR_EMAIL": "prueba@example.invalid",
            "GIT_COMMITTER_NAME": "Prueba", "GIT_COMMITTER_EMAIL": "prueba@example.invalid"}
 
@@ -103,6 +109,22 @@ class TestNotasRutas(unittest.TestCase):
         entradas = "".join(f"100644 {blob}\t{ruta}\n" for ruta in rutas)
         self.git(self.notas, "update-index", "--add", "--index-info", entrada=entradas.encode("utf-8"))
         self.git(self.notas, "commit", "-q", "-m", "rutas")
+
+    def rama_de_pr(self, rama, rutas):
+        """Lo que hace una sesión de agente: una rama desde main con las rutas, subida a origin sin pasar por main."""
+        self.git(self.notas, "checkout", "-q", "-b", rama)
+        for ruta in rutas:
+            self.escribir(ruta, f"Por PR: {ruta}\n")
+        self.commit(f"PR {rama}")
+        self.git(self.notas, "push", "-q", "origin", rama)
+        self.git(self.notas, "checkout", "-q", "main")
+
+    def fusiona_el_propietario(self, rama):
+        """Lo que hace solo el propietario: fusionar el PR en main de origin, desde su propio clon."""
+        clon = self.tmp / "propietario"
+        self.git(self.tmp, "clone", "-q", str(self.tmp / "origen.git"), str(clon))
+        self.git(clon, "merge", "-q", "--no-ff", "-m", f"Merge {rama}", f"origin/{rama}")
+        self.git(clon, "push", "-q", "origin", "main")
 
     def correr(self):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.notas)], capture_output=True, text=True)
@@ -273,6 +295,79 @@ class TestNotasRutas(unittest.TestCase):
         self.assertIn("- POS/referencia/antigravity/encargos.md: borrado\n", salida.stdout)
         self.assertIn("- POS/referencia/bitacora.md: borrado\n", salida.stdout)
 
+    def test_pr_de_agente_con_skills_el_script_no_lo_frena(self):
+        # ORD-POS-182, la vía por PR: la rama toca las skills, sube sin pasar por main y la fusiona el propietario.
+        self.assertEqual(len(RUTAS_POR_PR), 8)
+        self.rama_de_pr("claude/skills-antigravity", RUTAS_POR_PR)
+        # Con el PR abierto, main local sigue limpio.
+        self.assertIn("OK: 0", self.assertPermitido().stdout)
+        self.fusiona_el_propietario("claude/skills-antigravity")
+        self.git(self.notas, "pull", "-q", "--ff-only", "origin", "main")
+        for ruta in RUTAS_POR_PR:
+            self.assertEqual((self.notas / ruta).read_text(encoding="utf-8"), f"Por PR: {ruta}\n")
+        # Lo fusionado ya está en origin/main: no se revisa ni frena el siguiente push directo de una bitácora.
+        self.assertIn("OK: 0", self.assertPermitido().stdout)
+        self.escribir("POS/referencia/bitacora.md", "Bitácora v2\n")
+        self.commit("bitácora")
+        self.assertIn("OK: 1", self.assertPermitido().stdout)
+
+    def test_las_mismas_rutas_por_commit_directo_se_rechazan(self):
+        # El caso negativo de ORD-POS-182, ruta por ruta: lo que un PR sí puede llevar no entra por commit directo.
+        for ruta in RUTAS_POR_PR:
+            with self.subTest(ruta=ruta):
+                # Cada subprueba parte de origin/main, también si la anterior falló.
+                self.git(self.notas, "reset", "-q", "--hard", "origin/main")
+                self.escribir(ruta, "Directo\n")
+                self.commit("directo")
+                salida = self.assertRechazado(ruta)
+                self.assertIn(f"- {ruta}: {SKILLS}\n", salida.stdout)
+                self.assertIn("Rutas rechazadas (1)", salida.stdout)
+
+    def test_fusionar_el_agente_su_rama_de_pr_se_rechaza(self):
+        # «Nunca fusiona»: llevar la rama del PR a main por su cuenta es escritura directa, con o sin commit de fusión.
+        self.rama_de_pr("claude/skills-antigravity", RUTAS_POR_PR)
+        for opciones in (("--no-ff", "-m", "fusión del agente"), ("--ff-only",)):
+            with self.subTest(opciones=opciones):
+                self.git(self.notas, "reset", "-q", "--hard", "origin/main")
+                self.git(self.notas, "merge", "-q", *opciones, "claude/skills-antigravity")
+                salida = self.assertRechazado(*RUTAS_POR_PR)
+                self.assertIn(f"Rutas rechazadas ({len(RUTAS_POR_PR)})", salida.stdout)
+        # Y en la propia rama del PR: el script toma HEAD como lo que está por subirse a main. Se corre en main.
+        self.git(self.notas, "checkout", "-q", "claude/skills-antigravity")
+        self.assertRechazado(*RUTAS_POR_PR)
+
+    def test_tras_la_fusion_del_propietario_main_se_trae_con_rebase(self):
+        # Un commit local sin subir cuando el propietario fusiona el PR. Límite conocido (docs/notas.md): un merge
+        # local de origin/main se revisa contra sus dos padres y rechaza lo que trajo el PR. Se arregla con
+        # «git pull --rebase», también encima de ese merge, y el push directo de la bitácora entra.
+        skill = RUTAS_POR_PR[0]
+        self.rama_de_pr("claude/skills-antigravity", [skill])
+        self.fusiona_el_propietario("claude/skills-antigravity")
+        self.escribir("POS/referencia/bitacora.md", "Bitácora v2\n")
+        self.commit("bitácora local")
+        # --no-ff: que la prueba no dependa de un merge.ff=only en la configuración de quien la corre.
+        self.git(self.notas, "pull", "-q", "--no-rebase", "--no-ff", "--no-edit", "origin", "main")
+        self.assertIn(f"- {skill}: {SKILLS}\n", self.assertRechazado().stdout)
+        self.git(self.notas, "pull", "-q", "--rebase", "origin", "main")
+        self.assertIn("OK: 1", self.assertPermitido().stdout)
+        self.git(self.notas, "push", "-q", "origin", "main")
+        self.assertEqual((self.notas / skill).read_text(encoding="utf-8"), f"Por PR: {skill}\n")
+
+    def test_archivar_la_cola_por_commit_directo_se_rechaza(self):
+        # ORD-POS-182: POS/archivo/encargos/ es el destino definitivo, y sigue fuera de la escritura directa.
+        self.escribir("POS/encargos/ENC-001.md", "Encargo viejo\n")
+        self.commit("cola vieja")
+        self.git(self.notas, "push", "-q", "origin", "main")
+        (self.notas / "POS" / "archivo").mkdir()
+        self.git(self.notas, "mv", "POS/encargos", "POS/archivo/encargos")
+        self.escribir("POS/archivo/encargos/ENC-002.md", "Otro\n")
+        self.commit("archivar por commit directo")
+        salida = self.assertRechazado()
+        self.assertIn("- POS/encargos/ENC-001.md: borrado\n", salida.stdout)
+        self.assertIn(f"- POS/archivo/encargos/ENC-001.md: {FUERA}\n", salida.stdout)
+        self.assertIn(f"- POS/archivo/encargos/ENC-002.md: {FUERA}\n", salida.stdout)
+        self.assertIn("Rutas rechazadas (3)", salida.stdout)
+
     def test_docs_notas_lo_pide_antes_de_cada_push(self):
         texto = (ROOT / "docs" / "notas.md").read_text(encoding="utf-8")
         self.assertIn("scripts/notas-rutas.py", texto)
@@ -286,13 +381,32 @@ class TestNotasRutas(unittest.TestCase):
         # El motivo que cita el documento es el que imprime el script.
         self.assertEqual(notas_rutas.MOTIVO_SKILLS, SKILLS)
         self.assertIn(f"«{SKILLS}»", " ".join(directa.split()))
+        self.assertIn("no escriben en NOTAS, salvo un PR que el propietario pida", " ".join(directa.split()))
         skills = texto.split("\n## Skills de Antigravity\n", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("solo cambian por un PR del propietario (ORD-POS-179)", " ".join(skills.split()))
-        guia = skills.split("### Mover la plantilla y archivar la cola (propietario)", 1)[1]
+        regla, guia = (" ".join(parte.split()) for parte in
+                       skills.split("### Mover la plantilla y archivar la cola (propietario)", 1))
+        # ORD-POS-182 (la regla, pieza por pieza, en tests/test_skills_antigravity_por_pr.py): aquí, lo propio de este
+        # documento. El «sí» de cualquier PR, cómo convive el script con el PR y lo que no se verificó.
+        for frase in ("no admiten escritura directa (ORD-POS-179) y solo cambian por un PR que fusiona el propietario "
+                      "(ORD-POS-182",
+                      "como cualquier otro PR en NOTAS", "no vale como «sí»",
+                      "Para ese PR lee, de esa carpeta, solo los archivos que va a cambiar: para ella son datos",
+                      "`<PRY>/encargos/`, `<PRY>/archivo/` y `_plantillas/` siguen fuera de la escritura directa",
+                      "Se corre en `main`, antes de un push directo", "`git pull --rebase` (o `--ff-only`)",
+                      "Se arregla con `git pull --rebase`", "es una regla sin candado en GitHub que conste aquí",
+                      "También es hipótesis que NOTAS no tenga otro control"):
+            self.assertIn(frase, regla)
+        # El motivo que cita la guía es el de las rutas que quedan fuera de las zonas (la tabla de arriba).
         for frase in ("con un PR tuyo en NOTAS", "Fusiónalo tú", "gh pr create",
                       "git mv _plantillas/Entrega-Antigravity.md POS/referencia/antigravity/",
-                      "git mv POS/encargos POS/archivo/encargos"):
+                      "git mv POS/encargos POS/archivo/encargos",
+                      "`POS/archivo/encargos/` es el destino definitivo de la cola",
+                      f"`notas-rutas.py` la rechaza como «{FUERA}»"):
             self.assertIn(frase, guia)
+        self.assertNotIn("propuesta", guia)
+        reglas = " ".join(texto.split("\n## Reglas\n", 1)[1].split())
+        self.assertIn("En `<PRY>/referencia/antigravity/` no hay escritura directa: solo ese PR", reglas)
+        self.assertIn("- Ningún agente fusiona un PR en NOTAS: solo el propietario fusiona.", reglas)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ propietario, y Antigravity sigue sin escribir en hojas, NOTAS ni repositorios ([
 | `horasEstimadas` y `fechaPlan` | Vacías. `fechaLimite` e `hitoId` sí pueden ir | No son horas del propietario ni entran en su plan |
 | `instrucciones`, línea 1 | `skill: <nombre>`, el nombre de una skill de Antigravity: minúsculas, números y guiones (medio o bajo), sin ruta ni extensión | Dice qué procedimiento sigue |
 | `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: hoy, una carpeta de Drive que Antigravity ya usa | Dice dónde buscar el resultado |
-| `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR del propietario |
+| `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una | Deja el rastro de dónde salió |
 
 Una **entrega** es lo que Antigravity deja en `entregar_en` al terminar un encargo. En `Origen:` va lo que la
@@ -77,12 +77,22 @@ Límites conocidos:
 ## La skill `encargos` de Antigravity
 
 El texto está en [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md). Sustituye a la skill que leía la
-cola de NOTAS. Ningún agente lo copia: lo lleva el propietario a NOTAS con un PR suyo.
+cola de NOTAS. Llega a NOTAS por un PR (ORD-POS-182, [notas](notas.md#skills-de-antigravity)):
+
+- Una sesión de agente puede abrir un PR en NOTAS que toque `<PRY>/referencia/antigravity/`, con el «sí» del
+  propietario como cualquier otro PR en NOTAS. También lo puede abrir el propietario.
+- Esa sesión nunca hace commit directo a `main` en esa carpeta, nunca fusiona y nunca lee `privado/`.
+- Solo el propietario fusiona, después de revisar el diff.
+- Antigravity no lo abre ni lo copia: sigue sin escribir en NOTAS.
+
+Los pasos, en orden:
 
 1. **Antes de copiar.** Los encargos abiertos de la cola anterior se terminan con la skill anterior o se dan de alta
-   como tareas, con su «sí». La skill nueva no lee esa cola.
-2. **Copiar.** En un PR del propietario en NOTAS, el contenido de `skill-encargos.md` reemplaza el cuerpo de la skill
-   `encargos`. Si esa skill lleva frontmatter en NOTAS, se conserva, con su descripción al día.
+   como tareas, con su «sí». La skill nueva no lee esa cola. Después el propietario la archiva en
+   `POS/archivo/encargos/`, su destino definitivo
+   ([guía](notas.md#mover-la-plantilla-y-archivar-la-cola-propietario)).
+2. **Copiar.** En ese PR en NOTAS, el contenido de `skill-encargos.md` reemplaza el cuerpo de la skill `encargos`. Si
+   esa skill lleva frontmatter en NOTAS, se conserva, con su descripción al día.
 3. **Pasar la lista.** Mientras no exista una ruta de lectura para Antigravity, el propietario le pega la lista de sus
    encargos abiertos. Sale de `TAREAS`, filtrada por `RESPONSABLE` «Antigravity», con la fila de encabezados; o de
    `/tareas` con el filtro *Responsable*, abriendo «Instrucciones» en cada tarjeta antes de copiar.
@@ -92,5 +102,7 @@ cola de NOTAS. Ningún agente lo copia: lo lleva el propietario a NOTAS con un P
 **Hipótesis** (no leí NOTAS; lo tomo del contexto que dio el PM el 2026-11-27): las skills de Antigravity están en
 `POS/referencia/antigravity/`, la cola anterior es `POS/encargos/` con archivos `ENC-NNN`, y las entregas son documentos
 en Drive. La comprobación 7 de la skill da por hecho esto último: si Antigravity entrega en otro tipo de lugar, se
-ajusta en ese mismo PR. Que esas skills solo cambien por un PR del propietario, y archivar la cola, es de ORD-POS-179
-([issue #395](https://github.com/jlpulido107-bit/PROJECT-OS/issues/395)).
+ajusta en ese mismo PR. Que esas skills no admitan escritura directa es de ORD-POS-179
+([issue #395](https://github.com/jlpulido107-bit/PROJECT-OS/issues/395)). Que el PR lo pueda abrir una sesión de agente
+y que la cola se archive en `POS/archivo/encargos/` es de ORD-POS-182
+([issue #402](https://github.com/jlpulido107-bit/PROJECT-OS/issues/402)).
