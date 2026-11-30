@@ -35,6 +35,41 @@ else
   excedidos=$(jq -r --argjson l "$limites" '. as $b | $l | to_entries[]
     | select(($b[.key] | type) == "string" and ($b[.key] | length) > .value) | "\(.key) excede \(.value) caracteres"' "$archivo")
   [ -z "$excedidos" ] || { echo "$excedidos" >&2; exit 2; }
+  # Encargos de Antigravity (ORD-POS-180, docs/encargos-antigravity.md). Es encargo la tarea cuyo responsable contiene
+  # «antigravity» o cuyas instrucciones traen «skill:» o «entregar_en:» en sus dos primeras líneas, con cualquier
+  # combinación de mayúsculas. Se comprueba antes de enviar porque el PM no puede editar después `responsable` ni
+  # `instrucciones` (403); el servidor no conoce la convención. `limpio` hace lo que la API al guardar (cleanText de
+  # web/src/lib/operations/sanitize.ts) en lo que cambia esas líneas: \r, tabuladores, caracteres de control y espacios
+  # del principio. Así el script cuenta las mismas líneas que quedarán en la hoja.
+  if [ "$tipo" = tareas ]; then
+    fuera=$(jq -r '
+      def limpio: gsub("\r\n?"; "\n") | gsub("\t"; " ")
+        | explode | map(select(. == 10 or (. > 31 and (. < 127 or . > 159) and . != 8232 and . != 8233))) | implode
+        | sub("\\A\\s+"; "");
+      def lineas($k): .[$k] | if type == "string" then limpio | split("\n") else [] end;
+      lineas("instrucciones") as $i
+      | [lineas("descripcion")[] | select(test("^\\s*origen\\s*:"; "i"))] as $o
+      | select((.responsable | type == "string" and (limpio | test("antigravity"; "i")))
+          or ($i[0:2] | any(test("^\\s*(skill|entregar_en)\\s*:"; "i"))))
+      | (if .responsable == "Antigravity" then empty else "responsable: debe ser exactamente «Antigravity»" end),
+        (if (.proyectoId | type == "string" and test("^[A-Z][A-Z0-9]{1,9}$") and . != "SIG") then empty
+          else "proyectoId: el código del proyecto en MAYÚSCULAS, nunca SIG" end),
+        (("horasEstimadas", "fechaPlan") as $k
+          | if .[$k] == null or .[$k] == "" then empty else "\($k): un encargo va sin horas ni fecha de plan" end),
+        (if ($i[0] // "" | test("^skill: [a-z0-9]+([_-][a-z0-9]+)*$")) then empty
+          else "instrucciones: la línea 1 debe ser «skill: <nombre>» (minúsculas, números y guiones; sin ruta)" end),
+        (if ($i[1] // "" | test("^entregar_en: \\S")) then empty
+          else "instrucciones: la línea 2 debe ser «entregar_en: <destino>»" end),
+        (if ($o | length) > 1 or ($o | any(test("^Origen: \\S") | not)) then "descripcion: una sola línea «Origen: <entrega>»"
+          else empty end)
+    ' "$archivo")
+    [ -z "$fuera" ] || {
+      echo "Encargo de Antigravity fuera de la convención (docs/encargos-antigravity.md); no se envió:" >&2
+      echo "$fuera" >&2
+      echo "Si no es un encargo, quita a Antigravity de responsable y «skill:» o «entregar_en:» del inicio de las instrucciones." >&2
+      exit 2
+    }
+  fi
   requestId=$(python3 -c 'import uuid; print(uuid.uuid4())')
   jq --arg r "$requestId" '. + {requestId: $r}' "$archivo" > "$enviado"
   bytes=$(wc -c < "$enviado")
