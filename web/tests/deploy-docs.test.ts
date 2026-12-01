@@ -110,9 +110,17 @@ describe('smoke remoto (scripts/smoke-remote.mjs)', () => {
       .map((f) => `/api/${path.relative(apiDir, path.dirname(f)).split(path.sep).join('/')}`)
       // El calendario ICS (ORD-POS-142) no pide sesión: va aparte, con su comprobación de 404 sin token.
       // Los encargos del Director de Marketing (ORD-POS-170) tampoco: van aparte, con 404 o 401 sin token.
-      .filter((r) => !r.startsWith('/api/auth/') && r !== '/api/health' && r !== '/api/planificacion/calendario.ics' && r !== '/api/marketing/encargos')
+      // Los de Antigravity (ORD-POS-185), igual.
+      .filter((r) => !r.startsWith('/api/auth/') && r !== '/api/health' && r !== '/api/planificacion/calendario.ics' && r !== '/api/marketing/encargos'
+        && r !== '/api/antigravity/encargos')
     const apis = list('PRIVATE_APIS')
     for (const route of routes) expect(apis.some((p) => toPattern(route).test(p)), route).toBe(true)
+  })
+
+  it('comprueba que los encargos de Antigravity sin token responden 404 o 401 sin datos (ORD-POS-185)', () => {
+    expect(list('PRIVATE_APIS')).not.toContain('/api/antigravity/encargos')
+    expect(script).toContain("get('/api/antigravity/encargos')")
+    expect(script).toMatch(/\[401, 404\]\.includes\(antigravity\.status\) && Object\.keys\(antigravityBody\)\.join\(\) === 'error'/)
   })
 
   it('comprueba que los encargos de Marketing sin token responden 404 o 401 sin datos (ORD-POS-170)', () => {

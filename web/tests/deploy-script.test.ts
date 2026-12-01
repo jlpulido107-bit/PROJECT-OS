@@ -350,6 +350,27 @@ describe('deploy.sh', () => {
       expect(mala.calls).not.toContain('replace')
     })
 
+    it('ANTIGRAVITY_LECTURA (ORD-POS-185): se conserva de la activa con su secreto y --quitar retira las dos', () => {
+      const activa = JSON.parse(full)
+      activa.spec.template.spec.containers[0].env.push({ name: 'ANTIGRAVITY_LECTURA', value: 'true' },
+        { name: 'ANTIGRAVITY_TOKEN_SHA256', valueFrom: { secretKeyRef: { name: 'project-os-antigravity-token-sha256', key: '4' } } })
+      const raw = JSON.stringify(activa)
+      const sigue = run(['--desde-activa', '--dry-run'], { raw, env: min })
+      expect(sigue.code).toBe(0)
+      expect(sigue.out).not.toContain('ANTIGRAVITY')
+      for (const nombre of ['ANTIGRAVITY_LECTURA', 'ANTIGRAVITY_TOKEN_SHA256']) {
+        const apagada = run(['--desde-activa', '--quitar', nombre, '--dry-run'], { raw, env: min })
+        expect(apagada.code).toBe(0)
+        expect(apagada.out).toMatch(/Variables quitadas:\n  - ANTIGRAVITY_LECTURA\n  - ANTIGRAVITY_TOKEN_SHA256\n/)
+      }
+      const nueva = run(['--desde-activa', '--dry-run'], { raw: full, env: { ...min, ANTIGRAVITY_LECTURA: 'true', SECRET_VERSION_ANTIGRAVITY: '4' } })
+      expect(nueva.code).toBe(0)
+      for (const nombre of ['ANTIGRAVITY_LECTURA', 'ANTIGRAVITY_TOKEN_SHA256']) expect(nueva.out).toContain(`  + ${nombre}\n`)
+      const mala = run(['--desde-activa'], { raw, env: { ...min, ANTIGRAVITY_LECTURA: 'TRUE' }, input: 'desplegar\n' })
+      expect(mala.code).toBe(1)
+      expect(mala.calls).not.toContain('replace')
+    })
+
     it('PLANIFICACION_ICS (ORD-POS-142): se conserva de la activa con su secreto y --quitar retira las dos', () => {
       const activa = JSON.parse(full)
       activa.spec.template.spec.containers[0].env.push({ name: 'PLANIFICACION_ICS', value: 'true' },
@@ -636,6 +657,18 @@ describe('deploy.sh', () => {
           const r = run([...args, ...extra], { raw: activaCon(), env: { ...solo, ECO_TABULADOR: 'true' }, input: 'desplegar\n' })
           detenida(r, '  - variables nuevas: ECO_TABULADOR')
         }
+      })
+
+      it('ANTIGRAVITY_LECTURA (ORD-POS-185): encendida en la activa, el botón sigue pasando; el botón nunca la enciende', () => {
+        const encendida = activaCon((env) => env.push({ name: 'ANTIGRAVITY_LECTURA', value: 'true' },
+          { name: 'ANTIGRAVITY_TOKEN_SHA256', valueFrom: { secretKeyRef: { name: 'project-os-antigravity-token-sha256', key: '2' } } }))
+        const sigue = run([...args, '--dry-run'], { raw: encendida, env: solo })
+        expect(sigue.code).toBe(0)
+        expect(sigue.out).toMatch(/Variables nuevas:\n  \(ninguna\)/)
+        expect(sigue.out).toMatch(/Secretos con versión distinta:\n  \(ninguno\)/)
+        expect(sigue.out).not.toContain('DETENTE')
+        const enciende = run([...args, '--dry-run'], { raw: activaCon(), env: { ...solo, ANTIGRAVITY_LECTURA: 'true', SECRET_VERSION_ANTIGRAVITY: '1' } })
+        detenida(enciende, '  - variables nuevas: ANTIGRAVITY_LECTURA ANTIGRAVITY_TOKEN_SHA256')
       })
 
       it('variable quitada (la activa tiene una que el YAML no trae): se detiene y --quitar no se admite', () => {

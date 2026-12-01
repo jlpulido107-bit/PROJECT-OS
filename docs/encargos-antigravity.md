@@ -6,7 +6,10 @@ estado es el `ESTADO` de la tarea: no hay otro ID ni otra cola. Fuente: orden OR
 
 No cambia ningún permiso. El alta es el `tarea.crear` de siempre
 ([escritura §6](escritura-v1-8.md#6-acceso-del-agente-pm-ord-pos-027-dec-pos-005-dec-pos-011)), con el mismo «sí» del
-propietario, y Antigravity sigue sin escribir en hojas, NOTAS ni repositorios ([`AGENTS.md`](../AGENTS.md)).
+propietario, y Antigravity sigue sin escribir en hojas, NOTAS ni repositorios ([`AGENTS.md`](../AGENTS.md)). Que lea
+su lista por una ruta propia es aparte, de ORD-POS-185
+([escritura §16](escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)): solo lectura y
+apagada por defecto.
 
 ## La convención
 
@@ -45,7 +48,7 @@ Ejemplo (los nombres de la skill y del destino son de muestra):
 | --- | --- | --- |
 | POS · Ideas | Arma el paquete con los campos de arriba y pone `Origen:` si el encargo sale de una entrega | Copiar texto de una entrega a las instrucciones |
 | PM | Da de alta el encargo con [`pm-escribir-api`](../.claude/skills/pm-escribir-api/SKILL.md#encargos-de-antigravity-ord-pos-180), tras el «sí» literal o el «sí PAQ» verificado | Editar después `responsable` o `instrucciones`: la API responde 403 |
-| Propietario | Aprueba el alta; corrige o da de alta a mano en *Tareas → Nueva tarea* o *Editar*; pasa la lista a Antigravity; revisa la entrega y cierra la tarea | — |
+| Propietario | Aprueba el alta; corrige o da de alta a mano en *Tareas → Nueva tarea* o *Editar*; pasa la lista a Antigravity mientras su ruta de lectura esté apagada; revisa la entrega y cierra la tarea | — |
 | Antigravity | Lee su lista, sigue la skill nombrada y deja la entrega en `entregar_en` | Escribir en hojas, NOTAS o repositorios; cambiar el estado de la tarea |
 | Tiempos | Las ignora ([`planear-tiempo`](../.claude/skills/planear-tiempo/SKILL.md)) | Proponerles horas, fecha de plan o hito |
 
@@ -72,12 +75,19 @@ Límites conocidos:
 - El script no sabe qué skills tiene Antigravity: un nombre bien escrito que no exista lo rechaza Antigravity.
 - Los encargos necesitan la columna `INSTRUCCIONES` de `TAREAS` ([migración](migracion-instrucciones.md)). Sin ella la
   API responde 422 `instrucciones-sin-columna` y no hay encargo. **Hipótesis:** no verifiqué si la hoja real ya la tiene.
-- Antigravity no tiene ruta de lectura ni token en el dashboard: recibe la lista del propietario, como se explica abajo.
+- La ruta de lectura de Antigravity (ORD-POS-185,
+  [escritura §16](escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)) está apagada por
+  defecto. Mientras el propietario no cree el token y encienda `ANTIGRAVITY_LECTURA`, Antigravity recibe la lista del
+  propietario, como se explica abajo. **Hipótesis:** no sé si ya está encendida.
+- Esa ruta solo deja pasar las tareas con `RESPONSABLE` «Antigravity», abiertas, sin bloqueo y fuera de `SIG`. De
+  `skill:`, `entregar_en:` y `Origen:` no sabe nada: eso lo vuelve a comprobar la skill.
 
 ## La skill `encargos` de Antigravity
 
 El texto está en [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md). Sustituye a la skill que leía la
-cola de NOTAS. Llega a NOTAS por un PR (ORD-POS-182, [notas](notas.md#skills-de-antigravity)):
+cola de NOTAS. Desde ORD-POS-185 lee primero la ruta de lectura y, si no le responde 200, pide la lista al propietario:
+sirve con la ruta apagada o encendida, así que se puede copiar antes o después de encenderla. Llega a NOTAS por un PR
+(ORD-POS-182, [notas](notas.md#skills-de-antigravity)):
 
 - Una sesión de agente puede abrir un PR en NOTAS que toque `<PRY>/referencia/antigravity/`, con el «sí» del
   propietario como cualquier otro PR en NOTAS. También lo puede abrir el propietario.
@@ -93,7 +103,9 @@ Los pasos, en orden:
    ([guía](notas.md#mover-la-plantilla-y-archivar-la-cola-propietario)).
 2. **Copiar.** En ese PR en NOTAS, el contenido de `skill-encargos.md` reemplaza el cuerpo de la skill `encargos`. Si
    esa skill lleva frontmatter en NOTAS, se conserva, con su descripción al día.
-3. **Pasar la lista.** Mientras no exista una ruta de lectura para Antigravity, el propietario le pega la lista de sus
+3. **Pasar la lista.** Con la ruta de lectura encendida
+   ([escritura §16](escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)), Antigravity
+   lee su lista sin que nadie se la pase. Mientras esté apagada, o si falla, el propietario le pega la lista de sus
    encargos abiertos. Sale de `TAREAS`, filtrada por `RESPONSABLE` «Antigravity», con la fila de encabezados; o de
    `/tareas` con el filtro *Responsable*, abriendo «Instrucciones» en cada tarjeta antes de copiar.
 4. **Al recibir la entrega.** El propietario la revisa y cierra la tarea. Si de ella sale otro encargo, lleva su

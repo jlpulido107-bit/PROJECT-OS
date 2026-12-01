@@ -105,6 +105,11 @@ Un dictamen favorable no autoriza fusión, despliegue ni cierre.
 - **DEC-POS-043 APROBADA** (DECISIONES fila 88, 2026-11-23), enmendada por **DEC-POS-046** (fila 91, 2026-11-25; resumen del PM, que las leyó el 2026-11-26): la persistencia en Cloud SQL, por rebanadas y empezando por AUDITORIA, queda en el congelador, solo con disparador.
 - **DEC-POS-044 APROBADA** (DECISIONES fila 89, 2026-11-23; leída por el PM el 2026-11-26): el colector corre solo cada día, con el `schedule` que el propietario puso en `manual-github-evidence.yml` ([PR #384](https://github.com/jlpulido107-bit/PROJECT-OS/pull/384)); la hora y cómo va, en [estado actual](docs/estado-actual.md); cómo apagarlo y qué revisar si falla, en [operación](docs/operacion.md).
 - **DEC-POS-045 APROBADA** (DECISIONES fila 90, 2026-11-24; leída por el PM el 2026-11-26): el preflight (P11 y P12) tolera solo ese `schedule`, y solo si el workflow es idéntico byte a byte a una fuente revisada de `web/deploy/github/`; el horario se cambia primero en la fuente, con su orden, y la copia la hace el propietario ([PR #383](https://github.com/jlpulido107-bit/PROJECT-OS/pull/383), [PR #388](https://github.com/jlpulido107-bit/PROJECT-OS/pull/388)).
+- Lectura de encargos de Antigravity, **DEC-POS-052** (ORD-POS-185; APROBADA según el PM el 2026-12-01, vigente solo
+  si consta APROBADA en DECISIONES): Antigravity lee sus encargos con `GET /api/antigravity/encargos`, solo lectura y
+  con token propio, que vive en el llavero de «taller». Está apagada: solo con `ANTIGRAVITY_LECTURA=true`, que pone
+  únicamente el propietario con `deploy.sh` ([escritura §16](docs/escritura-v1-8.md)). Ningún agente la enciende,
+  crea el token ni lo guarda. Antigravity sigue sin escribir en hojas, NOTAS ni repositorios.
 - No registrar secretos, tokens, datos clínicos ni datos personales.
 - Los cambios de esquema requieren migración explícita, no cambios silenciosos.
 - Reglas de estados, auditoría, concurrencia, IDs estables e idempotencia son obligatorias.
