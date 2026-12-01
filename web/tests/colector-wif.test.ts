@@ -37,7 +37,8 @@ describe('fuente del colector con WIF (ORD-POS-174, criterio 1)', () => {
   const report = j.report ?? ''
 
   it('solo corre con el horario de DEC-POS-044 o a mano; la opción de sincronizar sigue apagada por defecto', () => {
-    expect(WORKFLOW).toMatch(/^on:\n {2}# [^\n]*\n {2}schedule:\n {4}- cron: '0 5 \* \* \*'\n {2}workflow_dispatch:\n/m)
+    // ORD-POS-183: 06:17 UTC = 00:17 de Mérida; por horario, el colector registra el día anterior completo.
+    expect(WORKFLOW).toMatch(/^on:\n(?: {2}# [^\n]*\n)+ {2}schedule:\n {4}- cron: '17 6 \* \* \*'\n {2}workflow_dispatch:\n/m)
     expect(WORKFLOW).not.toMatch(/^\s+(push|pull_request|pull_request_target|workflow_run|repository_dispatch):/m)
     expect(WORKFLOW).toMatch(/^ {6}sync_to_sheets:\n(?: {8}.*\n)*? {8}type: boolean\n {8}default: false\n/m)
   })

@@ -27,6 +27,21 @@ def local_day_bounds(day):
     )
 
 
+def report_day(env=None, now=None):
+    """Día de Mérida que registra la corrida (ORD-POS-183).
+
+    Con REPORT_DATE, esa fecha. Por horario (GITHUB_EVENT_NAME=schedule), el día anterior en Mérida: GitHub atrasa
+    las corridas programadas horas, y así cada una registra un día completo aunque salga tarde. A mano, hoy.
+    """
+    env = os.environ if env is None else env
+    if env.get("REPORT_DATE"):
+        return env["REPORT_DATE"]
+    today = (now or dt.datetime.now(TZ)).astimezone(TZ).date()
+    if env.get("GITHUB_EVENT_NAME") == "schedule":
+        today -= dt.timedelta(days=1)
+    return today.isoformat()
+
+
 def get_json(path, token):
     req = Request("https://api.github.com" + path, headers={
         "Accept": "application/vnd.github+json",
@@ -167,7 +182,7 @@ def render(day, results, errors):
 
 
 def main():
-    day = os.getenv("REPORT_DATE") or dt.datetime.now(TZ).date().isoformat()
+    day = report_day()
     start, end = local_day_bounds(day)
     token = os.getenv("GH_READ_TOKEN")
     if not token:
