@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Workload Identity Federation para el botón de despliegue (ORD-POS-163; DEC-POS-036, PENDIENTE). Guía:
+# Workload Identity Federation para el botón de despliegue (ORD-POS-163; DEC-POS-036, APROBADA). Guía:
 # docs/despliegue-boton.md. Solo lo ejecuta el propietario, en Cloud Shell; ningún agente usa --apply.
 #   web/deploy/infra/wif-despliegue.sh           SIMULA (predeterminado): imprime los comandos y NO llama a gcloud.
 #   web/deploy/infra/wif-despliegue.sh --apply   Lee el número del proyecto, pide escribir «AUTORIZO WIF» y aplica.

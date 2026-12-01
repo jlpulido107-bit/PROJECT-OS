@@ -9,14 +9,13 @@ compartir la hoja y pasar una prueba manual; sin `schedule`.
 2. Crear una **cuenta de servicio dedicada** para PROJECT-OS. Evitar reutilizar credenciales de otras aplicaciones.
 3. Compartir únicamente el [Google Sheets maestro](https://docs.google.com/spreadsheets/d/16UXe7fm90fOTTVJhI_RZ8__I876u2buvjeLGr5cJ-Ic/edit)
    con el correo de la cuenta de servicio y permiso **Editor**. No compartir por enlace público.
-4. Solo si tu política de seguridad permite claves JSON, crear una clave de la cuenta de servicio.
-   Guardar el JSON completo en el secret de repositorio
-   `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`. No subirlo a Git ni enviarlo al chat.
+4. No crear claves JSON de la cuenta de servicio. La ruta de la clave se retiró con ORD-POS-184: el secret de
+   repositorio `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON` ya no se usa y `src/sync_sheets.py` ya no lo lee.
 5. Mantener `PROJECT_OS_GH_READ_TOKEN` de solo lectura sobre los repositorios fuente.
-6. Desde ORD-POS-174 la ruta revisada es **Workload Identity Federation (OIDC)**, sin claves JSON de larga duración:
-   una cuenta propia del colector, solo Editor de la hoja, y los pasos del propietario en la
-   [guía](colector-wif.md). La clave del paso 4 es la ruta anterior: sigue funcionando mientras exista el secreto y se
-   retira al terminar esa guía. `src/sync_sheets.py` elige una de las dos de forma explícita, nunca por descarte.
+6. La única ruta es **Workload Identity Federation (OIDC)**, sin claves JSON de larga duración (ORD-POS-174 y
+   ORD-POS-184): una cuenta propia del colector, solo Editor de la hoja, y los pasos del propietario en la
+   [guía](colector-wif.md). `src/sync_sheets.py` solo escribe con esa credencial, pedida de forma explícita; sin ella
+   falla con un mensaje claro y no escribe.
 
 ## Validación en la CI de los PR (sin credenciales)
 - El workflow `PROJECT-OS — PR validation` (`pr-validation.yml`) **nunca** recibe `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`
@@ -33,7 +32,7 @@ compartir la hoja y pasar una prueba manual; sin `schedule`.
 - Opción sin credenciales: abrir la hoja y comparar los encabezados de `EVIDENCIAS` y `SYNC_RUNS` con `EVIDENCE_HEADER` y
   `RUNS_HEADER` de `src/sync_sheets.py`.
 - Si se quiere automatizar, hacerlo con una identidad **de solo lectura** propia (Lector de la hoja y alcance
-  `spreadsheets.readonly`), nunca con la clave de escritura del colector. Es la decisión D-CI (riesgo X-8).
+  `spreadsheets.readonly`), nunca con la identidad de escritura del colector. Es la decisión D-CI (riesgo X-8).
 
 ## Ejecución de prueba (escritura; solo con autorización)
 - El workflow manual escribe en la hoja: ejecutarlo solo con autorización explícita y con su opción `sync_to_sheets`

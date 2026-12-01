@@ -1,10 +1,10 @@
 """One-way, opt-in synchronization from verified GitHub report JSON to Sheets.
 
 This module NEVER changes task state. It only appends EVIDENCIAS and SYNC_RUNS.
-The writer is always a service account, chosen explicitly and never by fallback (credential_config):
-its JSON key, the current route while the key exists, or Application Default Credentials for an
-expected service account (Workload Identity Federation in GitHub Actions, ORD-POS-174).
-User (browser) credentials are rejected.
+The only writer is the expected service account through Workload Identity Federation (ORD-POS-174,
+ORD-POS-184): Application Default Credentials that are an external-account credential impersonating
+that account, chosen explicitly and never by fallback (credential_config). Service-account JSON keys
+and user (browser) credentials are rejected.
 """
 import argparse
 import datetime as dt
@@ -21,7 +21,6 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 ZONE = ZoneInfo("America/Merida")
 SHEETS_SCOPE = ["https://www.googleapis.com/auth/spreadsheets"]
-KEY_ENV = "PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON"
 SERVICE_ACCOUNT_EMAIL = re.compile(r"[a-z0-9-]+@[a-z0-9.-]+\.iam\.gserviceaccount\.com")
 EVIDENCE_HEADER = ["EVIDENCIA_ID", "TAREA_ID", "PROYECTO_ID", "TIPO", "FUENTE",
                    "REFERENCIA_URL", "REFERENCIA_EXTERNA_ID", "FECHA",
@@ -131,51 +130,47 @@ def run_id(report, github_run_id):
 def credential_config(env):
     """Explicit credential choice, same policy as web/src/lib/credentials.ts: no silent fallback.
 
-    Returns ("service-account-key", key_json), the current route while the key exists, or
-    ("adc", expected_service_account) when SHEETS_CREDENTIALS=adc. ADC is never chosen by
-    omission, and a key next to SHEETS_CREDENTIALS=adc is refused. Messages carry no credential
-    content and no email.
+    Returns the expected service account when SHEETS_CREDENTIALS=adc, the only route: Workload
+    Identity Federation, never chosen by omission. The JSON key route is gone and its variable is
+    not read (ORD-POS-184). Messages carry no credential content and no email.
     """
-    key = (env.get(KEY_ENV) or "").strip()
     mode = (env.get("SHEETS_CREDENTIALS") or "").strip().lower()
-    if mode not in ("", "adc"):
-        raise ValueError('SHEETS_CREDENTIALS must be "adc" or unset')
-    if not mode:
-        if not key:
-            raise ValueError("Missing PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON GitHub secret")
-        return "service-account-key", key
-    if key:
-        raise ValueError("SHEETS_CREDENTIALS=adc does not accept " + KEY_ENV + "; remove the key")
+    if mode != "adc":
+        raise ValueError('No Workload Identity Federation credential configured: SHEETS_CREDENTIALS '
+                         'must be "adc" (the JSON key route was removed); no sync attempted')
     expected = (env.get("SHEETS_EXPECTED_SERVICE_ACCOUNT") or "").strip().lower()
     if not SERVICE_ACCOUNT_EMAIL.fullmatch(expected):
         raise ValueError("SHEETS_CREDENTIALS=adc requires SHEETS_EXPECTED_SERVICE_ACCOUNT "
                          "(a service-account email)")
-    return "adc", expected
+    return expected
 
 
 class SheetsClient:
-    def __init__(self, spreadsheet_id, mode, value):
-        """mode and value come from credential_config(): the key JSON or the expected account."""
+    def __init__(self, spreadsheet_id, expected_account):
+        """expected_account comes from credential_config(). Fails before any request unless the
+        default credentials are Workload Identity Federation impersonating that account."""
         try:
             import google.auth
-            from google.oauth2 import service_account
+            from google.auth import exceptions, external_account
             from google.auth.transport.requests import Request as GoogleAuthRequest
         except ImportError as error:
             raise RuntimeError("Install google-auth[requests] dependency") from error
-        if mode == "adc":
-            # Without scopes, default() only reads the local credential configuration: the identity
-            # is checked before any token is requested.
+        try:
+            # Without scopes, default() requests no token: the kind of credential and its identity
+            # are checked first.
             credentials, _ = google.auth.default()
-            email = getattr(credentials, "service_account_email", None)
-            if not isinstance(email, str) or email.strip().lower() != value:
-                raise ValueError("ADC identity is not SHEETS_EXPECTED_SERVICE_ACCOUNT")
-            self.credentials = credentials.with_scopes(SHEETS_SCOPE)
-        else:
-            info = json.loads(value)
-            if info.get("type") != "service_account":
-                raise ValueError("Expected a Google service-account JSON")
-            self.credentials = service_account.Credentials.from_service_account_info(
-                info, scopes=SHEETS_SCOPE)
+        except exceptions.DefaultCredentialsError:
+            # The library message may name local paths: never repeat it.
+            raise ValueError("No Workload Identity Federation credential found (Application "
+                             "Default Credentials); no sync attempted") from None
+        if not isinstance(credentials, external_account.Credentials):
+            # A service-account JSON key, a user login or a metadata identity is not WIF.
+            raise ValueError("Default credentials are not Workload Identity Federation "
+                             "(a JSON key or a user login is not accepted); no sync attempted")
+        email = getattr(credentials, "service_account_email", None)
+        if not isinstance(email, str) or email.strip().lower() != expected_account:
+            raise ValueError("ADC identity is not SHEETS_EXPECTED_SERVICE_ACCOUNT")
+        self.credentials = credentials.with_scopes(SHEETS_SCOPE)
         self.credentials.refresh(GoogleAuthRequest())
         self.spreadsheet_id = spreadsheet_id
 
@@ -250,10 +245,9 @@ def main():
     if not spreadsheet_id:
         raise SystemExit("Missing spreadsheet ID in project config")
     try:
-        mode, value = credential_config(os.environ)
+        client = SheetsClient(spreadsheet_id, credential_config(os.environ))
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    client = SheetsClient(spreadsheet_id, mode, value)
     result = synchronize(report, proposed, client, os.getenv("GITHUB_RUN_ID"),
                          dry_run=args.dry_run)
     print("Sheets sync result:", json.dumps(result, ensure_ascii=False))

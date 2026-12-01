@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -35,9 +36,14 @@ function compuerta(): string {
 }
 
 describe('workflow desplegar-dashboard (ORD-POS-163)', () => {
-  it('la copia activa en .github/workflows, si existe, es idéntica byte a byte a la fuente (ORD-POS-167); solo se dispara a mano', () => {
+  it('la copia activa en .github/workflows, si existe, es idéntica byte a byte a la fuente (ORD-POS-167) o, hasta que el propietario la copie, a la versión anterior (ORD-POS-184); solo se dispara a mano', () => {
     const activo = path.join(ROOT, '.github/workflows/desplegar-dashboard.yml')
-    if (existsSync(activo)) expect(readFileSync(activo).equals(readFileSync(path.join(ROOT, 'web/deploy/github/desplegar-dashboard.yml')))).toBe(true)
+    const sha256 = (contenido: Buffer | string) => createHash('sha256').update(contenido).digest('hex')
+    // La versión anterior es la fuente con la cabecera de antes: el único cambio de ORD-POS-184 es ese comentario.
+    const anterior = WORKFLOW.replace('DEC-POS-036, APROBADA)', 'DEC-POS-036, PENDIENTE)')
+    expect(anterior).not.toBe(WORKFLOW)
+    expect(sha256(anterior)).toBe('a28e0c3ea572d7e1724be7cd6c382c4a49182506761b894fae7d5a7987ca566b')
+    if (existsSync(activo)) expect([sha256(WORKFLOW), sha256(anterior)]).toContain(sha256(readFileSync(activo)))
     expect(WORKFLOW).toMatch(/^on:\n {2}workflow_dispatch:\n\n/m)
     expect(WORKFLOW).not.toMatch(/^\s+(push|pull_request|schedule|workflow_run|repository_dispatch):/m)
   })
@@ -191,6 +197,18 @@ describe('docs/despliegue-boton.md (ORD-POS-163)', () => {
     const usadas = new Set(bloques.flatMap((b) => [...b.matchAll(/\$\{?([A-Z_][A-Z0-9_]*)/g)].map((m) => m[1] ?? '')))
     expect([...usadas].filter((v) => !definidas.has(v))).toEqual([])
     for (const v of ['PROJECT_ID', 'NUMERO_PROYECTO', 'WIF_PROVIDER', 'WIF_SERVICE_ACCOUNT']) expect(definidas.has(v), v).toBe(true)
+  })
+
+  it('ORD-POS-184 · las cabeceras de la fuente y del script dicen DEC-POS-036 APROBADA, y la guía dice cómo repetir la copia', () => {
+    expect(WORKFLOW).toContain('# Botón de despliegue del dashboard (ORD-POS-163; DEC-POS-036, APROBADA).')
+    expect(readFileSync(WIF, 'utf8')).toContain('# Workload Identity Federation para el botón de despliegue (ORD-POS-163; DEC-POS-036, APROBADA).')
+    for (const texto of [WORKFLOW, readFileSync(WIF, 'utf8')]) expect(texto).not.toMatch(/DEC-POS-036[^\n]*PENDIENTE/)
+    const paso5 = GUIA.slice(GUIA.indexOf('### 5. Copiar el workflow'), GUIA.indexOf('### 6. Encender, usar y apagar'))
+    expect(paso5).toContain('cp web/deploy/github/desplegar-dashboard.yml .github/workflows/desplegar-dashboard.yml\n')
+    expect(paso5).toContain('cmp web/deploy/github/desplegar-dashboard.yml .github/workflows/desplegar-dashboard.yml && echo IDENTICOS\n')
+    expect(paso5).toContain('#### Copia pendiente (ORD-POS-184)')
+    expect(paso5).toMatch(/ningún agente puede copiarla/)
+    expect(paso5).toMatch(/los agentes no tocan `\.github\/workflows`/)
   })
 
   it('explica de dónde sale cada valor y marca DEC-POS-036 como aprobada', () => {

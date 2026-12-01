@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -34,8 +34,7 @@ function fixtureRoot(mutate?: (root: string) => void) {
     'web/deploy/cloudrun/service.template.yaml', 'web/deploy/cloudrun/artifact-cleanup-policy.json', 'web/src/proxy.ts',
     'web/src/app/(private)/layout.tsx', 'web/src/lib/auth.ts', 'web/src/lib/authz.ts', 'docs/estado-produccion-v1-6-2026-10-11.md',
     'docs/estado-produccion-v1-7-2026-10-13.md', 'docs/estado-produccion-v1-8-2026-10-14.md', 'web/deploy/github/desplegar-dashboard.yml',
-    'web/deploy/github/manual-github-evidence.yml', 'web/deploy/github/manual-github-evidence.anterior.yml',
-    'web/deploy/github/manual-github-evidence.wif-0500.yml',
+    'web/deploy/github/manual-github-evidence.yml',
   ]) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     cpSync(path.join(ROOT, rel), path.join(root, rel))
@@ -45,25 +44,101 @@ function fixtureRoot(mutate?: (root: string) => void) {
   return root
 }
 const edit = (root: string, rel: string, fn: (t: string) => string) => writeFileSync(path.join(root, rel), fn(read(path.join(root, rel))))
-/** El colector y sus dos fuentes revisadas (ORD-POS-174): la vigente (WIF, sin clave) y la anterior (clave JSON), congelada. */
+/** El colector y su única fuente revisada (ORD-POS-174, ORD-POS-183 y ORD-POS-184): WIF, sin clave, a las 00:17 de Mérida. */
 const COLECTOR = '.github/workflows/manual-github-evidence.yml'
 const FUENTE_WIF = 'web/deploy/github/manual-github-evidence.yml'
+/** Las dos fuentes de transición que retiró ORD-POS-184: la de la clave JSON y la de WIF con el horario de las 05:00 UTC. */
 const FUENTE_ANTERIOR = 'web/deploy/github/manual-github-evidence.anterior.yml'
-/** ORD-POS-183: la vigente de ORD-POS-174 (WIF, horario de las 05:00 UTC), congelada hasta que el propietario copie la nueva. */
 const FUENTE_WIF_0500 = 'web/deploy/github/manual-github-evidence.wif-0500.yml'
-const FUENTES = { wif: FUENTE_WIF, wif0500: FUENTE_WIF_0500, anterior: FUENTE_ANTERIOR } as const
-/** El colector de antes de ORD-POS-172 (R3-1): solo workflow_dispatch y la clave tras la opción. Es la fuente anterior sin el horario. */
-const colectorManual = (anterior: string) => anterior
-  .replace("  # 05:00 UTC = 23:00 en America/Merida (UTC-6, sin horario de verano). DEC-POS-044.\n  schedule:\n    - cron: '0 5 * * *'\n", '')
-  .replaceAll("        if: ${{ inputs.sync_to_sheets || github.event_name == 'schedule' }}\n", '        if: ${{ inputs.sync_to_sheets }}\n')
+const sha256 = (contenido: Buffer | string) => createHash('sha256').update(contenido).digest('hex')
 /**
- * Fixture con el colector en un estado conocido, esté como esté el workflow real (antes o después de que el propietario
- * copie la fuente): 'wif' y 'anterior' son copias exactas de su fuente; 'manual' es el de R3-1.
+ * El colector de antes de ORD-POS-172 (R3-1): solo workflow_dispatch y la clave tras la opción. Es texto de prueba:
+ * vive aquí desde que ORD-POS-184 retiró la fuente con clave, de la que se derivaba, y no se copia a ningún lado.
  */
-function conColector(estado: 'wif' | 'wif0500' | 'anterior' | 'manual', mutate?: (root: string) => void) {
+const COLECTOR_MANUAL = `name: PROJECT-OS — Manual GitHub evidence report
+
+on:
+  workflow_dispatch:
+    inputs:
+      report_date:
+        description: "YYYY-MM-DD; empty = current day in America/Merida"
+        required: false
+        type: string
+      sync_to_sheets:
+        description: "Opt-in: append verified evidence to Google Sheets"
+        required: true
+        type: boolean
+        default: false
+
+# Serialize report/sync jobs from this workflow to reduce duplicate writers.
+concurrency:
+  group: project-os-evidence-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Collect read-only evidence
+        env:
+          GH_READ_TOKEN: \${{ secrets.PROJECT_OS_GH_READ_TOKEN }}
+          REPORT_DATE: \${{ inputs.report_date }}
+        run: python src/collect_activity.py
+      - name: Install Sheets auth dependency
+        if: \${{ inputs.sync_to_sheets }}
+        run: pip install -r requirements-sync.txt
+      - name: Sync verified evidence to Google Sheets (explicit opt-in)
+        if: \${{ inputs.sync_to_sheets }}
+        env:
+          PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON: \${{ secrets.PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON }}
+          REPORT_DATE: \${{ inputs.report_date }}
+        shell: bash
+        run: |
+          if [ -z "$PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::Missing Google service-account secret; no sync attempted"
+            exit 1
+          fi
+          if [ -z "$REPORT_DATE" ]; then
+            REPORT_DATE=$(TZ=America/Merida date +%F)
+          fi
+          python src/sync_sheets.py --report "reports/\${REPORT_DATE:0:7}/\${REPORT_DATE}.json"
+      - name: Upload report as build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-evidence-\${{ github.run_id }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
+`
+const HORARIO_0500 = "  # 05:00 UTC = 23:00 en America/Merida (UTC-6, sin horario de verano). DEC-POS-044.\n  schedule:\n    - cron: '0 5 * * *'\n"
+/** La fuente con clave que retiró ORD-POS-184, byte a byte (ORD-POS-173, PR #384): el colector manual con el horario de las 05:00 UTC. */
+const RETIRADA_CON_CLAVE = COLECTOR_MANUAL.replace('on:\n', `on:\n${HORARIO_0500}`)
+  .replaceAll('        if: ${{ inputs.sync_to_sheets }}\n', "        if: ${{ inputs.sync_to_sheets || github.event_name == 'schedule' }}\n")
+/** La fuente WIF de las 05:00 UTC que retiró ORD-POS-184, byte a byte: la vigente con el horario y la descripción de antes de ORD-POS-183. */
+const retiradaWif0500 = (vigente: string) => vigente
+  .replace("  # 06:17 UTC = 00:17 en America/Merida (UTC-6, sin horario de verano). DEC-POS-044; ORD-POS-183.\n  # Por horario, el colector registra el día anterior de Mérida, completo, aunque GitHub corra la tarea horas tarde.\n  schedule:\n    - cron: '17 6 * * *'\n", HORARIO_0500)
+  .replace(' (scheduled runs: previous day)"', '"')
+/**
+ * Fixture con el colector en un estado conocido: 'wif' es la copia exacta de su fuente; 'manual' es el de R3-1.
+ */
+function conColector(estado: 'wif' | 'manual', mutate?: (root: string) => void) {
   return fixtureRoot((r) => {
-    if (estado === 'manual') writeFileSync(path.join(r, COLECTOR), colectorManual(read(path.join(r, FUENTE_ANTERIOR))))
-    else cpSync(path.join(r, FUENTES[estado]), path.join(r, COLECTOR))
+    if (estado === 'manual') writeFileSync(path.join(r, COLECTOR), COLECTOR_MANUAL)
+    else cpSync(path.join(r, FUENTE_WIF), path.join(r, COLECTOR))
     mutate?.(r)
   })
 }
@@ -91,9 +166,9 @@ describe('preflight de aceptación offline', () => {
   })
 
   it('sin git, P14 queda NO_VERIFICADO y el código de salida es 3: NO_VERIFICADO nunca cuenta como OK', () => {
-    const { status, por, out } = estados(conColector('anterior'))
+    const { status, por, out } = estados(conColector('manual'))
     expect(por.P14).toBe('NO_VERIFICADO')
-    // P15: mientras el colector use la clave de cuenta de servicio de Google (la fuente anterior), sigue la deuda.
+    // P15: un colector que use la clave de cuenta de servicio de Google (el manual de R3-1) nunca cuenta como OK.
     expect(por.P15).toBe('NO_VERIFICADO')
     expect(Object.entries(por).filter(([id]) => !['P14', 'P15'].includes(id)).every(([, e]) => e === 'OK')).toBe(true)
     expect(status).toBe(3)
@@ -127,7 +202,11 @@ describe('preflight de aceptación offline', () => {
   const PASO_ANTERIOR = '      - name: Verify Google Sheets credentials and schema (read-only)\n        env:\n          PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON }}\n        run: python src/sync_sheets.py --report r.json --dry-run\n'
   const enLaCiDePr = (paso: string) => (r: string) => edit(r, '.github/workflows/pr-validation.yml', (t) => t.replace('      - name: Preserve smoke report for review', `${paso}      - name: Preserve smoke report for review`))
   // Las mutaciones de R3-1 se escribieron contra el colector solo manual: parten de él (conColector('manual')).
-  const enElColector = (fn: (t: string) => string) => (r: string) => edit(r, COLECTOR, fn)
+  const enElColector = (fn: (t: string) => string) => (r: string) => edit(r, COLECTOR, (t) => {
+    const mutado = fn(t)
+    expect(mutado, 'la mutación no cambió el colector').not.toBe(t)
+    return mutado
+  })
   it.each([
     ['la CI de PR vuelve a inyectar la clave y el dry-run real (el workflow anterior a R3)', 'P12', enLaCiDePr(PASO_ANTERIOR)],
     ['la CI de PR ejecuta el sincronizador real, aunque sea sin clave', 'P12', enLaCiDePr('      - run: python src/sync_sheets.py --report r.json --dry-run\n')],
@@ -159,7 +238,7 @@ describe('preflight de aceptación offline', () => {
     const FUENTE = 'web/deploy/github/desplegar-dashboard.yml'
     const motivoP15 = (root: string) => (estados(root).out.resultados.find((r) => r.id === 'P15') as { motivo?: string } | undefined)?.motivo ?? ''
     /** Fixture con el botón copiado de su fuente, esté o no en el .github/workflows real. */
-    const conBoton = (mutate?: (r: string) => void) => conColector('anterior', (r) => {
+    const conBoton = (mutate?: (r: string) => void) => conColector('manual', (r) => {
       cpSync(path.join(r, FUENTE), path.join(r, BOTON))
       mutate?.(r)
     })
@@ -196,41 +275,93 @@ describe('preflight de aceptación offline', () => {
       expect(motivoP15(root)).toContain('desplegar-otro.yml: credenciales de Google en un workflow manual distinto del colector')
       expect(motivoP15(root)).not.toContain('desplegar-dashboard.yml')
     })
+
+    describe('ORD-POS-184 · transición: el botón es todavía la versión anterior y la copia de la fuente queda pendiente', () => {
+      const SHA_ANTERIOR = 'a28e0c3ea572d7e1724be7cd6c382c4a49182506761b894fae7d5a7987ca566b'
+      /** La versión revisada anterior (ORD-POS-167): la fuente con la cabecera de antes. */
+      const anterior = (fuente: string) => fuente.replace('DEC-POS-036, APROBADA)', 'DEC-POS-036, PENDIENTE)')
+      const conBotonAnterior = (estado: 'wif' | 'manual', mutate?: (r: string) => void) => conColector(estado, (r) => {
+        writeFileSync(path.join(r, BOTON), anterior(read(path.join(r, FUENTE))))
+        mutate?.(r)
+      })
+
+      it('candado: la versión tolerada es la fuente con una sola línea distinta, el comentario de la cabecera, y su SHA-256 es el que fija el preflight', async () => {
+        const fuente = read(path.join(ROOT, FUENTE))
+        const antes = anterior(fuente).split('\n')
+        expect(fuente.split('\n').filter((l, i) => l !== antes[i])).toEqual(['# Botón de despliegue del dashboard (ORD-POS-163; DEC-POS-036, APROBADA). Este archivo vive FUERA de .github/ y no corre'])
+        expect(sha256(anterior(fuente))).toBe(SHA_ANTERIOR)
+        const { BOTON_ANTERIOR_SHA256 } = (await import(PREFLIGHT)) as { BOTON_ANTERIOR_SHA256: string }
+        expect(BOTON_ANTERIOR_SHA256).toBe(SHA_ANTERIOR)
+        // El botón real es la fuente o, mientras el propietario no la copie, esa versión anterior: ninguna otra.
+        expect([sha256(fuente), SHA_ANTERIOR]).toContain(sha256(readFileSync(path.join(ROOT, BOTON))))
+      })
+
+      it('idéntico a la versión anterior: P15 no da FALLO y deja la copia pendiente a la vista; copiada la fuente, la nota desaparece', () => {
+        const { status, por, motivo } = estados(conBotonAnterior('wif'))
+        expect(por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'OK' })
+        expect(Object.values(por)).not.toContain('FALLO')
+        expect(status).toBe(3) // solo por P14 (sin git en la copia)
+        expect(motivo('P15')).toContain(`desplegar-dashboard.yml es todavía la versión revisada anterior (SHA-256 fijado): pendiente de que el propietario copie ${FUENTE} (ORD-POS-184)`)
+        const copiado = estados(conColector('wif', (r) => cpSync(path.join(r, FUENTE), path.join(r, BOTON))))
+        expect(copiado.por.P15).toBe('OK')
+        expect(copiado.motivo('P15')).not.toContain('desplegar-dashboard.yml')
+        // La nota acompaña al estado que haya; no convierte en OK una deuda del colector.
+        const conDeuda = estados(conBotonAnterior('manual'))
+        expect(conDeuda.por.P15).toBe('NO_VERIFICADO')
+        expect(conDeuda.motivo('P15')).toContain(`pendiente de que el propietario copie ${FUENTE} (ORD-POS-184)`)
+      })
+
+      it.each([
+        ['un byte de más al final', (r: string) => edit(r, BOTON, (t) => `${t}\n`)],
+        ['una línea cambiada', (r: string) => edit(r, BOTON, (t) => t.replace('environment: produccion', 'environment: otro'))],
+        ['otro texto en la cabecera', (r: string) => edit(r, BOTON, (t) => t.replace('DEC-POS-036, PENDIENTE)', 'DEC-POS-036, pendiente)'))],
+        ['la fuente ausente', (r: string) => rmSync(path.join(r, FUENTE))],
+      ])('la versión anterior con %s → P15 FALLO y código 1', (_n, mutate) => {
+        const root = conBotonAnterior('wif', mutate)
+        const { status, por } = estados(root)
+        expect(por.P15).toBe('FALLO')
+        expect(status).toBe(1)
+        expect(motivoP15(root)).toContain('desplegar-dashboard.yml: no es idéntico byte a byte')
+      })
+
+      it('la versión anterior con otro nombre no vale: es otro workflow manual con credenciales', () => {
+        const root = conBotonAnterior('wif', (r) => cpSync(path.join(r, BOTON), path.join(r, '.github/workflows/desplegar-otro.yml')))
+        expect(estados(root).por.P15).toBe('FALLO')
+        expect(motivoP15(root)).toContain('desplegar-otro.yml: credenciales de Google en un workflow manual distinto del colector')
+      })
+    })
   })
 
   describe('ORD-POS-173 y ORD-POS-174 · P11, P12, P15 y las fuentes del colector (DEC-POS-044 y DEC-POS-045)', () => {
     const mas = (evento: string) => (t: string) => t.replace('  workflow_dispatch:', `  ${evento}:\n  workflow_dispatch:`)
 
-    it('candado sobre el repositorio real: el workflow activo es idéntico a la fuente vigente o, mientras el propietario no la copie, a la anterior', () => {
-      const real = readFileSync(path.join(ROOT, COLECTOR))
-      expect([FUENTE_WIF, FUENTE_WIF_0500, FUENTE_ANTERIOR].some((f) => real.equals(readFileSync(path.join(ROOT, f))))).toBe(true)
-    })
-
-    it('ORD-POS-183 · la fuente WIF de las 05:00 UTC está congelada: es, byte a byte, la vigente de ORD-POS-174 (PR #388)', () => {
-      const wif0500 = readFileSync(path.join(ROOT, FUENTE_WIF_0500))
-      expect(createHash('sha256').update(wif0500).digest('hex')).toBe('956182aa38c58330b7b85f8c1b71fe0b0706248db1d6a24f2970c114fbb90a9d')
-      expect(wif0500.toString('utf8')).toContain("    - cron: '0 5 * * *'\n")
-      // La vigente cambia solo el horario (00:17 de Mérida) y su comentario; lo demás es idéntico.
-      const sinHorario = (t: string) => t.replace(/^on:\n[\s\S]*?(?=  workflow_dispatch:\n)/m, 'on:\n')
-        .replace(/description: "YYYY-MM-DD; [^"]*"/, 'description: ""')
-      expect(sinHorario(read(path.join(ROOT, FUENTE_WIF)))).toBe(sinHorario(wif0500.toString('utf8')))
+    it('candado sobre el repositorio real: el workflow activo es idéntico byte a byte a su única fuente revisada, la de las 00:17 de Mérida', () => {
+      expect(readFileSync(path.join(ROOT, COLECTOR)).equals(readFileSync(path.join(ROOT, FUENTE_WIF)))).toBe(true)
       expect(read(path.join(ROOT, FUENTE_WIF))).toContain("    - cron: '17 6 * * *'\n")
-    })
-
-    it('ORD-POS-183 · idéntico a la fuente WIF de las 05:00 UTC: P11, P12 y P15 dan OK, con la copia pendiente a la vista', () => {
-      const { por, motivo } = estados(conColector('wif0500'))
-      expect(por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'OK' })
-      expect(Object.values(por)).not.toContain('FALLO')
-      expect(motivo('P11')).toContain(`idéntico byte a byte a ${FUENTE_WIF_0500}`)
-      expect(motivo('P15')).toContain(`pendiente de que el propietario copie ${FUENTE_WIF}`)
-    })
-
-    it('la fuente anterior está congelada: es, byte a byte, el workflow con horario que el propietario fusionó (ORD-POS-173, PR #384)', () => {
-      const anterior = readFileSync(path.join(ROOT, FUENTE_ANTERIOR))
-      expect(createHash('sha256').update(anterior).digest('hex')).toBe('772bbd978feac25a415324b1b9d9bf56519a7fb3819dad6dace061932baa3cba')
-      // Es la fuente con clave: la que se retira cuando ya no exista el secreto. La vigente no la nombra.
-      expect(anterior.toString('utf8')).toContain('secrets.PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON')
       expect(read(path.join(ROOT, FUENTE_WIF))).not.toMatch(/PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON|credentials_json/)
+    })
+
+    it('ORD-POS-184 · las dos fuentes de transición se retiraron: no existen, el preflight no las nombra y sus copias exactas dan FALLO', () => {
+      for (const f of [FUENTE_ANTERIOR, FUENTE_WIF_0500]) expect(existsSync(path.join(ROOT, f)), f).toBe(false)
+      expect(read(PREFLIGHT)).not.toMatch(/anterior\.yml|wif-0500|FUENTE_COLECTOR_/)
+      // Reconstruidas byte a byte (el SHA-256 es el de cada archivo retirado). Como workflow ya no se toleran, ni
+      // aunque el archivo vuelva a estar en web/deploy/github/ con el nombre de antes.
+      const retiradas = [
+        [FUENTE_ANTERIOR, RETIRADA_CON_CLAVE, '772bbd978feac25a415324b1b9d9bf56519a7fb3819dad6dace061932baa3cba'],
+        [FUENTE_WIF_0500, retiradaWif0500(read(path.join(ROOT, FUENTE_WIF))), '956182aa38c58330b7b85f8c1b71fe0b0706248db1d6a24f2970c114fbb90a9d'],
+      ] as const
+      for (const [ruta, texto, sha] of retiradas) {
+        expect(sha256(texto), ruta).toBe(sha)
+        for (const restaurada of [false, true]) {
+          const { status, por, motivo } = estados(conColector('wif', (r) => {
+            writeFileSync(path.join(r, COLECTOR), texto)
+            if (restaurada) writeFileSync(path.join(r, ruta), texto)
+          }))
+          expect(por, ruta).toMatchObject({ P11: 'FALLO', P12: 'FALLO', P15: 'FALLO' })
+          expect(status).toBe(1)
+          expect(motivo('P11')).toContain(`(solo se tolera manual-github-evidence.yml idéntico byte a byte a ${FUENTE_WIF})`)
+        }
+      }
     })
 
     it('ORD-POS-174 · idéntico a la fuente vigente (WIF, sin clave): P11 y P12 pasan y P15 da OK', () => {
@@ -246,25 +377,8 @@ describe('preflight de aceptación offline', () => {
       expect(motivo('P15')).toMatch(/Offline no se ve si el secreto y la clave ya se retiraron/)
     })
 
-    it('transición · idéntico a la fuente anterior (clave JSON): P11 y P12 pasan y P15 sigue NO_VERIFICADO por X-8, nunca OK', () => {
-      const { status, por, motivo } = estados(conColector('anterior'))
-      expect(por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'NO_VERIFICADO' })
-      expect(Object.values(por)).not.toContain('FALLO')
-      expect(status).toBe(3)
-      expect(motivo('P11')).toContain(`idéntico byte a byte a ${FUENTE_ANTERIOR}`)
-      expect(motivo('P15')).toMatch(/X-8/)
-      expect(motivo('P15')).toMatch(/Corre con horario/)
-      expect(motivo('P15')).toMatch(/clave JSON/)
-      expect(motivo('P15')).toContain(`pendiente de que el propietario copie ${FUENTE_WIF}`)
-    })
-
-    it('volver atrás no deja la CI en rojo: de la vigente a la anterior, P11 y P12 siguen OK y P15 vuelve a NO_VERIFICADO', () => {
-      const root = conColector('wif', (r) => cpSync(path.join(r, FUENTE_ANTERIOR), path.join(r, COLECTOR)))
-      expect(estados(root).por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'NO_VERIFICADO' })
-    })
-
-    describe.each(['wif', 'wif0500', 'anterior'] as const)('con el colector copiado de la fuente «%s»', (base) => {
-      const FUENTE = FUENTES[base]
+    describe('con el colector copiado de su fuente', () => {
+      const FUENTE = FUENTE_WIF
       const enAmbos = (fn: (t: string) => string) => (r: string) => { edit(r, COLECTOR, fn); edit(r, FUENTE, fn) }
       it.each([
         ['el colector con push (solo el workflow)', ['P11', 'P12', 'P15'], (r: string) => edit(r, COLECTOR, mas('push'))],
@@ -279,7 +393,7 @@ describe('preflight de aceptación offline', () => {
         ['la fuente ausente', ['P11', 'P12', 'P15'], (r: string) => rmSync(path.join(r, FUENTE))],
         ['una copia exacta de la fuente con otro nombre', ['P11', 'P12'], (r: string) => cpSync(path.join(r, FUENTE), path.join(r, '.github/workflows/colector-2.yml'))],
       ])('%s → FALLO y código 1', (_n, ids, mutate) => {
-        const { status, por } = estados(conColector(base, mutate))
+        const { status, por } = estados(conColector('wif', mutate))
         for (const id of ids) expect(por[id], id).toBe('FALLO')
         expect(status).toBe(1)
       })
@@ -295,8 +409,8 @@ describe('preflight de aceptación offline', () => {
     })
 
     it.each([
-      ['sin ninguna fuente', (r: string) => { rmSync(path.join(r, FUENTE_WIF)); rmSync(path.join(r, FUENTE_ANTERIOR)) }],
-      ['con las dos fuentes, distintas de él', () => {}],
+      ['sin la fuente', (r: string) => rmSync(path.join(r, FUENTE_WIF))],
+      ['con la fuente, distinta de él', () => {}],
     ])('el horario pegado a mano sobre el colector manual, %s → P11, P12 y P15 FALLO', (_n, mutate) => {
       // Sin pasar por una fuente idéntica: el schedule no vale, y un colector automático así nunca deja P15 en OK.
       const root = conColector('manual', (r) => { edit(r, COLECTOR, (t) => t.replace('on:\n', "on:\n  schedule:\n    - cron: '0 5 * * *'\n")); mutate(r) })
@@ -326,8 +440,8 @@ describe('preflight de aceptación offline', () => {
         ['sin clave pero con id-token: write en todo el workflow', 'FALLO', (r: string) => edit(r, COLECTOR, (t) => t.replace('permissions:\n  contents: read\n', 'permissions:\n  id-token: write\n  contents: read\n'))],
         ['la fuente vigente ausente', 'FALLO', (r: string) => rmSync(path.join(r, FUENTE_WIF))],
         ['la fuente vigente cambiada y el workflow no', 'FALLO', (r: string) => edit(r, FUENTE_WIF, (t) => `${t}# x\n`)],
-        // La anterior no cuenta como vigente, aunque se copie sobre ella.
-        ['la fuente anterior (con clave) copiada sobre la vigente y sobre el workflow', 'NO_VERIFICADO', (r: string) => { cpSync(path.join(r, FUENTE_ANTERIOR), path.join(r, FUENTE_WIF)); cpSync(path.join(r, FUENTE_ANTERIOR), path.join(r, COLECTOR)) }],
+        // La fuente con clave que se retiró no cuenta como vigente, aunque se ponga en su lugar.
+        ['la fuente con clave retirada, puesta como vigente y como workflow', 'NO_VERIFICADO', (r: string) => { writeFileSync(path.join(r, FUENTE_WIF), RETIRADA_CON_CLAVE); writeFileSync(path.join(r, COLECTOR), RETIRADA_CON_CLAVE) }],
         // Solo manual y sin acceso a Google, pero distinto de su fuente: no es la fuente revisada.
         ['un colector solo manual y sin acceso a Google, distinto de su fuente', 'NO_VERIFICADO', (r: string) => writeFileSync(path.join(r, COLECTOR), 'on:\n  workflow_dispatch:\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n')],
       ])('%s → P15 %s, nunca OK', (_n, estado, mutate) => {
@@ -483,7 +597,7 @@ describe('preflight de CIERRE (Misión 014, D.1)', () => {
       writeFileSync(f, read(f).replace('      - name: Preserve', '      - env:\n          K: ${{ secrets.PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON }}\n        run: python src/sync_sheets.py --dry-run\n      - name: Preserve'))
     }],
     ['el colector sin la condición de la opción (R3-1): deja de ser idéntico a su fuente', 'K4', (r: string) => {
-      // Vale con el workflow real idéntico a cualquiera de sus dos fuentes: la condición está en los pasos o en el job.
+      // El workflow real es idéntico a su fuente: la condición está en el job «sync».
       const f = path.join(r, '.github/workflows/manual-github-evidence.yml')
       const sin = read(f).replace(/^ +if: \$\{\{ inputs\.sync_to_sheets \|\| github\.event_name == 'schedule' \}\}\n/gm, '')
       expect(sin).not.toBe(read(f))

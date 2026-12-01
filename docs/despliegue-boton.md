@@ -16,7 +16,7 @@ Piezas:
 
 | Pieza | Qué hace |
 |---|---|
-| [`web/deploy/github/desplegar-dashboard.yml`](../web/deploy/github/desplegar-dashboard.yml) | La fuente del workflow. Corre la copia de `.github/workflows/`, que pusiste tú (paso 5); el preflight P15 exige que las dos sean idénticas (ORD-POS-167, [PR #373](https://github.com/jlpulido107-bit/PROJECT-OS/pull/373)). |
+| [`web/deploy/github/desplegar-dashboard.yml`](../web/deploy/github/desplegar-dashboard.yml) | La fuente del workflow. Corre la copia de `.github/workflows/`, que pusiste tú (paso 5); el preflight P15 exige que las dos sean idénticas (ORD-POS-167, [PR #373](https://github.com/jlpulido107-bit/PROJECT-OS/pull/373)). Desde ORD-POS-184 hay una [copia pendiente](#copia-pendiente-ord-pos-184). |
 | [`web/deploy/infra/wif-despliegue.sh`](../web/deploy/infra/wif-despliegue.sh) | Da a GitHub acceso a Google Cloud sin claves (Workload Identity Federation). Simula por defecto; aplica con `--apply`. |
 | `web/deploy/ci/imagen.sh` y `humo.sh` (llegan con ORD-POS-162, [PR #363](https://github.com/jlpulido107-bit/PROJECT-OS/pull/363)) | Construyen y publican la imagen, y verifican el despliegue con humo y reversión (ORD-POS-162). |
 
@@ -95,8 +95,28 @@ En un PR tuyo (los agentes no tocan `.github/workflows`; `main` exige PR). Si la
 P15 falla mientras no sean idénticas.
 
 ```bash
+git switch main
+git pull
+git switch -c propietario/boton-copia
 cp web/deploy/github/desplegar-dashboard.yml .github/workflows/desplegar-dashboard.yml
+cmp web/deploy/github/desplegar-dashboard.yml .github/workflows/desplegar-dashboard.yml && echo IDENTICOS
+git add .github/workflows/desplegar-dashboard.yml
+git commit -m "Botón de despliegue: copia de la fuente (ORD-POS-184)"
+git push -u origin propietario/boton-copia
 ```
+
+Copia el archivo entero, sin retocarlo: `cmp` debe decir `IDENTICOS`. Después abre el PR y fusiónalo.
+
+#### Copia pendiente (ORD-POS-184)
+
+ORD-POS-184 solo tocó un comentario de la fuente: la cabecera ahora dice «DEC-POS-036, APROBADA». Lo que el workflow
+hace es lo mismo. Tu copia de `.github/workflows/` es todavía la versión anterior, y ningún agente puede copiarla.
+
+- **Mientras no copies:** el botón funciona igual. El preflight tolera esa versión anterior, y solo esa, fijada por su
+  SHA-256: `P15` sigue en OK y deja la copia pendiente a la vista. Con cualquier otro byte distinto da FALLO.
+- **Para cerrarlo:** haz la copia con el bloque de arriba, cuando quieras. No hace falta desplegar ni tocar
+  `DESPLIEGUE_BOTON`.
+- **Después:** avisa al PM. Otra orden retira esa tolerancia del preflight, que ya no hará falta.
 
 ### 6. Encender, usar y apagar
 
