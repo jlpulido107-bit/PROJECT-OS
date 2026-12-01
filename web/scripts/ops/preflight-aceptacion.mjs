@@ -18,7 +18,7 @@ import { codigoDeSalida, DESPLEGADO, linea, PRODUCCION, RUTAS_DE_LA_IMAGEN } fro
 
 /**
  * Workflow del colector V1.1 (Python), anterior al dashboard: añade filas a la hoja. Formas toleradas, y ninguna más:
- * - idéntico byte a byte a su fuente revisada (FUENTE_COLECTOR o, en la transición, FUENTE_COLECTOR_ANTERIOR; más abajo);
+ * - idéntico byte a byte a su fuente revisada (FUENTE_COLECTOR o, en la transición, FUENTE_COLECTOR_WIF_0500 o FUENTE_COLECTOR_ANTERIOR; más abajo);
  * - o solo manual (workflow_dispatch) y con cada paso con acceso a Google condicionado a la opción explícita
  *   `sync_to_sheets`: la forma de R3-1, con la clave PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON. Nunca cuenta como OK.
  * P15 solo da OK si el colector es idéntico a FUENTE_COLECTOR y no usa ninguna clave (ORD-POS-174).
@@ -45,8 +45,12 @@ export const FUENTE_BOTON = 'web/deploy/github/desplegar-dashboard.yml'
  *   siendo este hasta que el propietario copie la vigente, y a él se vuelve si la primera noche con WIF falla. Con
  *   ella, P11 y P12 pasan igual, pero P15 sigue NO_VERIFICADO (X-8). Se retira, en otra orden, cuando ya no exista
  *   el secreto.
+ * - FUENTE_COLECTOR_WIF_0500 (ORD-POS-183), congelada: la vigente de ORD-POS-174, con el horario de las 05:00 UTC. Es
+ *   el workflow real hasta que el propietario copie la vigente con el horario de las 00:17 de Mérida (DEC-POS-045).
+ *   Entra por WIF y sin clave, así que P15 da OK igual que con la vigente. Se retira, en otra orden, tras la copia.
  */
 export const FUENTE_COLECTOR = 'web/deploy/github/manual-github-evidence.yml'
+export const FUENTE_COLECTOR_WIF_0500 = 'web/deploy/github/manual-github-evidence.wif-0500.yml'
 export const FUENTE_COLECTOR_ANTERIOR = 'web/deploy/github/manual-github-evidence.anterior.yml'
 const EVENTOS_COLECTOR_CON_HORARIO = ['schedule', 'workflow_dispatch']
 /** Acceso real a Google: credenciales, gcloud, la API de Google (Sheets incluida) o el sincronizador real. */
@@ -195,8 +199,8 @@ export function preflightAceptacion(ROOT) {
     const colectorIgualA = (fuente) => existsSync(path.join(ROOT, fuente)) && existsSync(rutaColector)
       && readFileSync(rutaColector).equals(readFileSync(path.join(ROOT, fuente)))
     // Fuente revisada a la que el colector es idéntico byte a byte: la vigente, la anterior (transición) o ninguna.
-    const fuenteDelColector = [FUENTE_COLECTOR, FUENTE_COLECTOR_ANTERIOR].find(colectorIgualA) ?? null
-    const formaAutorizada = `idéntico byte a byte a ${FUENTE_COLECTOR} o, en la transición, a ${FUENTE_COLECTOR_ANTERIOR}`
+    const fuenteDelColector = [FUENTE_COLECTOR, FUENTE_COLECTOR_WIF_0500, FUENTE_COLECTOR_ANTERIOR].find(colectorIgualA) ?? null
+    const formaAutorizada = `idéntico byte a byte a ${FUENTE_COLECTOR} o, en la transición, a ${FUENTE_COLECTOR_WIF_0500} o a ${FUENTE_COLECTOR_ANTERIOR}`
     const todosConHorario = textos.filter(([, t]) => /^\s*schedule\s*:/m.test(t)).map(([f]) => f)
     const conHorario = todosConHorario.filter((f) => !(f === WORKFLOW_COLECTOR_MANUAL && fuenteDelColector !== null))
     if (conHorario.length) fallo('P11', `workflows con schedule: ${conHorario.join(', ')} (solo se tolera ${WORKFLOW_COLECTOR_MANUAL} ${formaAutorizada})`)
@@ -214,7 +218,7 @@ export function preflightAceptacion(ROOT) {
       // Colector autorizado: idéntico a una fuente revisada y con exactamente schedule y workflow_dispatch. Solo es OK sin clave y con la vigente.
       if (f === WORKFLOW_COLECTOR_MANUAL && fuenteDelColector !== null && eventos !== null && eventos.length === EVENTOS_COLECTOR_CON_HORARIO.length
         && EVENTOS_COLECTOR_CON_HORARIO.every((e) => eventos.includes(e))) {
-        colector = fuenteDelColector === FUENTE_COLECTOR && soloWif(t) ? 'wif' : 'clave'
+        colector = [FUENTE_COLECTOR, FUENTE_COLECTOR_WIF_0500].includes(fuenteDelColector) && soloWif(t) ? 'wif' : 'clave'
         continue
       }
       if (eventos === null || eventos.some((e) => e !== 'workflow_dispatch')) {
@@ -236,7 +240,7 @@ export function preflightAceptacion(ROOT) {
     else ok('P12', 'ningún workflow automático (PR, push u otro evento) recibe credenciales de Google, secretos del repositorio ni la API de Google; la CI de los PR valida Sheets con una hoja en memoria')
     const deuda = `deuda de credenciales del colector V1.1: ${WORKFLOW_COLECTOR_MANUAL} usa una clave JSON de cuenta de servicio de Google (Editor de la hoja según su guía; sin verificar)`
     if (manualesMal.length) fallo('P15', manualesMal.join('; '))
-    else if (colector === 'wif') ok('P15', `${WORKFLOW_COLECTOR_MANUAL} es idéntico byte a byte a ${FUENTE_COLECTOR} y entra a Google solo por Workload Identity Federation: sin clave JSON y sin más secreto que el token de lectura de GitHub (X-8). Offline no se ve si el secreto y la clave ya se retiraron: eso lo hace el propietario`)
+    else if (colector === 'wif') ok('P15', `${WORKFLOW_COLECTOR_MANUAL} es idéntico byte a byte a ${fuenteDelColector}${fuenteDelColector === FUENTE_COLECTOR ? '' : ` (horario de las 05:00 UTC: pendiente de que el propietario copie ${FUENTE_COLECTOR}, ORD-POS-183)`} y entra a Google solo por Workload Identity Federation: sin clave JSON y sin más secreto que el token de lectura de GitHub (X-8). Offline no se ve si el secreto y la clave ya se retiraron: eso lo hace el propietario`)
     else if (colector === 'clave' && fuenteDelColector === FUENTE_COLECTOR) noVerificado('P15', `${WORKFLOW_COLECTOR_MANUAL} es idéntico a ${FUENTE_COLECTOR}, pero esa fuente no entra a Google solo por Workload Identity Federation (usa una clave JSON u otro secreto, o le falta WIF): no cuenta como OK (X-8)`)
     else if (colector === 'clave') noVerificado('P15', `${deuda}. Corre con horario, idéntico a ${fuenteDelColector} (DEC-POS-044 y DEC-POS-045), y a mano con la opción ${OPCION_COLECTOR}: pendiente de que el propietario copie ${FUENTE_COLECTOR} (Workload Identity Federation, sin clave) y retire la clave (X-8)`)
     else if (colector === 'manual') noVerificado('P15', `${deuda}. Solo se ejecuta a mano y con la opción ${OPCION_COLECTOR}, y no es idéntico a ${FUENTE_COLECTOR}: pendiente de que el propietario copie esa fuente (Workload Identity Federation, sin clave) y retire la clave (X-8)`)

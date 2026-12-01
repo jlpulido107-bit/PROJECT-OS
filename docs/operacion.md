@@ -138,6 +138,12 @@ ORD-POS-172):
 cuenta: el colector con `dt.datetime.now(ZoneInfo("America/Merida"))` (`src/collect_activity.py`) y la sincronización
 con `TZ=America/Merida date +%F` (el propio workflow).
 
+**Desde ORD-POS-183** (este bloque sustituye al horario y a la fecha de arriba): la fuente vigente corre a las 06:17
+UTC, las 00:17 de Mérida (`cron: '17 6 * * *'`), y el colector, por horario y sin `report_date`, registra el **día
+anterior** de Mérida completo, aunque GitHub lo corra horas tarde. A mano y sin fecha sigue registrando hoy. La copia a
+`.github/workflows/` la hace el propietario (DEC-POS-045); hasta entonces el preflight tolera la fuente congelada
+`manual-github-evidence.wif-0500.yml`. Copia y cómo recuperar días: [guía](colector-wif.md#horario-de-las-0017-ord-pos-183).
+
 **Fuentes revisadas (ORD-POS-173 y ORD-POS-174, DEC-POS-044 y DEC-POS-045).** El workflow real nunca es un texto
 retocado a mano: es la copia exacta de una fuente revisada, que el propietario pone en un PR suyo (ningún agente edita
 `.github/workflows`). Hay dos:
@@ -146,12 +152,14 @@ retocado a mano: es la copia exacta de una fuente revisada, que el propietario p
   el archivo de `main` con los tres cambios de arriba y la clave JSON. Es, byte a byte, el que el propietario fusionó
   en el [PR #384](https://github.com/jlpulido107-bit/PROJECT-OS/pull/384). Queda congelado: sirve para la transición y
   para volver atrás.
+- [`web/deploy/github/manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml):
+  la vigente de ORD-POS-174, con WIF y el horario de las 05:00 UTC, congelada por ORD-POS-183 para la transición.
 - [`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml): la fuente vigente
-  (ORD-POS-174). Mismo horario, pero entra a Google con Workload Identity Federation, sin clave. Cómo copiarla,
-  probarla, retirar el secreto y volver atrás: [guía](colector-wif.md).
+  (ORD-POS-174 y ORD-POS-183). Entra a Google con Workload Identity Federation, sin clave, a las 00:17 de Mérida.
+  Cómo copiarla, probarla, retirar el secreto y volver atrás: [guía](colector-wif.md).
 
 El preflight de aceptación (`web/scripts/ops/preflight-aceptacion.mjs`, que `npm test` corre sobre el repositorio real)
-solo tolera ese `schedule` si la copia es **idéntica byte a byte** a una de las dos. `P11` admite `schedule` únicamente
+solo tolera ese `schedule` si la copia es **idéntica byte a byte** a una de ellas. `P11` admite `schedule` únicamente
 en `manual-github-evidence.yml` y únicamente así; `P12` lo excluye solo en ese caso y solo si sus eventos son
 exactamente `schedule` y `workflow_dispatch`. Un byte distinto, las fuentes ausentes, `push` o `pull_request` en el
 colector, u otro workflow con `schedule` dan FALLO y la validación de los PR queda en rojo. `P15` sigue NO VERIFICADO
@@ -164,6 +172,7 @@ copiar.
 - A las 23:00 el informe del día no incluye lo que pase entre las 23:00 y las 23:59 de Mérida, y ninguna corrida
   posterior lo recoge sola. Se recupera corriendo el workflow a mano con esa fecha: la sincronización no duplica filas.
 - Si GitHub retrasa la corrida más de una hora, cae en el día siguiente de Mérida y el día anterior queda sin informe.
+  Resuelto por ORD-POS-183: por horario, el colector registra el día anterior completo.
   Si la medianoche cae entre los dos pasos, la sincronización busca un informe que no existe y falla sin escribir. Esto
   último solo pasa con el workflow de la clave: con la fuente de WIF, `sync` toma el informe que dejó `report`.
 - GitHub desactiva solo los `schedule` de un repositorio público tras 60 días sin actividad.

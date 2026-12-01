@@ -35,6 +35,7 @@ function fixtureRoot(mutate?: (root: string) => void) {
     'web/src/app/(private)/layout.tsx', 'web/src/lib/auth.ts', 'web/src/lib/authz.ts', 'docs/estado-produccion-v1-6-2026-10-11.md',
     'docs/estado-produccion-v1-7-2026-10-13.md', 'docs/estado-produccion-v1-8-2026-10-14.md', 'web/deploy/github/desplegar-dashboard.yml',
     'web/deploy/github/manual-github-evidence.yml', 'web/deploy/github/manual-github-evidence.anterior.yml',
+    'web/deploy/github/manual-github-evidence.wif-0500.yml',
   ]) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     cpSync(path.join(ROOT, rel), path.join(root, rel))
@@ -48,7 +49,9 @@ const edit = (root: string, rel: string, fn: (t: string) => string) => writeFile
 const COLECTOR = '.github/workflows/manual-github-evidence.yml'
 const FUENTE_WIF = 'web/deploy/github/manual-github-evidence.yml'
 const FUENTE_ANTERIOR = 'web/deploy/github/manual-github-evidence.anterior.yml'
-const FUENTES = { wif: FUENTE_WIF, anterior: FUENTE_ANTERIOR } as const
+/** ORD-POS-183: la vigente de ORD-POS-174 (WIF, horario de las 05:00 UTC), congelada hasta que el propietario copie la nueva. */
+const FUENTE_WIF_0500 = 'web/deploy/github/manual-github-evidence.wif-0500.yml'
+const FUENTES = { wif: FUENTE_WIF, wif0500: FUENTE_WIF_0500, anterior: FUENTE_ANTERIOR } as const
 /** El colector de antes de ORD-POS-172 (R3-1): solo workflow_dispatch y la clave tras la opción. Es la fuente anterior sin el horario. */
 const colectorManual = (anterior: string) => anterior
   .replace("  # 05:00 UTC = 23:00 en America/Merida (UTC-6, sin horario de verano). DEC-POS-044.\n  schedule:\n    - cron: '0 5 * * *'\n", '')
@@ -57,7 +60,7 @@ const colectorManual = (anterior: string) => anterior
  * Fixture con el colector en un estado conocido, esté como esté el workflow real (antes o después de que el propietario
  * copie la fuente): 'wif' y 'anterior' son copias exactas de su fuente; 'manual' es el de R3-1.
  */
-function conColector(estado: 'wif' | 'anterior' | 'manual', mutate?: (root: string) => void) {
+function conColector(estado: 'wif' | 'wif0500' | 'anterior' | 'manual', mutate?: (root: string) => void) {
   return fixtureRoot((r) => {
     if (estado === 'manual') writeFileSync(path.join(r, COLECTOR), colectorManual(read(path.join(r, FUENTE_ANTERIOR))))
     else cpSync(path.join(r, FUENTES[estado]), path.join(r, COLECTOR))
@@ -200,7 +203,26 @@ describe('preflight de aceptación offline', () => {
 
     it('candado sobre el repositorio real: el workflow activo es idéntico a la fuente vigente o, mientras el propietario no la copie, a la anterior', () => {
       const real = readFileSync(path.join(ROOT, COLECTOR))
-      expect([FUENTE_WIF, FUENTE_ANTERIOR].some((f) => real.equals(readFileSync(path.join(ROOT, f))))).toBe(true)
+      expect([FUENTE_WIF, FUENTE_WIF_0500, FUENTE_ANTERIOR].some((f) => real.equals(readFileSync(path.join(ROOT, f))))).toBe(true)
+    })
+
+    it('ORD-POS-183 · la fuente WIF de las 05:00 UTC está congelada: es, byte a byte, la vigente de ORD-POS-174 (PR #388)', () => {
+      const wif0500 = readFileSync(path.join(ROOT, FUENTE_WIF_0500))
+      expect(createHash('sha256').update(wif0500).digest('hex')).toBe('956182aa38c58330b7b85f8c1b71fe0b0706248db1d6a24f2970c114fbb90a9d')
+      expect(wif0500.toString('utf8')).toContain("    - cron: '0 5 * * *'\n")
+      // La vigente cambia solo el horario (00:17 de Mérida) y su comentario; lo demás es idéntico.
+      const sinHorario = (t: string) => t.replace(/^on:\n[\s\S]*?(?=  workflow_dispatch:\n)/m, 'on:\n')
+        .replace(/description: "YYYY-MM-DD; [^"]*"/, 'description: ""')
+      expect(sinHorario(read(path.join(ROOT, FUENTE_WIF)))).toBe(sinHorario(wif0500.toString('utf8')))
+      expect(read(path.join(ROOT, FUENTE_WIF))).toContain("    - cron: '17 6 * * *'\n")
+    })
+
+    it('ORD-POS-183 · idéntico a la fuente WIF de las 05:00 UTC: P11, P12 y P15 dan OK, con la copia pendiente a la vista', () => {
+      const { por, motivo } = estados(conColector('wif0500'))
+      expect(por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'OK' })
+      expect(Object.values(por)).not.toContain('FALLO')
+      expect(motivo('P11')).toContain(`idéntico byte a byte a ${FUENTE_WIF_0500}`)
+      expect(motivo('P15')).toContain(`pendiente de que el propietario copie ${FUENTE_WIF}`)
     })
 
     it('la fuente anterior está congelada: es, byte a byte, el workflow con horario que el propietario fusionó (ORD-POS-173, PR #384)', () => {
@@ -241,7 +263,7 @@ describe('preflight de aceptación offline', () => {
       expect(estados(root).por).toMatchObject({ P11: 'OK', P12: 'OK', P15: 'NO_VERIFICADO' })
     })
 
-    describe.each(['wif', 'anterior'] as const)('con el colector copiado de la fuente «%s»', (base) => {
+    describe.each(['wif', 'wif0500', 'anterior'] as const)('con el colector copiado de la fuente «%s»', (base) => {
       const FUENTE = FUENTES[base]
       const enAmbos = (fn: (t: string) => string) => (r: string) => { edit(r, COLECTOR, fn); edit(r, FUENTE, fn) }
       it.each([
@@ -252,7 +274,7 @@ describe('preflight de aceptación offline', () => {
         ['el colector con pull_request_target también en la fuente', ['P12', 'P15'], enAmbos(mas('pull_request_target'))],
         ['el colector solo con schedule, también en la fuente', ['P12', 'P15'], enAmbos((t) => t.replace(/  workflow_dispatch:[\s\S]*?(?=\n# Serialize)/, ''))],
         ['un byte de más al final', ['P11', 'P12', 'P15'], (r: string) => edit(r, COLECTOR, (t) => `${t}\n`)],
-        ['un byte cambiado (otro cron)', ['P11', 'P12', 'P15'], (r: string) => edit(r, COLECTOR, (t) => t.replace("'0 5 * * *'", "'0 6 * * *'"))],
+        ['un byte cambiado (otro cron)', ['P11', 'P12', 'P15'], (r: string) => edit(r, COLECTOR, (t) => t.replace(/cron: '[^']*'/, "cron: '0 7 * * *'"))],
         ['la fuente cambiada y el workflow no', ['P11', 'P12', 'P15'], (r: string) => edit(r, FUENTE, (t) => `${t}# x\n`)],
         ['la fuente ausente', ['P11', 'P12', 'P15'], (r: string) => rmSync(path.join(r, FUENTE))],
         ['una copia exacta de la fuente con otro nombre', ['P11', 'P12'], (r: string) => cpSync(path.join(r, FUENTE), path.join(r, '.github/workflows/colector-2.yml'))],

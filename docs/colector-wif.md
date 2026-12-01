@@ -15,6 +15,7 @@ Piezas:
 | Pieza | Qué hace |
 |---|---|
 | [`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml) | La fuente nueva del workflow, con WIF. Corre la copia de `.github/workflows/`, que pones tú (paso 6). |
+| [`web/deploy/github/manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml) | La fuente con WIF y el horario de las 05:00 UTC (23:00 de Mérida), congelada por ORD-POS-183: es, byte a byte, el workflow que copiaste en el paso 6 antes del [horario de las 00:17](#horario-de-las-0017-ord-pos-183). |
 | [`web/deploy/github/manual-github-evidence.anterior.yml`](../web/deploy/github/manual-github-evidence.anterior.yml) | La fuente anterior, con la clave: es, byte a byte, el workflow de hoy. Queda congelada para la transición y para volver atrás. |
 | [`web/deploy/infra/wif-colector.sh`](../web/deploy/infra/wif-colector.sh) | Crea la cuenta del colector y su identidad de GitHub, sin claves. Simula por defecto; aplica con `--apply`. |
 | [`src/sync_sheets.py`](../src/sync_sheets.py) | Acepta las dos rutas, elegidas de forma explícita: la clave (la de hoy) o las credenciales por defecto (ADC) de la cuenta esperada. |
@@ -29,8 +30,9 @@ Piezas:
   escribir si la identidad no es esa cuenta.
 - **Cuenta propia, de mínimo privilegio.** No es la del despliegue ni comparte su pool. No tiene ningún rol en el
   proyecto: lo único que puede hacer es editar la hoja maestra, porque tú se la compartes (paso 4).
-- **El horario no cambia:** 05:00 UTC, las 23:00 de Mérida (DEC-POS-044). `sync` sincroniza el informe que dejó
-  `report` en la misma corrida, sin volver a calcular la fecha.
+- **Horario:** desde ORD-POS-183, 06:17 UTC, las 00:17 de Mérida, y cada corrida con horario registra el día anterior
+  completo ([abajo](#horario-de-las-0017-ord-pos-183)). `sync` sincroniza el informe que dejó `report` en la misma
+  corrida, sin volver a calcular la fecha.
 
 ## Pasos
 
@@ -177,6 +179,47 @@ se borra.
 4. **Avisa al PM:** con el secreto retirado ya no hay vuelta atrás, y toca otra orden que quite del repositorio la
    fuente anterior y la ruta de la clave en `sync_sheets.py`.
 
+## Horario de las 00:17 (ORD-POS-183)
+
+**Por qué.** GitHub corrió el horario de las 05:00 UTC (23:00 de Mérida) con 8 a 11 horas de retraso, entre las 07:43 y
+las 10:18 de Mérida del día siguiente. Sin fecha, el colector tomaba el día de hoy en Mérida, así que cada corrida
+registró solo las primeras horas del día nuevo: las del 28, 29 y 30 de noviembre dicen «Generated 2026-11-28», «…29» y
+«…30», y el resto de cada día se perdió.
+
+**Qué cambia.**
+
+- `src/collect_activity.py`: en una corrida con horario (`GITHUB_EVENT_NAME=schedule`) y sin `report_date`, registra
+  el **día anterior** de Mérida, completo. A mano y sin fecha sigue registrando hoy; con `report_date`, esa fecha.
+  Este cambio vale en cuanto se fusiona, con cualquier copia del workflow: también con la de las 05:00 UTC, que desde
+  entonces registra el día anterior completo, salga a tiempo o con horas de retraso.
+- La fuente vigente, [`manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml), pasa a
+  `cron: '17 6 * * *'`: 06:17 UTC, las 00:17 de Mérida, recién terminado el día que registra. Lo demás no cambia.
+
+**La copia la haces tú** (DEC-POS-045): ningún agente edita `.github/workflows` y `main` exige PR. Hasta que la hagas,
+el workflow real es idéntico a
+[`manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml) y el preflight lo
+tolera (`P11`, `P12` y `P15` en OK, con la copia pendiente a la vista en `P15`). Cuando quieras, de día:
+
+```bash
+git switch main
+git pull
+git switch -c propietario/colector-0017
+cp web/deploy/github/manual-github-evidence.yml .github/workflows/manual-github-evidence.yml
+cmp web/deploy/github/manual-github-evidence.yml .github/workflows/manual-github-evidence.yml && echo IDENTICOS
+git add .github/workflows/manual-github-evidence.yml
+git commit -m "Colector: horario a las 00:17 de Mérida (ORD-POS-183)"
+git push -u origin propietario/colector-0017
+```
+
+Copia el archivo entero, sin retocarlo. Con la copia idéntica, `P11`, `P12` y `P15` siguen en OK. A la mañana
+siguiente, la corrida con horario debe decir «Generated» con la fecha de **ayer**.
+
+**Recuperar días.** Los días que quedaron incompletos (al menos del 28 al 30 de noviembre de 2026, y los que se pierdan
+antes de la fusión) se recuperan uno por uno a mano: *Actions → PROJECT-OS — Manual GitHub evidence report → Run
+workflow*, rama `main`, `report_date` con la fecha (`AAAA-MM-DD`) y `sync_to_sheets` activado. La sincronización no
+duplica las evidencias que ya estaban. Revisa en `SYNC_RUNS` una fila por cada día recuperado. Un día de hoy que
+todavía no termina, no lo recuperes: lo registra la corrida con horario de mañana.
+
 ## Volver atrás
 
 Mientras exista el secreto, la ruta de la clave sigue funcionando. Si la prueba a mano o la primera noche fallan y no
@@ -193,9 +236,13 @@ git commit -m "Colector: volver a la clave JSON (reversa de ORD-POS-174)"
 git push -u origin propietario/colector-clave
 ```
 
-El preflight tolera las dos copias: con la anterior, `P11` y `P12` siguen en OK y `P15` vuelve a NO VERIFICADO. La
+El preflight tolera las tres copias: con la anterior, `P11` y `P12` siguen en OK y `P15` vuelve a NO VERIFICADO. La
 validación de los PR no queda en rojo en ningún sentido. Para recuperar un día sin informe, corre el workflow a mano con
 `report_date` y `sync_to_sheets`.
+
+**Ojo (ORD-POS-183):** el workflow de la clave calcula la fecha de la sincronización por su cuenta, como hoy en Mérida,
+pero el colector, por horario, ya registra ayer. Con esa copia, la sincronización programada no encuentra el informe y
+falla sin escribir; cada día se recupera a mano con `report_date`. Es solo para salir del paso mientras arreglas WIF.
 
 ## Si falla
 
