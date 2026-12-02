@@ -1,6 +1,7 @@
 import { getToken } from 'next-auth/jwt'
 import { NextResponse, type NextRequest } from 'next/server'
 import { allowedEmails, isEmailAllowed, isPublicPath } from './access'
+import { ANTIGRAVITY_RUTA, antigravityLecturaHabilitada, esTokenDeAntigravity } from './antigravity-lectura'
 import { CALENDARIO_ICS_RUTA } from './calendario-ics-acceso'
 import { DIRECTOR_MKT_RUTA, directorMktLecturaHabilitada, esTokenDelDirectorMkt } from './director-mkt-lectura'
 import { esTokenDeTiempos, TIEMPOS_AGENTE_RUTA } from './tiempos-agente'
@@ -14,11 +15,14 @@ export type AuthDecision =
    */
   | { action: 'agent' }
   /**
-   * Token de Tiempos válido en /api/planificacion (ORD-POS-112), o del Director de Marketing en /api/marketing/encargos
-   * (ORD-POS-170), con un método distinto de GET.
+   * Token de Tiempos válido en /api/planificacion (ORD-POS-112), del Director de Marketing en /api/marketing/encargos
+   * (ORD-POS-170) o de Antigravity en /api/antigravity/encargos (ORD-POS-185), con un método distinto de GET.
    */
   | { action: 'method-not-allowed' }
-  /** /api/marketing/encargos sin DIRECTOR_MKT_LECTURA=true (ORD-POS-170): la ruta no existe para nadie. */
+  /**
+   * /api/marketing/encargos sin DIRECTOR_MKT_LECTURA=true (ORD-POS-170) o /api/antigravity/encargos sin
+   * ANTIGRAVITY_LECTURA=true (ORD-POS-185): la ruta no existe para nadie.
+   */
   | { action: 'not-found' }
   | { action: 'unauthenticated' }
   | { action: 'forbidden' }
@@ -35,6 +39,8 @@ export async function decide(
     tiemposEnv?: NodeJS.ProcessEnv
     /** Entorno del Director de Marketing (bandera y hashes); por defecto process.env. */
     directorMktEnv?: NodeJS.ProcessEnv
+    /** Entorno de Antigravity (bandera y hashes); por defecto process.env. */
+    antigravityEnv?: NodeJS.ProcessEnv
   } = {},
 ): Promise<AuthDecision> {
   if (isPublicPath(req.nextUrl.pathname)) return { action: 'public' }
@@ -55,6 +61,12 @@ export async function decide(
     const mktEnv = opts.directorMktEnv ?? process.env
     if (!directorMktLecturaHabilitada(mktEnv)) return { action: 'not-found' }
     if (await esTokenDelDirectorMkt(req.headers, mktEnv)) return req.method === 'GET' ? { action: 'agent' } : { action: 'method-not-allowed' }
+  }
+  // ORD-POS-185: sin ANTIGRAVITY_LECTURA=true la ruta responde 404 a todos; con ella, su token solo la alcanza con GET.
+  if (ANTIGRAVITY_RUTA.test(req.nextUrl.pathname)) {
+    const antigravityEnv = opts.antigravityEnv ?? process.env
+    if (!antigravityLecturaHabilitada(antigravityEnv)) return { action: 'not-found' }
+    if (await esTokenDeAntigravity(req.headers, antigravityEnv)) return req.method === 'GET' ? { action: 'agent' } : { action: 'method-not-allowed' }
   }
   const secret = opts.secret ?? process.env.NEXTAUTH_SECRET
   if (!secret) return { action: 'unauthenticated' }

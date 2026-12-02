@@ -879,3 +879,117 @@ el valor de la credencial del entorno.
 `DIRECTOR_MKT_TOKEN_SHA256`). La ruta vuelve a 404. Para revocar solo el token, deshabilita su versión
 (`gcloud secrets versions disable <versión> --secret=project-os-director-mkt-token-sha256`) después de quitarla del
 despliegue y borra la credencial del entorno.
+
+## 16. Lectura de encargos por Antigravity (ORD-POS-185, DEC-POS-052)
+
+DEC-POS-052 («Antigravity lee sus encargos») da a Antigravity una lectura de sus encargos, con el mismo patrón que el
+Director de Marketing (§15). No escribe nada, y no cambia quién da de alta un encargo ni quién cierra la tarea
+([convención](encargos-antigravity.md)). **Hipótesis:** el texto de la decisión no está en el repositorio y la sesión
+que escribió esta sección no lo leyó de la hoja; que consta APROBADA lo informó el PM el 2026-12-01. Lo que sigue sale
+de los criterios de la orden ([issue #408](https://github.com/jlpulido107-bit/PROJECT-OS/issues/408)). Si la decisión
+dice otra cosa, manda la decisión.
+
+- **Ruta.** `GET /api/antigravity/encargos`: JSON `{ encargos }`. Cada encargo lleva solo `id`, `proyectoId`,
+  `responsable`, `estado`, `bloqueo`, `titulo`, `descripcion`, `instrucciones`, `criterioTerminado`, `prioridad` y
+  `fechaLimite`: los campos de la skill `encargos` ([texto](antigravity/skill-encargos.md)).
+- **Filtro** (`web/src/lib/antigravity-lectura.ts`). Tareas con `RESPONSABLE` «Antigravity» y nada más en la celda (sin
+  distinguir mayúsculas ni espacios al borde), en `PENDIENTE` o `EN_PROGRESO` y con `BLOQUEO` vacío. Las de `SIG` nunca
+  salen: ni por `PROYECTO_ID` ni por un `TAREA_ID` que empiece por `SIG-`. Solo lee `TAREAS`: nada de DECISIONES,
+  FINANZAS, órdenes ni tiempos. La skill vuelve a comprobar cada encargo antes de ejecutarlo.
+- **Bandera.** `ANTIGRAVITY_LECTURA`: solo el valor exacto `true`. Sin ella la ruta responde 404 a cualquier token,
+  método o sesión.
+- **Token.** `ANTIGRAVITY_TOKEN_SHA256` (64 hex, desde el secreto `project-os-antigravity-token-sha256`), comparado en
+  tiempo constante. Si es igual al hash del PM, de Tiempos, del agente de finanzas, del calendario ICS o del Director de
+  Marketing, no vale. Solo alcanza esa ruta y solo con `GET`: otro método recibe 405 (`Allow: GET`); cualquier otra ruta
+  o página, 401 o `/login`. Con cookie de sesión no cuenta. Los tokens del PM, de Tiempos, de Marketing y de finanzas,
+  y la sesión del navegador, reciben 401 en esta ruta. El guard de operaciones no lo reconoce: no escribe (401).
+- **Sin registro.** La ruta no escribe en la hoja ni en `AUDITORIA` y no guarda quién leyó: el patrón de Marketing
+  tampoco registra la lectura.
+- **Apagada (por defecto).** Sin `ANTIGRAVITY_LECTURA` ni `SECRET_VERSION_ANTIGRAVITY`, el YAML no cambia.
+- **Límite conocido.** Una tarea cuyo `RESPONSABLE` nombra a Antigravity junto con otra cosa («Antigravity (taller)»)
+  no sale por la ruta y tampoco cuenta como del propietario en Inicio ni en la planificación (ORD-POS-181): corrige el
+  responsable en `/tareas`.
+
+### Activar (solo el propietario, con DEC-POS-052 APROBADA)
+
+Requisito: la imagen que trae ORD-POS-185 desplegada. Ningún agente crea el token, lo guarda en el llavero, toca Secret
+Manager o IAM, exporta estas variables ni despliega. Los comandos de la Mac (`security`, `shasum`) no se ejecutaron en
+una Mac: esta orden no tocó ninguna.
+
+**1. En la Mac, con la sesión del usuario «taller» abierta, en Terminal** (no dentro de Antigravity). El token nace y
+se queda en el llavero de «taller»; lo único que sale de ahí es su SHA-256, que no es secreto.
+
+```bash
+TOKEN="$(openssl rand -hex 32)"
+security add-generic-password -U -s project-os-antigravity-token -a antigravity -w "$TOKEN"
+printf '%s' "$TOKEN" | shasum -a 256 | cut -d' ' -f1   # el hash, 64 hexadecimales: anótalo para el paso 2
+unset TOKEN
+```
+
+**2. En Cloud Shell, con tu cuenta.** A Secret Manager va solo el hash. Primero esta línea sola, y pega el hash cuando
+lo pida:
+
+```bash
+read -r -p 'SHA-256 del token (64 hexadecimales): ' HASH
+```
+
+Después, el resto. Si lo pegado no es un SHA-256, no crea nada y dice ALTO: repite el paso 1 y no despliegues.
+
+```bash
+if [[ "$HASH" =~ ^[0-9a-f]{64}$ ]]; then
+  printf '%s' "$HASH" | gcloud secrets create project-os-antigravity-token-sha256 \
+    --project="$PROJECT_ID" --replication-policy=automatic --data-file=-
+  gcloud secrets add-iam-policy-binding project-os-antigravity-token-sha256 --project="$PROJECT_ID" --condition=None \
+    --member="serviceAccount:${RUNTIME_SA}" --role=roles/secretmanager.secretAccessor --format=none
+else
+  echo 'ALTO: no son 64 hexadecimales en minúsculas. No se creó el secreto.'
+fi
+unset HASH
+```
+
+Variables y despliegue (la versión del secreto recién creado es 1):
+
+```bash
+export ANTIGRAVITY_LECTURA=true SECRET_VERSION_ANTIGRAVITY=1
+web/deploy/cloudrun/deploy.sh --desde-activa --dry-run   # debe listar «+ ANTIGRAVITY_LECTURA» y «+ ANTIGRAVITY_TOKEN_SHA256»
+web/deploy/cloudrun/deploy.sh --desde-activa             # escribe «desplegar» para aplicar
+```
+
+**3. La skill.** El texto actualizado de la skill `encargos` llega a NOTAS por un PR
+([cómo](encargos-antigravity.md#la-skill-encargos-de-antigravity)). Puede ir antes o después de encender la bandera:
+mientras la ruta responda 404, la skill pide la lista al propietario.
+
+Otro valor que `true`, una sola de las dos variables o una versión que no sea un número hacen fallar el render sin
+aplicar nada. `--desde-activa` las conserva en los despliegues siguientes. Para rotar el token, repite el paso 1 (`-U`
+reemplaza el elemento del llavero), agrega una versión al secreto con el hash nuevo
+(`gcloud secrets versions add project-os-antigravity-token-sha256 --data-file=-`) y despliega con la nueva
+`SECRET_VERSION_ANTIGRAVITY`.
+
+El llavero protege el token en reposo y de los otros usuarios de la Mac. Cualquier programa que corra como «taller»
+puede leerlo con `security find-generic-password`: por eso el token solo lee esta ruta y no escribe nada.
+
+### Comprobar
+
+1. Hash distinto: el valor del secreto no es el de `project-os-pm-agent-token-sha256`,
+   `project-os-tiempos-agente-token-sha256`, `project-os-finanzas-agente-token-sha256`,
+   `project-os-calendario-ics-token-sha256` ni `project-os-director-mkt-token-sha256` (compáralos sin imprimirlos; si
+   coincide con alguno, el token no entra).
+2. En «taller», el comando de la skill. Su última línea es el código: `200`, con `encargos` y solo tareas de
+   Antigravity abiertas y sin bloqueo, ninguna de `SIG`. El mismo comando con `-X POST` da `405`, y con
+   `/api/resumen` en lugar de `/api/antigravity/encargos`, `401`.
+
+   ```bash
+   curl -sS -w '\n%{http_code}\n' \
+     -H "Authorization: Bearer $(security find-generic-password -s project-os-antigravity-token -a antigravity -w)" \
+     https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/antigravity/encargos
+   ```
+
+3. Desde POS · PM (su token): `GET /api/antigravity/encargos` → 401.
+
+### Revertir
+
+`web/deploy/cloudrun/deploy.sh --desde-activa --quitar ANTIGRAVITY_LECTURA` (quita también
+`ANTIGRAVITY_TOKEN_SHA256`). La ruta vuelve a 404 y la skill vuelve a pedir la lista al propietario. Para revocar solo
+el token, deshabilita su versión
+(`gcloud secrets versions disable <versión> --secret=project-os-antigravity-token-sha256`) después de quitarla del
+despliegue y bórralo del llavero de «taller»: `security delete-generic-password -s project-os-antigravity-token -a antigravity`.

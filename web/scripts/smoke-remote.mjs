@@ -74,6 +74,11 @@ const mkt = await get('/api/marketing/encargos')
 const mktBody = await mkt.json().catch(() => ({}))
 check('/api/marketing/encargos sin token → 404 o 401 sin datos', [401, 404].includes(mkt.status) && Object.keys(mktBody).join() === 'error', mkt.status)
 
+// ORD-POS-185: los encargos de Antigravity tampoco usan sesión; sin token, 404 (apagada) o 401 (encendida), sin datos.
+const antigravity = await get('/api/antigravity/encargos')
+const antigravityBody = await antigravity.json().catch(() => ({}))
+check('/api/antigravity/encargos sin token → 404 o 401 sin datos', [401, 404].includes(antigravity.status) && Object.keys(antigravityBody).join() === 'error', antigravity.status)
+
 const login = await get('/login')
 check('/login → 200', login.status === 200, login.status)
 check('Strict-Transport-Security', (login.headers.get('strict-transport-security') ?? '').includes('max-age='), '')

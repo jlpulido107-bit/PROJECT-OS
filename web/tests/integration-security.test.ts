@@ -36,7 +36,7 @@ describe('árbol integrado V1.3–V1.6', () => {
     const apiDir = path.join(SRC, 'app', 'api')
     const routes = files(apiDir).filter((f) => f.endsWith('route.ts')).map((f) => path.relative(apiDir, f).split(path.sep).join('/')).sort()
     expect(routes).toEqual([
-      'auth/[...nextauth]/route.ts', 'control/route.ts',
+      'antigravity/encargos/route.ts', 'auth/[...nextauth]/route.ts', 'control/route.ts',
       'eco/pipeline/bandeja/[id]/confirmar/route.ts', 'eco/pipeline/bandeja/[id]/rechazar/route.ts',
       'eco/pipeline/cotizaciones/[id]/route.ts', 'eco/pipeline/cotizaciones/pedir/route.ts', 'eco/pipeline/cotizaciones/route.ts', 'eco/pipeline/embarques/[id]/route.ts', 'eco/pipeline/embarques/route.ts',
       'eco/pipeline/productos/[id]/etapa/route.ts', 'eco/pipeline/productos/[id]/route.ts', 'eco/pipeline/productos/route.ts', 'eco/pipeline/proveedores/[id]/route.ts', 'eco/pipeline/proveedores/route.ts',
@@ -76,6 +76,14 @@ describe('árbol integrado V1.3–V1.6', () => {
         expect(text.indexOf('directorMktLecturaHabilitada()'), route).toBeGreaterThan(-1)
         expect(text.indexOf('directorMktLecturaHabilitada()'), route).toBeLessThan(text.indexOf('esTokenDelDirectorMkt('))
         expect(text.indexOf('esTokenDelDirectorMkt('), route).toBeLessThan(text.indexOf('getDataset()'))
+      }
+      // ORD-POS-185: encargos de Antigravity sin sesión; solo GET, y bandera y token propio antes de leer la hoja.
+      else if (route === 'antigravity/encargos/route.ts') {
+        expect(text, route).toMatch(/export async function GET\(/)
+        expect(text, route).not.toMatch(/export (async )?function (POST|PUT|PATCH|DELETE|HEAD|OPTIONS)/)
+        expect(text.indexOf('antigravityLecturaHabilitada()'), route).toBeGreaterThan(-1)
+        expect(text.indexOf('antigravityLecturaHabilitada()'), route).toBeLessThan(text.indexOf('esTokenDeAntigravity('))
+        expect(text.indexOf('esTokenDeAntigravity('), route).toBeLessThan(text.indexOf('getDataset()'))
       }
       else {
         expect(text, route).toMatch(/export async function GET\(/)
