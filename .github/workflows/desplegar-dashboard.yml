@@ -1,6 +1,6 @@
 name: Desplegar dashboard
 
-# Botón de despliegue del dashboard (ORD-POS-163; DEC-POS-036, PENDIENTE). Este archivo vive FUERA de .github/ y no corre
+# Botón de despliegue del dashboard (ORD-POS-163; DEC-POS-036, APROBADA). Este archivo vive FUERA de .github/ y no corre
 # hasta que el propietario lo copie a .github/workflows/ (guía: docs/despliegue-boton.md). Ningún agente lo copia, lo
 # dispara ni aprueba el environment.
 # - Solo se dispara a mano (workflow_dispatch), desde main, y solo si la variable del repositorio DESPLIEGUE_BOTON es
