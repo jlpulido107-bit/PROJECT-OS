@@ -979,10 +979,14 @@ puede leerlo con `security find-generic-password`: por eso el token solo lee est
    `/api/resumen` en lugar de `/api/antigravity/encargos`, `401`.
 
    ```bash
-   curl -sS -w '\n%{http_code}\n' \
-     -H "Authorization: Bearer $(security find-generic-password -s project-os-antigravity-token -a antigravity -w)" \
-     https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/antigravity/encargos
+   security find-generic-password -s project-os-antigravity-token -a antigravity -w \
+     | sed 's/^/Authorization: Bearer /' \
+     | curl -sS -w '\n%{http_code}\n' -H @- \
+         https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/antigravity/encargos
    ```
+
+   El token va por la tubería y no como argumento de `curl`, así no aparece en la lista de procesos (ORD-POS-187).
+   `-H @-` lee la cabecera de la entrada estándar y requiere curl 7.55 o posterior, que macOS ya trae.
 
 3. Desde POS · PM (su token): `GET /api/antigravity/encargos` → 401.
 

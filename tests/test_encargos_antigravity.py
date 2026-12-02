@@ -22,6 +22,8 @@ GUIA_LECTURA = "16. Lectura de encargos por Antigravity (ORD-POS-185, DEC-POS-05
 ANCLA_GUIA = "(escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)"
 RUTA = "/api/antigravity/encargos"
 LLAVERO = "-s project-os-antigravity-token -a antigravity"
+PIPELINE = (f"security find-generic-password {LLAVERO} -w | sed 's/^/Authorization: Bearer /' "
+            "| curl -sS -w '\\n%{http_code}\\n' -H @-")
 LINEA_1, LINEA_2, ORIGEN = "`skill: <nombre>`", "`entregar_en: <destino>`", "`Origen: <entrega>`"
 
 
@@ -151,7 +153,10 @@ class TestSkillEncargos(unittest.TestCase):
         dashboard = re.search(r"^DASHBOARD=(\S+)$", (ROOT / "scripts" / "pm-alta.sh").read_text(encoding="utf-8"), re.M)[1]
         self.assertEqual(re.findall(r"https?://\S+", comando), [f"{dashboard}{RUTA}"])
         self.assertEqual(comando.count("curl "), 1)
-        self.assertIn(f'-H "Authorization: Bearer $(security find-generic-password {LLAVERO} -w)"', comando)
+        # ORD-POS-187: el token llega a curl por la tubería (-H @-), nunca como argumento visible en la lista de procesos.
+        self.assertEqual(plano(comando.replace("\\\n", " ")), PIPELINE + f" {dashboard}{RUTA}")
+        self.assertNotIn("$(", comando)
+        self.assertNotIn("Authorization", comando.split("curl ", 1)[1])
         self.assertNotRegex(comando, r"(^|\s)(-X|--request|-d|--data\S*|-F|--form\S*|-T|--upload-file|-v|--verbose|-o|--output)\b")
         self.assertNotIn("](", comando)
         ruta = plano(ruta)
@@ -161,8 +166,23 @@ class TestSkillEncargos(unittest.TestCase):
                       "No lo imprimas, no lo guardes en un archivo ni en una variable",
                       "no lo pongas en una entrega, en tu reporte ni en la conversación",
                       "Solo sirve para leer esa dirección con `GET`", "No lo envíes a otra dirección ni con otro método",
-                      "No lo creas, no lo cambias y no lo borras: eso es del propietario"):
+                      "No lo creas, no lo cambias y no lo borras: eso es del propietario",
+                      "nunca como argumento: así no aparece en la lista de procesos",
+                      "requiere curl 7.55 o posterior, que macOS ya trae"):
             self.assertIn(frase, ruta)
+
+    def test_la_guia_usa_el_mismo_comando_sin_el_token_en_argumentos(self):
+        # ORD-POS-187: §16 «Comprobar» copia el comando de la skill, no el viejo.
+        guia = seccion(ESCRITURA.read_text(encoding="utf-8"), GUIA_LECTURA)
+        comprobar = guia.split("### Comprobar\n", 1)[1]
+        comando = plano(comprobar.split("```bash\n", 1)[1].split("```", 1)[0].replace("\\\n", " "))
+        self.assertTrue(comando.startswith(PIPELINE + " https://"))
+        self.assertNotIn("Bearer $(security", guia)
+        self.assertIn("requiere curl 7.55 o posterior, que macOS ya trae", plano(comprobar))
+
+    def test_fecha_de_la_entrega_es_el_dia_de_la_consulta(self):
+        ejecutar = plano(seccion(self.texto, "Ejecutar y entregar"))
+        self.assertIn("Como fecha de la entrega y de cada consulta que cites en ella pon el día en que consultas", ejecutar)
 
     def test_los_campos_de_la_skill_son_los_que_da_la_ruta(self):
         # Criterio 2 de ORD-POS-185: la ruta trae los campos de esta skill, y nada más. Tres fuentes, la misma lista.
