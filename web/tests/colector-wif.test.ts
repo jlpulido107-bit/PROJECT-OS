@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 const ROOT = path.resolve(__dirname, '..', '..')
 const leer = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8')
 const WORKFLOW = leer('web/deploy/github/manual-github-evidence.yml')
-const ANTERIOR = leer('web/deploy/github/manual-github-evidence.anterior.yml')
 const WIF = path.join(ROOT, 'web/deploy/infra/wif-colector.sh')
 const GUIA = leer('docs/colector-wif.md')
 const CUENTA = 'project-os-colector@project-os-511102.iam.gserviceaccount.com'
@@ -93,12 +92,13 @@ describe('fuente del colector con WIF (ORD-POS-174, criterio 1)', () => {
     expect(paso(report, 'Collect read-only evidence')).toContain('          GH_READ_TOKEN: ${{ secrets.PROJECT_OS_GH_READ_TOKEN }}\n')
   })
 
-  it('«report» es la recolección de la fuente anterior, sin los dos pasos de Google; «sync» recibe su informe', () => {
-    const anterior = jobs(ANTERIOR).report ?? ''
-    const sinGoogle = pasos(anterior).filter((p) => !/Install Sheets auth dependency|Sync verified evidence/.test(p)).join('')
-    const subir = "          # «sync» descarga este artefacto: al repetir la corrida completa se reemplaza en vez de fallar por nombre repetido.\n          overwrite: true\n"
-    expect(report).toContain(subir)
-    expect(pasos(report.replace(subir, '')).join('')).toBe(sinGoogle)
+  it('«report» solo recolecta, sin ningún paso de Google, y sube el informe; «sync» recibe ese informe', () => {
+    // ORD-POS-184: la fuente con clave, con la que se comparaba, se retiró; los pasos de «report» quedan fijados aquí.
+    expect(pasos(report).map((p) => /- name: (.*)/.exec(p)?.[1] ?? '')).toEqual([
+      'Checkout project', 'Setup Python', 'Run unit tests', 'Collect read-only evidence', 'Upload report as build artifact',
+    ])
+    expect(paso(report, 'Collect read-only evidence')).toContain('        run: python src/collect_activity.py\n')
+    expect(paso(report, 'Upload report as build artifact')).toContain("          # «sync» descarga este artefacto: al repetir la corrida completa se reemplaza en vez de fallar por nombre repetido.\n          overwrite: true\n")
     expect(paso(report, 'Upload report as build artifact')).toContain('          name: github-evidence-${{ github.run_id }}\n          path: reports/\n')
     expect(paso(sync, 'Download the report collected by the report job')).toContain('          name: github-evidence-${{ github.run_id }}\n          path: reports/\n')
   })
@@ -388,21 +388,27 @@ describe('docs/colector-wif.md (ORD-POS-174, criterio 4)', () => {
     expect(GUIA).toContain('`PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`')
   })
 
-  it('copia la fuente entera y comprueba que quedó idéntica; para volver atrás, la fuente anterior', () => {
+  it('copia la fuente entera y comprueba que quedó idéntica; ORD-POS-184: ya no hay «Volver atrás» ni otra fuente que copiar', () => {
     const todo = bloques.join('\n')
     expect(todo).toContain('cp web/deploy/github/manual-github-evidence.yml .github/workflows/manual-github-evidence.yml\n')
     expect(todo).toContain('cmp web/deploy/github/manual-github-evidence.yml .github/workflows/manual-github-evidence.yml && echo IDENTICOS\n')
-    expect(todo).toContain('cp web/deploy/github/manual-github-evidence.anterior.yml .github/workflows/manual-github-evidence.yml\n')
-    expect(existsSync(path.join(ROOT, 'web/deploy/github/manual-github-evidence.anterior.yml'))).toBe(true)
+    // Lo único que se copia a .github/workflows es la fuente vigente.
+    expect([...new Set(todo.match(/^cp \S+/gm))]).toEqual(['cp web/deploy/github/manual-github-evidence.yml'])
+    expect(GUIA).not.toMatch(/volver atrás|volver-atrás|vuelve atrás|anterior\.yml|wif-0500/i)
+    for (const retirada of ['anterior', 'wif-0500']) expect(existsSync(path.join(ROOT, `web/deploy/github/manual-github-evidence.${retirada}.yml`)), retirada).toBe(false)
   })
 
-  it('el secreto no se retira antes de una noche buena, y retirarlo incluye borrar la clave en Google', () => {
-    const retiro = GUIA.slice(GUIA.indexOf('### 8. Retirar el secreto JSON y la clave'))
+  it('ORD-POS-184 · el paso 8 queda hecho: secreto, llaves y acceso a la hoja retirados, con su fuente y sin comandos por repetir', () => {
     expect(GUIA.indexOf('### 7. Probar a mano y esperar una noche buena')).toBeLessThan(GUIA.indexOf('### 8.'))
-    expect(retiro).toMatch(/Solo después de una noche buena/)
-    expect(retiro).toMatch(/gcloud iam service-accounts keys list/)
-    expect(retiro).toMatch(/gcloud iam service-accounts keys delete/)
-    expect(GUIA).toMatch(/Mientras exista el secreto/)
+    const retiro = GUIA.slice(GUIA.indexOf('### 8. Retirar el secreto JSON y la clave'), GUIA.indexOf('## Horario de las 00:17'))
+    expect(retiro).toMatch(/^\*\*Hecho\*\* antes de ORD-POS-184/m)
+    expect(retiro).toContain('https://github.com/jlpulido107-bit/PROJECT-OS/issues/407')
+    for (const hecho of ['borró en GitHub el secreto `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`', 'borró en Google las dos llaves de la cuenta de servicio anterior', 'quitó a esa cuenta el acceso a la hoja']) expect(retiro, hecho).toContain(hecho)
+    // Lo que no se pudo comprobar se dice; y ya no queda nada por ejecutar ni ruta a la que volver.
+    expect(retiro).toMatch(/Ningún agente lo comprobó/)
+    expect(retiro).not.toMatch(/```|gcloud /)
+    expect(retiro).toMatch(/ya no hay vuelta a la clave/)
+    expect(GUIA).not.toMatch(/Mientras exista el secreto|Solo después de una noche buena/)
   })
 
   it('sin marcadores para pegar literalmente, y toda variable de shell que usa está definida en ella', () => {

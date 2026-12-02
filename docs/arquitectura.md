@@ -28,7 +28,7 @@ Gestionar iniciativas técnicas y no técnicas sin equiparar actividad de códig
 - El pipeline aún no sincroniza Sheets automáticamente.
 - El dashboard web todavía no existe.
 - GitHub API puede superar cinco páginas; se informa cobertura limitada.
-- Sin token no hay informe; el workflow permanece solo manual.
+- Sin token no hay informe. El workflow corre cada día con horario, a las 00:17 de Mérida, y también a mano ([operación](operacion.md#horario-del-colector-dec-pos-044-aprobada)).
 - Falta verificar de forma integral la operación del colector con token real y GitHub Actions.
 
 ## Seguridad de despliegue

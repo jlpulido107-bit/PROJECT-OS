@@ -1,11 +1,13 @@
 # Colector con Workload Identity Federation
 
-Guía del propietario (ORD-POS-174 y ORD-POS-176, POS-071). El colector deja de escribir en la hoja con la clave JSON de una cuenta de
+Guía del propietario (ORD-POS-174, ORD-POS-176 y ORD-POS-184, POS-071). El colector deja de escribir en la hoja con la clave JSON de una cuenta de
 servicio y entra a Google sin claves, con Workload Identity Federation (WIF), como ya hace el
 [botón de despliegue](despliegue-boton.md). Cierra la deuda X-8, que el preflight declara en P15.
 
-**Hasta el paso 6 no cambia nada:** el workflow que corre cada noche sigue siendo el de la clave. **Mientras exista el
-secreto** `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`, esa ruta sigue funcionando y a ella se puede [volver](#volver-atrás).
+**Estado (ORD-POS-184, 2026-12-01): hecho.** El colector escribe solo con WIF y ya no hay vuelta a la clave: el
+secreto, las llaves y el acceso de la cuenta anterior se retiraron ([paso 8](#8-retirar-el-secreto-json-y-la-clave)),
+`src/sync_sheets.py` ya no lee la clave y la fuente con clave se borró del repositorio. Los pasos quedan como registro
+de lo que se hizo y para rehacer la identidad si hiciera falta.
 
 Nombres (son los del código; si quieres otros, se cambia la fuente y el script con una orden, antes de copiar): cuenta
 `project-os-colector`, pool `github-colector`, proveedor `github-actions` y variable `COLECTOR_WIF_PROVIDER`.
@@ -14,11 +16,9 @@ Piezas:
 
 | Pieza | Qué hace |
 |---|---|
-| [`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml) | La fuente nueva del workflow, con WIF. Corre la copia de `.github/workflows/`, que pones tú (paso 6). |
-| [`web/deploy/github/manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml) | La fuente con WIF y el horario de las 05:00 UTC (23:00 de Mérida), congelada por ORD-POS-183: es, byte a byte, el workflow que copiaste en el paso 6 antes del [horario de las 00:17](#horario-de-las-0017-ord-pos-183). |
-| [`web/deploy/github/manual-github-evidence.anterior.yml`](../web/deploy/github/manual-github-evidence.anterior.yml) | La fuente anterior, con la clave: es, byte a byte, el workflow de hoy. Queda congelada para la transición y para volver atrás. |
+| [`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml) | La única fuente del workflow: con WIF y el [horario de las 00:17](#horario-de-las-0017-ord-pos-183). Corre la copia de `.github/workflows/`, que pones tú (paso 6). Las dos fuentes de transición, la de la clave y la de WIF con el horario de las 05:00 UTC, se retiraron con ORD-POS-184. |
 | [`web/deploy/infra/wif-colector.sh`](../web/deploy/infra/wif-colector.sh) | Crea la cuenta del colector y su identidad de GitHub, sin claves. Simula por defecto; aplica con `--apply`. |
-| [`src/sync_sheets.py`](../src/sync_sheets.py) | Acepta las dos rutas, elegidas de forma explícita: la clave (la de hoy) o las credenciales por defecto (ADC) de la cuenta esperada. |
+| [`src/sync_sheets.py`](../src/sync_sheets.py) | Solo escribe con WIF (ORD-POS-184): exige que las credenciales por defecto (ADC) sean de WIF y de la cuenta esperada. Ya no lee la clave JSON; sin credencial de WIF falla con un mensaje claro y no escribe. |
 
 ## Qué cambia en el workflow
 
@@ -27,7 +27,7 @@ Piezas:
   o, a mano, con `sync_to_sheets`.
 - **Sin clave ni secretos de Google.** `sync` no usa `secrets`: usa la variable `COLECTOR_WIF_PROVIDER` y la cuenta
   `project-os-colector@project-os-511102.iam.gserviceaccount.com`, escrita en la fuente. `sync_sheets.py` se niega a
-  escribir si la identidad no es esa cuenta.
+  escribir si la credencial no es de WIF o si la identidad no es esa cuenta.
 - **Cuenta propia, de mínimo privilegio.** No es la del despliegue ni comparte su pool. No tiene ningún rol en el
   proyecto: lo único que puede hacer es editar la hoja maestra, porque tú se la compartes (paso 4).
 - **Horario:** desde ORD-POS-183, 06:17 UTC, las 00:17 de Mérida, y cada corrida con horario registra el día anterior
@@ -35,6 +35,9 @@ Piezas:
   corrida, sin volver a calcular la fecha.
 
 ## Pasos
+
+**Hechos.** El propietario completó los ocho pasos; el 8, antes de ORD-POS-184. Donde dicen «la clave» hablan de la
+ruta anterior, que ya no existe.
 
 Los pasos 1 a 5 se hacen una vez y no afectan a la corrida de la noche. `gcloud` se usa en Cloud Shell, no en la Mac
 (DEC-POS-040, punto 3). Requisito: esta orden fusionada en `main` y el clon al día.
@@ -120,7 +123,7 @@ En la [hoja maestra](https://docs.google.com/spreadsheets/d/16UXe7fm90fOTTVJhI_R
 **Compartir** → pega `project-os-colector@project-os-511102.iam.gserviceaccount.com` → **Editor** → desmarca
 «Notificar». Solo esta hoja: no le compartas ninguna otra ni una carpeta.
 
-No quites todavía a nadie: la cuenta de la clave sigue haciendo la corrida de la noche hasta el paso 6.
+La cuenta anterior, la de la clave, ya no tiene acceso a la hoja ([paso 8](#8-retirar-el-secreto-json-y-la-clave)).
 
 ### 5. Variable en GitHub
 
@@ -129,7 +132,7 @@ En el repositorio, *Settings → Secrets and variables → Actions → Variables
 
 ### 6. Copiar el workflow
 
-En un PR tuyo (ningún agente edita `.github/workflows`; `main` exige PR). Hazlo de día, lejos de las 23:00 de Mérida,
+En un PR tuyo (ningún agente edita `.github/workflows`; `main` exige PR). Hazlo de día, lejos de la hora del horario,
 para tener tiempo de probar (paso 7):
 
 ```bash
@@ -151,33 +154,33 @@ fuente. Con esa copia, `P15` pasa a OK.
 1. **Prueba a mano**, en cuanto fusiones el PR: *Actions → PROJECT-OS — Manual GitHub evidence report → Run workflow*,
    rama `main`, con `sync_to_sheets` activado. Deben quedar en verde los dos jobs, `report` y `sync`, y `SYNC_RUNS` debe
    tener una fila nueva. No repite evidencias. Si `sync` queda en rojo, mira [Si falla](#si-falla).
-2. **Noche buena.** A la mañana siguiente, la corrida de las 23:00 (evento `schedule`) debe estar en verde, con su fila
+2. **Noche buena.** A la mañana siguiente, la corrida con horario (evento `schedule`) debe estar en verde, con su fila
    en `SYNC_RUNS`. Esa es la noche buena: la primera corrida con horario que escribió con WIF.
 
-Si la prueba a mano falla y no queda arreglada antes de las 23:00, [vuelve atrás](#volver-atrás): esa noche corre con
-la clave, como hasta ahora.
+Si la prueba a mano falla, ya no hay vuelta a la clave: mira [Si falla](#si-falla). Mientras se arregla, esa noche no
+se sincroniza; el día se recupera después a mano con `report_date`
+([Recuperar días](#horario-de-las-0017-ord-pos-183)).
 
 ### 8. Retirar el secreto JSON y la clave
 
-Solo después de una noche buena. Retirar el secreto de GitHub no basta: la clave sigue valiendo en Google hasta que
-se borra.
+**Hecho** antes de ORD-POS-184, según la orden
+([issue #407](https://github.com/jlpulido107-bit/PROJECT-OS/issues/407): se lanza después de borrar las dos llaves) y
+el aviso del PM al lanzarla, el 2026-12-01. El propietario:
 
-1. **GitHub:** *Settings → Secrets and variables → Actions → Secrets* → borra `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`.
-2. **Google:** borra la clave de la cuenta anterior. Su correo es el de la cuenta de servicio que hoy es **Editor** de
-   la hoja y no es `project-os-colector@…` ni `project-os-writer@…` (la de escritura del dashboard).
-   **Hipótesis:** no sé en qué proyecto vive esa cuenta ni cómo se llama; no está en el repositorio.
+1. borró en GitHub el secreto `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`;
+2. borró en Google las dos llaves de la cuenta de servicio anterior;
+3. quitó a esa cuenta el acceso a la hoja.
 
-   ```bash
-   read -r -p "Correo de la cuenta de servicio de la clave anterior: " CUENTA_ANTERIOR
-   gcloud iam service-accounts keys list --iam-account "$CUENTA_ANTERIOR" --managed-by user
-   read -r -p "KEY_ID de la clave que se borra: " CLAVE_ANTERIOR
-   gcloud iam service-accounts keys delete "$CLAVE_ANTERIOR" --iam-account "$CUENTA_ANTERIOR"
-   ```
+Ningún agente lo comprobó: una sesión no lee secretos, IAM ni los permisos de la hoja. En GitHub sí consta que la
+corrida a mano [46740049495](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/46740049495) (2026-12-01,
+20:38 UTC, en `main`) quedó en verde, con *Authenticate to Google Cloud* por WIF y *Sync verified evidence*.
 
-3. **Hoja:** en **Compartir**, quita a esa cuenta anterior. No quites `project-os-colector@…`,
-   `project-os-writer@…` ni `project-os-dashboard-run@…`.
-4. **Avisa al PM:** con el secreto retirado ya no hay vuelta atrás, y toca otra orden que quite del repositorio la
-   fuente anterior y la ruta de la clave en `sync_sheets.py`.
+Con eso ya no hay vuelta a la clave, y ORD-POS-184 retiró lo que quedaba de esa ruta en el repositorio:
+
+- `src/sync_sheets.py` ya no lee `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`; sin credencial de WIF falla con un mensaje
+  claro y no escribe.
+- Se borraron la fuente con clave y la de WIF con el horario de las 05:00 UTC. El preflight solo tolera la fuente
+  vigente.
 
 ## Horario de las 00:17 (ORD-POS-183)
 
@@ -190,15 +193,14 @@ registró solo las primeras horas del día nuevo: las del 28, 29 y 30 de noviemb
 
 - `src/collect_activity.py`: en una corrida con horario (`GITHUB_EVENT_NAME=schedule`) y sin `report_date`, registra
   el **día anterior** de Mérida, completo. A mano y sin fecha sigue registrando hoy; con `report_date`, esa fecha.
-  Este cambio vale en cuanto se fusiona, con cualquier copia del workflow: también con la de las 05:00 UTC, que desde
-  entonces registra el día anterior completo, salga a tiempo o con horas de retraso.
+  Vale desde que se fusionó ([PR #405](https://github.com/jlpulido107-bit/PROJECT-OS/pull/405), 2026-12-01).
 - La fuente vigente, [`manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml), pasa a
   `cron: '17 6 * * *'`: 06:17 UTC, las 00:17 de Mérida, recién terminado el día que registra. Lo demás no cambia.
 
-**La copia la haces tú** (DEC-POS-045): ningún agente edita `.github/workflows` y `main` exige PR. Hasta que la hagas,
-el workflow real es idéntico a
-[`manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml) y el preflight lo
-tolera (`P11`, `P12` y `P15` en OK, con la copia pendiente a la vista en `P15`). Cuando quieras, de día:
+**La copia la haces tú** (DEC-POS-045): ningún agente edita `.github/workflows` y `main` exige PR. La de este horario
+ya está hecha ([PR #406](https://github.com/jlpulido107-bit/PROJECT-OS/pull/406), 2026-12-01): el workflow real es
+idéntico a la fuente vigente, la única que el preflight tolera desde ORD-POS-184. Si una orden modifica otra vez la
+fuente, la copia se repite así, de día:
 
 ```bash
 git switch main
@@ -220,30 +222,6 @@ workflow*, rama `main`, `report_date` con la fecha (`AAAA-MM-DD`) y `sync_to_she
 duplica las evidencias que ya estaban. Revisa en `SYNC_RUNS` una fila por cada día recuperado. Un día de hoy que
 todavía no termina, no lo recuperes: lo registra la corrida con horario de mañana.
 
-## Volver atrás
-
-Mientras exista el secreto, la ruta de la clave sigue funcionando. Si la prueba a mano o la primera noche fallan y no
-se arregla a tiempo, restaura el workflow anterior en otro PR:
-
-```bash
-git switch main
-git pull
-git switch -c propietario/colector-clave
-cp web/deploy/github/manual-github-evidence.anterior.yml .github/workflows/manual-github-evidence.yml
-cmp web/deploy/github/manual-github-evidence.anterior.yml .github/workflows/manual-github-evidence.yml && echo IDENTICOS
-git add .github/workflows/manual-github-evidence.yml
-git commit -m "Colector: volver a la clave JSON (reversa de ORD-POS-174)"
-git push -u origin propietario/colector-clave
-```
-
-El preflight tolera las tres copias: con la anterior, `P11` y `P12` siguen en OK y `P15` vuelve a NO VERIFICADO. La
-validación de los PR no queda en rojo en ningún sentido. Para recuperar un día sin informe, corre el workflow a mano con
-`report_date` y `sync_to_sheets`.
-
-**Ojo (ORD-POS-183):** el workflow de la clave calcula la fecha de la sincronización por su cuenta, como hoy en Mérida,
-pero el colector, por horario, ya registra ayer. Con esa copia, la sincronización programada no encuentra el informe y
-falla sin escribir; cada día se recupera a mano con `report_date`. Es solo para salir del paso mientras arreglas WIF.
-
 ## Si falla
 
 En *Actions*, abre la corrida en rojo y mira en qué paso de `sync` se detuvo:
@@ -254,13 +232,14 @@ En *Actions*, abre la corrida en rojo y mira en qué paso de `sync` se detuvo:
 | *Download the report collected by the report job* | No encuentra el artefacto | `report` no subió el informe. Vuelve a correr el workflow completo. |
 | *Authenticate to Google Cloud* | Cualquier error | El valor de `COLECTOR_WIF_PROVIDER`: debe ser, entero, el que imprimió el paso 3. |
 | *Sync verified evidence* | `ADC identity is not SHEETS_EXPECTED_SERVICE_ACCOUNT` | El workflow no es la copia exacta de la fuente. Repite el paso 6. |
+| *Sync verified evidence* | `No Workload Identity Federation credential configured`, `No Workload Identity Federation credential found` o `Default credentials are not Workload Identity Federation`, siempre con `no sync attempted` | El sincronizador solo escribe con WIF (ORD-POS-184) y no la encontró: faltan sus variables, *Authenticate to Google Cloud* no dejó la credencial, o lo que hay es una clave JSON o el inicio de sesión de una persona. El workflow no es la copia exacta de la fuente: repite el paso 6. No escribió nada. |
 | *Sync verified evidence* | `google.auth.exceptions.RefreshError: ('Unable to acquire impersonated credentials', …)` con `"code": 403`, `Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist)` y `"reason": "IAM_PERMISSION_DENIED"` | Es el error real del 26 y el 27-nov-2026: la identidad entró al pool (*Authenticate to Google Cloud* pasó), pero ningún binding de la cuenta la nombraba. Falta el binding por repositorio: repite el paso 3 con el script al día y su comprobación. Recién concedido puede tardar unos minutos. [Por qué](#por-qué-no-sirvió-el-binding-por-subject). |
 | *Sync verified evidence* | Un error que nombra la «attribute condition» o el «audience» | **Hipótesis** (no lo probé contra Google): el valor de `COLECTOR_WIF_PROVIDER` no es el del paso 3, o la corrida no salió de `main`. |
 | *Sync verified evidence* | `Google Sheets request failed (HTTP 403)` | La hoja no está compartida con `project-os-colector@…` como Editor (paso 4). Menos probable: la API de Sheets apagada en el proyecto; el dashboard ya la usa. |
 | *Sync verified evidence* | `Expected exactly one report from the report job` | El artefacto de `report` no trae un informe, o trae más de uno. |
 
 Lo demás no cambia: el paso que falló en `report`, la última fila de `SYNC_RUNS` y cómo apagar el horario están en
-[operación](operacion.md#horario-del-colector-ord-pos-172-dec-pos-044-pendiente).
+[operación](operacion.md#horario-del-colector-dec-pos-044-aprobada).
 
 ## Por qué no sirvió el binding por subject
 

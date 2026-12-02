@@ -8,7 +8,7 @@ AUDITORIA de FINANZAS, opción C), construidas en ORD-POS-074 a 077 y 079, y de 
 [`reporte-consumo`](../.claude/skills/reporte-consumo/SKILL.md) (ORD-POS-088; ORD-POS-089 la amplía con «costo real» y
 «consumo equivalente», en revisión).
 
-**Depende de DEC-POS-018** (PENDIENTE; texto propuesto por el PM el 2026-10-25): cortes el día 15 y a fin de mes; una
+**Depende de DEC-POS-018** (APROBADA, según la orden ORD-POS-184; texto propuesto por el PM el 2026-10-25): cortes el día 15 y a fin de mes; una
 ruta exclusiva y auditada, sin editar ni borrar; (1) cargos adicionales a la suscripción según el total de factura que da
 el propietario, y sin ese dato no se registra pago; (2) rendimiento = costo equivalente en tokens de `reporte-consumo`,
 en un lugar que no suma al gasto; la suscripción solo como recurrente `CLAUDE` confirmado por el propietario; tope de

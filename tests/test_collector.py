@@ -51,6 +51,36 @@ class TestReportDay(unittest.TestCase):
         now = dt.datetime(2026, 12, 1, 2, 0, tzinfo=dt.timezone.utc)
         self.assertEqual(report_day({"GITHUB_EVENT_NAME": "schedule"}, now), "2026-11-29")
 
+    def test_schedule_crosses_month_and_year(self):
+        # ORD-POS-184 (H2 del PRIMERO de ORD-POS-183): el día anterior también al cruzar de mes y de año.
+        cases = [
+            ((2026, 12, 1, 0, 17), "2026-11-30"),  # 1-dic a las 00:17 de Mérida: cruza de mes
+            ((2026, 12, 1, 10, 18), "2026-11-30"),  # 1-dic con el atraso más grande visto
+            ((2027, 1, 1, 0, 17), "2026-12-31"),  # 1-ene: cruza de año
+            ((2027, 1, 1, 10, 18), "2026-12-31"),
+            ((2027, 3, 1, 0, 17), "2027-02-28"),  # febrero de 28 días
+            ((2028, 3, 1, 0, 17), "2028-02-29"),  # año bisiesto
+        ]
+        for moment, expected in cases:
+            with self.subTest(moment=moment):
+                now = dt.datetime(*moment, tzinfo=TZ)
+                self.assertEqual(report_day({"GITHUB_EVENT_NAME": "schedule"}, now), expected)
+
+    def test_year_crossing_uses_merida_not_utc(self):
+        # 2027-01-01 05:59 UTC aún es el 31-dic en Mérida: registra el 30. A las 06:17 UTC ya es 1-ene: registra el 31.
+        schedule = {"GITHUB_EVENT_NAME": "schedule"}
+        self.assertEqual(report_day(schedule, dt.datetime(2027, 1, 1, 5, 59, tzinfo=dt.timezone.utc)), "2026-12-30")
+        self.assertEqual(report_day(schedule, dt.datetime(2027, 1, 1, 6, 17, tzinfo=dt.timezone.utc)), "2026-12-31")
+        # El día que registra es el 31-dic completo de Mérida: termina justo en la medianoche del 1-ene.
+        self.assertEqual(local_day_bounds("2026-12-31"), ("2026-12-31T06:00:00Z", "2027-01-01T06:00:00Z"))
+
+    def test_manual_on_the_first_records_that_day(self):
+        # A mano y sin fecha no retrocede: el 1-dic y el 1-ene registran ese mismo día.
+        for moment, expected in (((2026, 12, 1, 0, 17), "2026-12-01"), ((2027, 1, 1, 0, 17), "2027-01-01")):
+            now = dt.datetime(*moment, tzinfo=TZ)
+            self.assertEqual(report_day({"GITHUB_EVENT_NAME": "workflow_dispatch"}, now), expected)
+            self.assertEqual(report_day({}, now), expected)
+
     def test_manual_without_date_records_today(self):
         self.assertEqual(report_day({"GITHUB_EVENT_NAME": "workflow_dispatch"}, self.merida(10, 18)), "2026-11-30")
         self.assertEqual(report_day({}, self.merida(0, 17)), "2026-11-30")

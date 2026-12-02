@@ -14,9 +14,9 @@ decisiones: resume las vigentes y enlaza su fuente. Fecha: 2026-11-22. Si algo a
 | Segundo revisor | Solo en MEDIO sensible, a ciegas y sin el dictamen del primero | Otra familia de Claude: nunca la del implementador (`FAMILIA_IMPLEMENTADOR`) ni la del primer revisor; si el propietario lo activa, Gemini supervisado por un firmante que cumple lo mismo | DEC-POS-008, DEC-POS-019, DEC-POS-022, DEC-POS-035; [delegación](delegacion-codex.md#medio-sensible-y-segundo-gemini-supervisado); [`supervisar-gemini`](../.claude/skills/supervisar-gemini/SKILL.md) |
 | Corrector | Corrige en el mismo PR, máximo 2 rondas por orden | La del implementador (`FAMILIA_IMPLEMENTADOR`) | DEC-POS-003, DEC-POS-008; [`corregir-pr`](../.claude/skills/corregir-pr/SKILL.md) |
 | Tiempos | **DEC-POS-024 APROBADA** (2026-10-28). Lunes: propone `HORAS_ESTIMADAS`, `FECHA_PLAN` e `HITO_ID`, cierres probables con evidencia, vencidas por reprogramar y altas de tareas que falten, en un paquete sin ID a POS · Ideas, que le pone el `PAQ` (solo esos tres campos y altas de tareas, escritos por el PM con el «sí PAQ» verificado; nunca cierra ni cancela); media semana: lo mismo con los días que quedan; diario: plan del día de `/planificacion` y minutos reales de ayer; viernes: lo planeado contra `TIEMPOS`. Nunca escribe en Sheets ni cambia `ESTADO` o `BLOQUEO`; `CAPACIDAD_SEMANAL` e hitos son del propietario; sin rutina programada | Claude | DEC-POS-024 (APROBADA); ORD-POS-107, ORD-POS-111; [`planear-tiempo`](../.claude/skills/planear-tiempo/SKILL.md) |
-| Agente de finanzas | Por corte (días 15 y fin de mes): rendimiento de `reporte-consumo` y, con el total de factura que da el propietario, el cargo extra o el cierre «sin cargo», solo por `POST /api/finanzas/agente/…` con su token. Nunca estima, edita, borra ni registra la suscripción; inerte hasta que el propietario lo active ([/finanzas v3 §8.2](diseno-finanzas-v3.md#82-activación-solo-el-propietario-tras-aprobar-dec-pos-018-fusionar-y-desplegar-f-3)) | Claude | DEC-POS-018 (PENDIENTE); ORD-POS-092; [diseño v3](diseno-finanzas-v3.md) |
+| Agente de finanzas | Por corte (días 15 y fin de mes): rendimiento de `reporte-consumo` y, con el total de factura que da el propietario, el cargo extra o el cierre «sin cargo», solo por `POST /api/finanzas/agente/…` con su token. Nunca estima, edita, borra ni registra la suscripción; inerte hasta que el propietario lo active ([/finanzas v3 §8.2](diseno-finanzas-v3.md#82-activación-solo-el-propietario-tras-aprobar-dec-pos-018-fusionar-y-desplegar-f-3)) | Claude | DEC-POS-018 (APROBADA); ORD-POS-092; [diseño v3](diseno-finanzas-v3.md) |
 | Director de Marketing | **DEC-POS-037 APROBADA** (2026-11-19). Marca, identidad visual, diseño, contenido, posicionamiento y estrategia en redes; hoy MESALENTA (ECO) y el video de la botillería. Puerta directa: el propietario habla con él en la sesión «POS · Marketing» (etiqueta `rol:marketing`); lo que se vuelva tarea, decisión u orden lo pasa sin ID a POS · Ideas, que arma el paquete con «sí PAQ». Prepara prompts para Gemini o Antigravity (imágenes, investigación, borradores), que corre el propietario o Antigravity; el resultado va a Drive «Marketing > Para revisar» y lo generado es boceto. Nunca escribe en hojas ni en repositorios de código, publica en redes o en Amazon, gasta, firma con proveedores, usa marcas de terceros como propias ni afirma que una marca está registrada sin verificarlo; la información de clientes externos no entra al repositorio | Claude | DEC-POS-037 (APROBADA); ORD-POS-164; [`director-marketing`](../.claude/skills/director-marketing/SKILL.md) |
-| Colector | Workflow `manual-github-evidence.yml`: lee la actividad de GitHub del día de Mérida y, con `sync_to_sheets`, añade filas a `EVIDENCIAS` y `SYNC_RUNS`; solo lee, no cierra tareas ni decide. Hoy **solo manual**. **Horario** propuesto: diario a las 23:00 de Mérida (`cron: '0 5 * * *'`, 05:00 UTC), **DEC-POS-044 PENDIENTE**; no corre hasta que el propietario apruebe la decisión y pegue el texto. **Apagarlo:** *Actions → el workflow → ⋯ → Disable workflow*, o quitar el bloque `schedule`. **Si falla:** el log del run, los dos secretos, que la hoja siga compartida con la cuenta de servicio, y repetir a mano con la fecha. Detalle en [Horario del colector](#horario-del-colector-ord-pos-172-dec-pos-044-pendiente). **Credenciales** (ORD-POS-174): escribe con la clave JSON de una cuenta de servicio hasta que el propietario copie la fuente con Workload Identity Federation; desde entonces, sin clave, como la cuenta propia `project-os-colector`, solo Editor de la hoja ([guía](colector-wif.md)) | — (GitHub Actions, Python) | DEC-POS-044 (PENDIENTE); ORD-POS-172; ORD-POS-174; [`sheets-sync-setup.md`](sheets-sync-setup.md); [`colector-wif.md`](colector-wif.md) |
+| Colector | Workflow `manual-github-evidence.yml`. **Horario diario** a las 00:17 de Mérida (`cron: '17 6 * * *'`, 06:17 UTC; **DEC-POS-044 APROBADA**): lee la actividad de GitHub del día anterior de Mérida y añade filas a `EVIDENCIAS` y `SYNC_RUNS`. A mano registra hoy o la fecha que se le dé, y solo escribe con `sync_to_sheets`. Solo lee GitHub; no cierra tareas ni decide. **Credenciales** (ORD-POS-174 y ORD-POS-184): Workload Identity Federation, sin llave, como la cuenta propia `project-os-colector`, solo Editor de la hoja; la clave JSON anterior se retiró y `src/sync_sheets.py` ya no la lee ([guía](colector-wif.md)). **Apagarlo:** *Actions → el workflow → ⋯ → Disable workflow*. **Si falla:** el log de la corrida, el token de lectura de GitHub, la variable `COLECTOR_WIF_PROVIDER`, que la hoja siga compartida con la cuenta del colector, y repetir a mano con la fecha. Detalle en [Horario del colector](#horario-del-colector-dec-pos-044-aprobada) | — (GitHub Actions, Python) | DEC-POS-044 y DEC-POS-045 (APROBADAS); ORD-POS-172, ORD-POS-174, ORD-POS-183 y ORD-POS-184; [`sheets-sync-setup.md`](sheets-sync-setup.md); [`colector-wif.md`](colector-wif.md) |
 
 Cada función corre en una sesión separada; el revisor nunca es la sesión que implementó y usa otro modelo (DEC-POS-002,
 [`AGENTS.md`](../AGENTS.md)). Sin auditor externo: ChatGPT ya no participa (DEC-POS-008).
@@ -100,103 +100,65 @@ llamada falla: **Ejecutar con Claude** o **Copiar para Claude** ([delegación](d
 `PR_ABIERTO` está autorizado de forma permanente: el PM no pide «sí», siempre sobre el head actual y con máximo 2
 rondas de corrección. Cancelar, cerrar, ALTO, fusionar, desplegar y banderas siguen siendo solo del propietario.
 
-### Horario del colector (ORD-POS-172, DEC-POS-044 PENDIENTE)
+### Horario del colector (DEC-POS-044, APROBADA)
 
-El colector no es una rutina de Claude: es el workflow `.github/workflows/manual-github-evidence.yml`, que hoy solo
-tiene `workflow_dispatch`. **DEC-POS-044 está PENDIENTE**: nada de esto corre hasta que el propietario la apruebe, pegue
-el texto y lo fusione. Ningún agente edita `.github/workflows` ([`AGENTS.md`](../AGENTS.md)); esta sección solo entrega el texto.
+El colector no es una rutina de Claude: es el workflow `.github/workflows/manual-github-evidence.yml`. **DEC-POS-044
+está APROBADA** (DECISIONES fila 89, 2026-11-23; [`AGENTS.md`](../AGENTS.md)): corre solo cada día, con el `schedule`
+que puso el propietario. Ningún agente edita `.github/workflows` ni dispara el workflow.
 
-**Horario.** Todos los días a las 05:00 UTC, que son las 23:00 de Mérida (`America/Merida`, UTC−6, sin horario de
-verano). GitHub puede retrasar un `schedule` varios minutos, a veces más en horas de carga, y solo lo corre desde `main`.
+**Horario.** Todos los días a las 06:17 UTC, que son las 00:17 de Mérida (`America/Merida`, UTC−6, sin horario de
+verano; `cron: '17 6 * * *'`, ORD-POS-183). GitHub solo corre un `schedule` desde `main` y lo puede retrasar horas:
+del 28 al 30 de noviembre de 2026 lo hizo entre 8 y 11 horas ([guía](colector-wif.md#horario-de-las-0017-ord-pos-183)).
 
-**Texto que pega el propietario** (tres cambios sobre el archivo de `main`; el archivo completo está en el PR de
-ORD-POS-172):
+**Qué día registra.** Por horario, el **día anterior** de Mérida completo, aunque la corrida salga tarde. A mano y sin
+`report_date`, hoy; con `report_date`, esa fecha. A mano la sincronización sigue apagada por defecto: solo escribe con
+`sync_to_sheets`. El job `sync` sincroniza el informe que dejó `report` en la misma corrida, sin volver a calcular la
+fecha.
 
-```diff
- on:
-+  # 05:00 UTC = 23:00 en America/Merida (UTC-6, sin horario de verano). DEC-POS-044.
-+  schedule:
-+    - cron: '0 5 * * *'
-   workflow_dispatch:
-     inputs:
-```
+**Credenciales: WIF, sin llave** (ORD-POS-174 y ORD-POS-184). `sync` entra a Google con Workload Identity Federation,
+sin claves ni secretos de Google, como la cuenta `project-os-colector`, que solo es Editor de la hoja maestra. La
+clave JSON anterior ya no existe: el propietario borró sus dos llaves, el secreto
+`PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON` y el acceso de esa cuenta a la hoja
+([guía, paso 8](colector-wif.md#8-retirar-el-secreto-json-y-la-clave)). `src/sync_sheets.py` ya no lee esa variable:
+sin credencial de WIF falla con un mensaje claro y no escribe. No hay vuelta a la clave.
 
-```diff
-       - name: Install Sheets auth dependency
--        if: ${{ inputs.sync_to_sheets }}
-+        if: ${{ inputs.sync_to_sheets || github.event_name == 'schedule' }}
-         run: pip install -r requirements-sync.txt
-       - name: Sync verified evidence to Google Sheets (explicit opt-in)
--        if: ${{ inputs.sync_to_sheets }}
-+        if: ${{ inputs.sync_to_sheets || github.event_name == 'schedule' }}
-         env:
-```
-
-`workflow_dispatch` y sus dos entradas no cambian: a mano, la sincronización sigue apagada por defecto. En un evento
-`schedule` no hay entradas: `inputs.sync_to_sheets` y `inputs.report_date` llegan vacíos, por eso la condición añade
-`github.event_name == 'schedule'`. Con `REPORT_DATE` vacío los dos pasos toman el día de Mérida, cada uno por su
-cuenta: el colector con `dt.datetime.now(ZoneInfo("America/Merida"))` (`src/collect_activity.py`) y la sincronización
-con `TZ=America/Merida date +%F` (el propio workflow).
-
-**Desde ORD-POS-183** (este bloque sustituye al horario y a la fecha de arriba): la fuente vigente corre a las 06:17
-UTC, las 00:17 de Mérida (`cron: '17 6 * * *'`), y el colector, por horario y sin `report_date`, registra el **día
-anterior** de Mérida completo, aunque GitHub lo corra horas tarde. A mano y sin fecha sigue registrando hoy. La copia a
-`.github/workflows/` la hace el propietario (DEC-POS-045); hasta entonces el preflight tolera la fuente congelada
-`manual-github-evidence.wif-0500.yml`. Copia y cómo recuperar días: [guía](colector-wif.md#horario-de-las-0017-ord-pos-183).
-
-**Fuentes revisadas (ORD-POS-173 y ORD-POS-174, DEC-POS-044 y DEC-POS-045).** El workflow real nunca es un texto
-retocado a mano: es la copia exacta de una fuente revisada, que el propietario pone en un PR suyo (ningún agente edita
-`.github/workflows`). Hay dos:
-
-- [`web/deploy/github/manual-github-evidence.anterior.yml`](../web/deploy/github/manual-github-evidence.anterior.yml):
-  el archivo de `main` con los tres cambios de arriba y la clave JSON. Es, byte a byte, el que el propietario fusionó
-  en el [PR #384](https://github.com/jlpulido107-bit/PROJECT-OS/pull/384). Queda congelado: sirve para la transición y
-  para volver atrás.
-- [`web/deploy/github/manual-github-evidence.wif-0500.yml`](../web/deploy/github/manual-github-evidence.wif-0500.yml):
-  la vigente de ORD-POS-174, con WIF y el horario de las 05:00 UTC, congelada por ORD-POS-183 para la transición.
-- [`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml): la fuente vigente
-  (ORD-POS-174 y ORD-POS-183). Entra a Google con Workload Identity Federation, sin clave, a las 00:17 de Mérida.
-  Cómo copiarla, probarla, retirar el secreto y volver atrás: [guía](colector-wif.md).
+**Fuente revisada (DEC-POS-045).** El workflow real nunca es un texto retocado a mano: es la copia exacta de
+[`web/deploy/github/manual-github-evidence.yml`](../web/deploy/github/manual-github-evidence.yml), la única fuente,
+que el propietario pone en un PR suyo (la vigente, en el [#406](https://github.com/jlpulido107-bit/PROJECT-OS/pull/406)).
+Las dos fuentes de transición, la de la clave y la de WIF con el horario de las 05:00 UTC, se retiraron con
+ORD-POS-184.
 
 El preflight de aceptación (`web/scripts/ops/preflight-aceptacion.mjs`, que `npm test` corre sobre el repositorio real)
-solo tolera ese `schedule` si la copia es **idéntica byte a byte** a una de ellas. `P11` admite `schedule` únicamente
+solo tolera ese `schedule` si la copia es **idéntica byte a byte** a esa fuente. `P11` admite `schedule` únicamente
 en `manual-github-evidence.yml` y únicamente así; `P12` lo excluye solo en ese caso y solo si sus eventos son
-exactamente `schedule` y `workflow_dispatch`. Un byte distinto, las fuentes ausentes, `push` o `pull_request` en el
-colector, u otro workflow con `schedule` dan FALLO y la validación de los PR queda en rojo. `P15` sigue NO VERIFICADO
-mientras el workflow sea el de la clave (X-8) y solo pasa a OK cuando es idéntico a la fuente vigente y no usa ninguna
-clave. Para cambiar el horario se cambia primero la fuente vigente, con su orden y su revisión, y después se vuelve a
-copiar.
+exactamente `schedule` y `workflow_dispatch`. Un byte distinto, la fuente ausente, `push` o `pull_request` en el
+colector, u otro workflow con `schedule` dan FALLO y la validación de los PR queda en rojo. `P15` da OK solo si,
+además, entra a Google únicamente por WIF, sin ninguna clave. Para cambiar el horario se cambia primero la fuente, con
+su orden y su revisión, y después el propietario la vuelve a copiar
+([guía](colector-wif.md#horario-de-las-0017-ord-pos-183)).
 
 **Límites conocidos.**
 
-- A las 23:00 el informe del día no incluye lo que pase entre las 23:00 y las 23:59 de Mérida, y ninguna corrida
-  posterior lo recoge sola. Se recupera corriendo el workflow a mano con esa fecha: la sincronización no duplica filas.
-- Si GitHub retrasa la corrida más de una hora, cae en el día siguiente de Mérida y el día anterior queda sin informe.
-  Resuelto por ORD-POS-183: por horario, el colector registra el día anterior completo.
-  Si la medianoche cae entre los dos pasos, la sincronización busca un informe que no existe y falla sin escribir. Esto
-  último solo pasa con el workflow de la clave: con la fuente de WIF, `sync` toma el informe que dejó `report`.
+- GitHub puede retrasar la corrida horas. El día no se pierde: registra el día anterior completo. Solo si el retraso
+  pasara de la medianoche siguiente de Mérida registraría un día después, y el que tocaba quedaría sin informe.
+- Si GitHub omite una corrida, ese día queda sin informe y ninguna corrida posterior lo recoge sola. Se recupera
+  corriendo el workflow a mano con esa fecha: la sincronización no duplica filas.
 - GitHub desactiva solo los `schedule` de un repositorio público tras 60 días sin actividad.
-- Sigue usando la clave JSON de la cuenta de servicio, ahora sin una persona delante: la deuda `P15` (X-8) pesa más.
-  Se cierra cuando el propietario copie la fuente con WIF y retire la clave ([guía](colector-wif.md)).
 
 **Cómo apagarlo** (solo el propietario).
 
-- Rápido, sin PR: *Actions → PROJECT-OS — Manual GitHub evidence report → ⋯ → Disable workflow*. Apaga también la
-  ejecución manual hasta pulsar *Enable workflow*.
-- Definitivo, con el workflow de la clave: un PR que quite el bloque `schedule` y devuelva las dos condiciones a
-  `if: ${{ inputs.sync_to_sheets }}`. Con el de WIF no se retoca a mano: deja de ser idéntico a su fuente y `P15` da
-  FALLO. Se usa *Disable workflow* y, si hace falta, se cambia la fuente con una orden y se vuelve a copiar.
+- *Actions → PROJECT-OS — Manual GitHub evidence report → ⋯ → Disable workflow*. Apaga también la ejecución manual
+  hasta pulsar *Enable workflow*.
+- El workflow no se retoca a mano: dejaría de ser idéntico a su fuente y el preflight daría FALLO. Para quitar el
+  horario de forma definitiva se cambia la fuente con una orden y se vuelve a copiar.
 
 **Qué revisar si falla** (*Actions →* la corrida en rojo):
 
-1. El paso que falló. *Run unit tests*: una prueba rota en `main`. *Collect read-only evidence*: el secreto
-   `PROJECT_OS_GH_READ_TOKEN` (caducado o sin permiso de lectura) o un error de la API de GitHub.
-2. *Sync verified evidence*: «Missing Google service-account secret» es el secreto
-   `PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON`; un 403 es que la hoja ya no está compartida con la cuenta de servicio; un
-   informe con errores de recopilación o encabezados cambiados en `EVIDENCIAS` o `SYNC_RUNS` se rechaza sin escribir
-   ([garantías](sheets-sync-setup.md#garantías-y-límites)). Con el workflow de WIF, lo que cambia está en su
-   [guía](colector-wif.md#si-falla): la variable `COLECTOR_WIF_PROVIDER`, el binding y la hoja compartida con la cuenta
-   del colector.
+1. El job y el paso que falló. En `report`: *Run unit tests* es una prueba rota en `main`; *Collect read-only
+   evidence*, el secreto `PROJECT_OS_GH_READ_TOKEN` (caducado o sin permiso de lectura) o un error de la API de GitHub.
+2. En `sync`, la tabla de la [guía](colector-wif.md#si-falla): la variable `COLECTOR_WIF_PROVIDER`, el binding de la
+   cuenta del colector y la hoja compartida con ella. Un informe con errores de recopilación o encabezados cambiados
+   en `EVIDENCIAS` o `SYNC_RUNS` se rechaza sin escribir ([garantías](sheets-sync-setup.md#garantías-y-límites)).
 3. En la hoja, la última fila de `SYNC_RUNS`: fecha y conteos de la última corrida buena.
 4. Recuperar el día: correr el workflow a mano con `report_date` y `sync_to_sheets` activado. No repite evidencias.
 5. Si no hubo corrida: el workflow está en *Disabled*, o GitHub la retrasó o la omitió.
@@ -249,7 +211,9 @@ con `deploy.sh --desde-activa --solo-imagen` y Workload Identity Federation, sin
 imagen y `DEPLOY_COMMIT_SHA`. Corre solo desde `main`, con la variable `DESPLIEGUE_BOTON` en `true` y la cuenta
 `project-os-despliegue`. Su fuente vive en `web/deploy/github/`; la copia de `.github/workflows/` la puso el
 propietario y el preflight P15 exige que sea idéntica a la fuente (ORD-POS-167,
-[#373](https://github.com/jlpulido107-bit/PROJECT-OS/pull/373)). Ningún agente lo dispara ni lo aprueba, ni cambia
+[#373](https://github.com/jlpulido107-bit/PROJECT-OS/pull/373)). Desde ORD-POS-184 la cabecera de la fuente dice
+«DEC-POS-036, APROBADA» y falta que el propietario repita la copia: hasta entonces P15 tolera la versión anterior
+([guía](despliegue-boton.md#copia-pendiente-ord-pos-184)). Ningún agente lo dispara ni lo aprueba, ni cambia
 banderas, variables, secretos, IAM, GCP o `.github/workflows`.
 
 **Cloud Shell.** `deploy.sh --desde-activa` toma las variables de la revisión activa, deja prevalecer lo exportado (p.

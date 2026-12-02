@@ -133,13 +133,22 @@ class ArchivoManualDocumentado(unittest.TestCase):
 
 COLECTOR = "project-os-colector@project-os-511102.iam.gserviceaccount.com"
 DESPLIEGUE = "project-os-despliegue@project-os-511102.iam.gserviceaccount.com"
-# Clave inventada para la prueba: no es ni se parece a una real.
+# La variable de la clave JSON, retirada por ORD-POS-184, y una clave inventada: no es ni se parece a una real.
+VARIABLE_DE_LA_CLAVE = "PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON"
 CLAVE = json.dumps({"type": "service_account", "client_email": "anterior@ejemplo.iam.gserviceaccount.com",
                     "private_key": "NO-ES-UNA-CLAVE"})
 ADC = {"SHEETS_CREDENTIALS": "adc", "SHEETS_EXPECTED_SERVICE_ACCOUNT": COLECTOR}
+SIN_CONFIGURACION = ('No Workload Identity Federation credential configured: SHEETS_CREDENTIALS must be "adc" '
+                     "(the JSON key route was removed); no sync attempted")
+SIN_CREDENCIAL = "No Workload Identity Federation credential found (Application Default Credentials); no sync attempted"
+NO_ES_WIF = ("Default credentials are not Workload Identity Federation (a JSON key or a user login is not accepted); "
+             "no sync attempted")
+OTRA_IDENTIDAD = "ADC identity is not SHEETS_EXPECTED_SERVICE_ACCOUNT"
 
 
 class CredencialesFalsas:
+    """Una credencial que no es de WIF: una clave JSON, el inicio de sesión de una persona o la de una máquina."""
+
     def __init__(self, log, email=None, scopes=None):
         self.log, self.scopes, self.token = log, scopes, None
         if email is not None:
@@ -147,66 +156,78 @@ class CredencialesFalsas:
 
     def with_scopes(self, scopes):
         self.log.append(("with_scopes", list(scopes)))
-        return CredencialesFalsas(self.log, getattr(self, "service_account_email", None), list(scopes))
+        return type(self)(self.log, getattr(self, "service_account_email", None), list(scopes))
 
     def refresh(self, request):
         self.log.append(("refresh", self.scopes))
         self.token = "token-falso"
 
 
+class CredencialesWif(CredencialesFalsas):
+    """Hace de google.auth.external_account.Credentials: la credencial de Workload Identity Federation."""
+
+
+class SinCredenciales(Exception):
+    """Hace de google.auth.exceptions.DefaultCredentialsError."""
+
+
 @contextlib.contextmanager
-def google_falso(email_adc=None):
-    """google-auth falso (la CI de los PR no lo instala): anota cómo pide SheetsClient las credenciales."""
+def google_falso(email_adc=None, clase=CredencialesWif):
+    """google-auth falso (la CI de los PR no lo instala): anota cómo pide SheetsClient las credenciales.
+
+    `clase` es lo que devuelve default(); con None no hay credenciales por defecto. No trae google.oauth2: la ruta de
+    la clave JSON ya no existe."""
     log = []
-    nombres = ["google", "google.auth", "google.auth.transport", "google.auth.transport.requests",
-               "google.oauth2", "google.oauth2.service_account"]
+    nombres = ["google", "google.auth", "google.auth.exceptions", "google.auth.external_account",
+               "google.auth.transport", "google.auth.transport.requests"]
     m = {n: types.ModuleType(n) for n in nombres}
     for n in nombres[1:]:
         setattr(m[n.rpartition(".")[0]], n.rpartition(".")[2], m[n])
 
     def default(*args, **kwargs):
         log.append(("default", args, kwargs))
-        return CredencialesFalsas(log, email_adc), None
-
-    def from_service_account_info(info, scopes=None):
-        log.append(("clave", info["client_email"], list(scopes)))
-        return CredencialesFalsas(log, info["client_email"], list(scopes))
+        if clase is None:
+            raise SinCredenciales("File /ruta/privada/gha-creds.json was not found.")
+        return clase(log, email_adc), None
 
     m["google.auth"].default = default
+    m["google.auth.exceptions"].DefaultCredentialsError = SinCredenciales
+    m["google.auth.external_account"].Credentials = CredencialesWif
     m["google.auth.transport.requests"].Request = lambda: "transporte"
-    m["google.oauth2.service_account"].Credentials = types.SimpleNamespace(
-        from_service_account_info=from_service_account_info)
     with mock.patch.dict(sys.modules, m):
         yield log
 
 
 class CredencialesDelColector(unittest.TestCase):
-    """ORD-POS-174: clave JSON (la ruta actual) o ADC con cuenta esperada; elección explícita, sin caída silenciosa."""
+    """ORD-POS-174 y ORD-POS-184: solo Workload Identity Federation con la cuenta esperada; sin clave JSON ni caída silenciosa."""
 
-    def test_ruta_actual_solo_con_la_clave(self):
-        self.assertEqual(sync.credential_config({sync.KEY_ENV: CLAVE}), ("service-account-key", CLAVE))
-        # Una cuenta esperada sin SHEETS_CREDENTIALS=adc no cambia de ruta.
-        self.assertEqual(sync.credential_config({sync.KEY_ENV: CLAVE, "SHEETS_EXPECTED_SERVICE_ACCOUNT": COLECTOR})[0],
-                         "service-account-key")
+    def test_wif_explicito_con_cuenta_de_servicio_esperada(self):
+        env = {"SHEETS_CREDENTIALS": " ADC ", "SHEETS_EXPECTED_SERVICE_ACCOUNT": " " + COLECTOR.upper() + " "}
+        self.assertEqual(sync.credential_config(env), COLECTOR)
 
-    def test_sin_clave_no_cae_a_adc_por_omision(self):
-        for env in ({}, {sync.KEY_ENV: "  "}, {"SHEETS_EXPECTED_SERVICE_ACCOUNT": COLECTOR},
-                    {"GOOGLE_APPLICATION_CREDENTIALS": "/tmp/gha-creds.json"}):
+    def test_sin_configuracion_de_wif_falla_con_un_mensaje_claro(self):
+        # Nunca por omisión: ni vacío, ni con la clave retirada, ni con la cuenta o el archivo de credenciales sueltos.
+        for env in ({}, {VARIABLE_DE_LA_CLAVE: CLAVE}, {"SHEETS_EXPECTED_SERVICE_ACCOUNT": COLECTOR},
+                    {"GOOGLE_APPLICATION_CREDENTIALS": "/tmp/gha-creds.json"},
+                    {"SHEETS_CREDENTIALS": "service-account-key", VARIABLE_DE_LA_CLAVE: CLAVE}):
             with self.assertRaises(ValueError) as error:
                 sync.credential_config(env)
-            self.assertEqual(str(error.exception), "Missing PROJECT_OS_GOOGLE_SERVICE_ACCOUNT_JSON GitHub secret")
+            self.assertEqual(str(error.exception), SIN_CONFIGURACION)
 
-    def test_adc_explicito_con_cuenta_de_servicio_esperada(self):
-        env = {"SHEETS_CREDENTIALS": " ADC ", "SHEETS_EXPECTED_SERVICE_ACCOUNT": " " + COLECTOR.upper() + " "}
-        self.assertEqual(sync.credential_config(env), ("adc", COLECTOR))
+    def test_el_sincronizador_ya_no_lee_la_clave_json(self):
+        fuente = Path(sync.__file__).read_text(encoding="utf-8")
+        for resto in (VARIABLE_DE_LA_CLAVE, "KEY_ENV", "google.oauth2", "from_service_account", "service-account-key"):
+            self.assertNotIn(resto, fuente)
+        # Con la clave en el entorno, la configuración de WIF manda y la clave no cambia nada.
+        self.assertEqual(sync.credential_config({**ADC, VARIABLE_DE_LA_CLAVE: CLAVE}), COLECTOR)
 
     def test_configuraciones_rechazadas_sin_filtrar_credenciales(self):
         malas = [
-            {**ADC, sync.KEY_ENV: CLAVE},  # las dos a la vez: ni ADC ni clave por descarte
-            {"SHEETS_CREDENTIALS": "adc"},  # ADC sin cuenta esperada
+            {VARIABLE_DE_LA_CLAVE: CLAVE},  # la ruta retirada
+            {"SHEETS_CREDENTIALS": "adc"},  # WIF sin cuenta esperada
             {**ADC, "SHEETS_EXPECTED_SERVICE_ACCOUNT": "persona@gmail.com"},  # nunca una cuenta de persona
             {**ADC, "SHEETS_EXPECTED_SERVICE_ACCOUNT": COLECTOR + ".ejemplo.test"},
-            {"SHEETS_CREDENTIALS": "service-account-file", sync.KEY_ENV: CLAVE},  # modo desconocido
+            {"SHEETS_CREDENTIALS": "service-account-file", VARIABLE_DE_LA_CLAVE: CLAVE},  # modo desconocido
         ]
         for env in malas:
             with self.assertRaises(ValueError) as error:
@@ -215,56 +236,83 @@ class CredencialesDelColector(unittest.TestCase):
             self.assertNotIn("@", mensaje)
             self.assertNotIn("NO-ES-UNA-CLAVE", mensaje)
 
-    def test_la_clave_sigue_funcionando_y_no_toca_adc(self):
-        with google_falso() as log:
-            cliente = sync.SheetsClient("hoja", *sync.credential_config({sync.KEY_ENV: CLAVE}))
-        self.assertEqual(log, [("clave", "anterior@ejemplo.iam.gserviceaccount.com", sync.SHEETS_SCOPE),
-                               ("refresh", sync.SHEETS_SCOPE)])
-        self.assertEqual(cliente.credentials.token, "token-falso")
-
-    def test_adc_comprueba_la_identidad_antes_de_pedir_el_token(self):
+    def test_wif_comprueba_la_credencial_y_la_identidad_antes_de_pedir_el_token(self):
         with google_falso(COLECTOR) as log:
-            cliente = sync.SheetsClient("hoja", *sync.credential_config(ADC))
+            cliente = sync.SheetsClient("hoja", sync.credential_config(ADC))
         # default() sin alcances no pide tokens; el alcance de Sheets se pone después de comprobar la cuenta.
         self.assertEqual(log, [("default", (), {}), ("with_scopes", sync.SHEETS_SCOPE), ("refresh", sync.SHEETS_SCOPE)])
         self.assertEqual(cliente.credentials.token, "token-falso")
 
-    def test_adc_con_otra_identidad_no_pide_token(self):
-        # La cuenta del despliegue, una cuenta de persona (sin service_account_email) y la de Compute («default»).
-        for email in (DESPLIEGUE, None, "default"):
+    def test_wif_con_otra_identidad_no_pide_token(self):
+        # La cuenta del despliegue y una credencial externa que no suplanta ninguna cuenta (sin service_account_email).
+        for email in (DESPLIEGUE, None):
             with google_falso(email) as log:
                 with self.assertRaises(ValueError) as error:
-                    sync.SheetsClient("hoja", "adc", COLECTOR)
+                    sync.SheetsClient("hoja", COLECTOR)
             self.assertEqual([paso[0] for paso in log], ["default"])
-            self.assertNotIn("@", str(error.exception))
+            self.assertEqual(str(error.exception), OTRA_IDENTIDAD)
 
-    def test_main_elige_la_ruta_y_falla_cerrado(self):
-        creados = []
+    def test_una_credencial_que_no_es_wif_no_pide_token_ni_con_la_cuenta_esperada(self):
+        # Una clave JSON de la propia cuenta del colector, una persona (sin service_account_email) y la de Compute («default»).
+        for email in (COLECTOR, None, "default"):
+            with google_falso(email, clase=CredencialesFalsas) as log:
+                with self.assertRaises(ValueError) as error:
+                    sync.SheetsClient("hoja", COLECTOR)
+            self.assertEqual([paso[0] for paso in log], ["default"])
+            self.assertEqual(str(error.exception), NO_ES_WIF)
 
-        def cliente_falso(hoja, modo, valor):
-            creados.append((hoja, modo, valor))
-            return MemorySheets()
+    def test_sin_credencial_falla_claro_y_no_repite_el_mensaje_de_la_biblioteca(self):
+        with google_falso(clase=None) as log:
+            with self.assertRaises(ValueError) as error:
+                sync.SheetsClient("hoja", COLECTOR)
+        self.assertEqual([paso[0] for paso in log], ["default"])
+        self.assertEqual(str(error.exception), SIN_CREDENCIAL)
+
+    def test_main_solo_escribe_con_wif_y_falla_cerrado_sin_escribir(self):
+        creados, hojas = [], []
+
+        def cliente_falso(hoja, cuenta):
+            creados.append((hoja, cuenta))
+            hojas.append(MemorySheets())
+            return hojas[-1]
 
         with tempfile.TemporaryDirectory() as carpeta:
             informe = Path(carpeta) / "2026-10-07.json"
             informe.write_text(json.dumps({"source": "github", "report_date": "2026-10-07", "errors": [],
                                            "projects": []}), encoding="utf-8")
             argv = ["sync_sheets.py", "--report", str(informe)]
-            for env in ({sync.KEY_ENV: CLAVE}, ADC):
+            # Con la configuración de WIF escribe; que la clave retirada siga en el entorno no cambia nada.
+            for env in (ADC, {**ADC, VARIABLE_DE_LA_CLAVE: CLAVE}):
                 with mock.patch.dict(os.environ, {**env, "GITHUB_RUN_ID": "1001"}, clear=True), \
                         mock.patch.object(sys, "argv", argv), mock.patch.object(sync, "SheetsClient", cliente_falso), \
                         contextlib.redirect_stdout(io.StringIO()):
                     sync.main()
-            for env in ({}, {**ADC, sync.KEY_ENV: CLAVE}):
+            # Sin la configuración de WIF no se crea ningún cliente: sale con el mensaje y nada más.
+            for env in ({}, {VARIABLE_DE_LA_CLAVE: CLAVE}):
                 with mock.patch.dict(os.environ, {**env, "GITHUB_RUN_ID": "1001"}, clear=True), \
                         mock.patch.object(sys, "argv", argv), mock.patch.object(sync, "SheetsClient", cliente_falso):
                     with self.assertRaises(SystemExit) as salida:
                         sync.main()
-                self.assertIsInstance(salida.exception.code, str)
+                self.assertEqual(salida.exception.code, SIN_CONFIGURACION)
+            # Con la configuración pero sin credencial de WIF, con otra identidad o con una clave de la propia cuenta:
+            # sale con su mensaje antes de pedir un token y sin una sola petición a Sheets.
+            sin_wif = [(dict(clase=None), SIN_CREDENCIAL), (dict(email_adc=DESPLIEGUE), OTRA_IDENTIDAD),
+                       (dict(email_adc=COLECTOR, clase=CredencialesFalsas), NO_ES_WIF)]
+            for falso, mensaje in sin_wif:
+                with mock.patch.dict(os.environ, {**ADC, "GITHUB_RUN_ID": "1001"}, clear=True), \
+                        mock.patch.object(sys, "argv", argv), mock.patch.object(sync, "urlopen") as red, \
+                        google_falso(**falso) as log:
+                    with self.assertRaises(SystemExit) as salida:
+                        sync.main()
+                self.assertEqual(salida.exception.code, mensaje)
+                self.assertEqual([paso[0] for paso in log], ["default"])
+                red.assert_not_called()
         hoja = json.loads((Path(__file__).resolve().parents[1] / "config" / "projects.json").read_text())["spreadsheet_id"]
-        self.assertEqual(creados, [(hoja, "service-account-key", CLAVE), (hoja, "adc", COLECTOR)])
+        self.assertEqual(creados, [(hoja, COLECTOR), (hoja, COLECTOR)])
+        # Las dos corridas con WIF dejaron su fila en SYNC_RUNS (encabezado y corrida); las demás no crearon ni un cliente.
+        self.assertEqual([len(h.tabs["SYNC_RUNS"]) for h in hojas], [2, 2])
 
-    def test_adc_real_con_el_archivo_de_wif_de_github_actions(self):
+    def test_wif_real_con_el_archivo_de_github_actions(self):
         """Con google-auth instalado (requirements-sync.txt): el archivo external_account que deja
         google-github-actions/auth, con transporte falso. Sin red."""
         try:
@@ -309,9 +357,48 @@ class CredencialesDelColector(unittest.TestCase):
             with mock.patch.dict(os.environ, {"GOOGLE_APPLICATION_CREDENTIALS": str(archivo)}, clear=True), \
                     mock.patch.object(transporte, "Request", Transporte):
                 with self.assertRaises(ValueError):
-                    sync.SheetsClient("hoja", "adc", DESPLIEGUE)
+                    sync.SheetsClient("hoja", DESPLIEGUE)
                 self.assertEqual(llamadas, [])  # otra identidad: ni una petición
-                cliente = sync.SheetsClient("hoja", "adc", COLECTOR)
+                cliente = sync.SheetsClient("hoja", COLECTOR)
         self.assertEqual(cliente.credentials.token, "token-de-la-cuenta")
         pedidos = [json.loads(cuerpo) for url, cuerpo in llamadas if url == suplantar]
         self.assertEqual([pedido["scope"] for pedido in pedidos], [sync.SHEETS_SCOPE])
+
+    def test_real_sin_wif_no_hace_ni_una_peticion(self):
+        """Con google-auth instalado: sin credencial, con el inicio de sesión de una persona o con una clave JSON de
+        la propia cuenta del colector, SheetsClient falla con su mensaje antes de cualquier petición. Sin red."""
+        try:
+            import google.auth
+            import google.auth.transport.requests as transporte
+            from google.oauth2 import service_account
+        except ImportError:
+            self.skipTest("google-auth no está instalado (pip install -r requirements-sync.txt)")
+        peticiones = []
+
+        class Transporte:
+            def __call__(self, *args, **kwargs):
+                peticiones.append(args)
+                raise AssertionError("petición inesperada")
+
+        def falla(mensaje):
+            with self.assertRaises(ValueError) as error:
+                sync.SheetsClient("hoja", COLECTOR)
+            self.assertEqual(str(error.exception), mensaje)
+
+        with tempfile.TemporaryDirectory() as carpeta:
+            # Aislado de la máquina: sin configuración de gcloud y sin buscar el servidor de metadatos.
+            aislado = {"CLOUDSDK_CONFIG": str(Path(carpeta) / "gcloud-vacio"), "NO_GCE_CHECK": "true"}
+            persona = Path(carpeta) / "persona.json"
+            persona.write_text(json.dumps({"type": "authorized_user", "client_id": "id-falso",
+                                           "client_secret": "falso", "refresh_token": "falso"}), encoding="utf-8")
+            with mock.patch.object(transporte, "Request", Transporte):
+                with mock.patch.dict(os.environ, aislado, clear=True):
+                    falla(SIN_CREDENCIAL)
+                with mock.patch.dict(os.environ, {**aislado, "GOOGLE_APPLICATION_CREDENTIALS": str(persona)}, clear=True):
+                    falla(NO_ES_WIF)
+                # Una credencial de clave de verdad (google.oauth2.service_account) con el correo esperado: tampoco.
+                clave = service_account.Credentials(object(), COLECTOR, "https://oauth2.googleapis.com/token")
+                with mock.patch.dict(os.environ, aislado, clear=True), \
+                        mock.patch.object(google.auth, "default", return_value=(clave, None)):
+                    falla(NO_ES_WIF)
+        self.assertEqual(peticiones, [])
