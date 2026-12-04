@@ -6,6 +6,17 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Órdenes fusionadas
 
+### 2026-11-26 a 2026-12-03 (fechas de fusión, hora de Mérida)
+
+- Documentos y agentes: 175 [#387](https://github.com/jlpulido107-bit/PROJECT-OS/pull/387) (estado e historial al 25-nov), 188 [#419](https://github.com/jlpulido107-bit/PROJECT-OS/pull/419) (`AGENTS.md` en 70 líneas; el texto completo de cada decisión pasa a operación; guía de `CLAUDE_CODE_SUBAGENT_*`) y 189 [#418](https://github.com/jlpulido107-bit/PROJECT-OS/pull/418) (barandales como hook `PreToolUse` y `blockWritesOutsideWorkingDirectories`; dos rondas de corrección, CONFORME de DELTA y SEGUNDO sobre `f0efed2`). Las dos últimas, el 2026-12-03, de POS-075 (PAQ-2026-12-03-01).
+- Colector: 174 [#388](https://github.com/jlpulido107-bit/PROJECT-OS/pull/388) y [#389](https://github.com/jlpulido107-bit/PROJECT-OS/pull/389), del propietario (sincronización con WIF), 176 [#391](https://github.com/jlpulido107-bit/PROJECT-OS/pull/391) (binding por repositorio), 183 [#405](https://github.com/jlpulido107-bit/PROJECT-OS/pull/405) y [#406](https://github.com/jlpulido107-bit/PROJECT-OS/pull/406), del propietario (registra el día anterior; horario a las 00:17), y 184 [#409](https://github.com/jlpulido107-bit/PROJECT-OS/pull/409) (sin clave JSON y textos al día).
+- NOTAS a Drive: 177 [#393](https://github.com/jlpulido107-bit/PROJECT-OS/pull/393) (permiso `drive.file`) y 178 [#398](https://github.com/jlpulido107-bit/PROJECT-OS/pull/398) (cliente de OAuth propio opcional).
+- Antigravity: 179 [#400](https://github.com/jlpulido107-bit/PROJECT-OS/pull/400) y 182 [#403](https://github.com/jlpulido107-bit/PROJECT-OS/pull/403) (skills solo por PR), 180 [#401](https://github.com/jlpulido107-bit/PROJECT-OS/pull/401) (encargos como TAREAS), 181 [#399](https://github.com/jlpulido107-bit/PROJECT-OS/pull/399) (inicio y planificación no cuentan sus tareas como del propietario), 185 [#410](https://github.com/jlpulido107-bit/PROJECT-OS/pull/410) (ruta de lectura de encargos, DEC-POS-052) y 187 [#415](https://github.com/jlpulido107-bit/PROJECT-OS/pull/415) (el token sin pasar por la línea de comandos).
+- Dependencias y botón: 186 [#412](https://github.com/jlpulido107-bit/PROJECT-OS/pull/412) (`cross-spawn` 7.1.2) y [#413](https://github.com/jlpulido107-bit/PROJECT-OS/pull/413), del propietario (copia de la fuente del botón, ORD-POS-184).
+- Despliegue: `00071-pfn` con `a3ccabf`, por el botón, la noche del 2026-12-01, humo 77/77 ([ejecución 46792431656](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/46792431656)); antes fallaron tres intentos por `maxScale` 5 contra 1 (PM, por POS · Ideas). Sustituye a `00070-587` con `145afcd` (2026-11-22).
+- SIGSAH y RADAROS en ese periodo, según ORDENES_CODEX: ORD-SIG-096 ([#199](https://github.com/jlpulido107-bit/SIGSAH/pull/199)), ORD-SIG-097 ([#201](https://github.com/jlpulido107-bit/SIGSAH/pull/201)), ORD-ECO-062 ([#130](https://github.com/jlpulido107-bit/RADAROS/pull/130)) y ORD-ECO-063 ([#132](https://github.com/jlpulido107-bit/RADAROS/pull/132)).
+- Estado en la hoja (ORDENES_CODEX, leída por el PM el 2026-12-04): CERRADA de ORD-POS-172 a 189, con ORD-SIG-096 y 097 y ORD-ECO-062 y 063.
+
 ### 2026-11-21 a 2026-11-25 (fechas de fusión, hora de Mérida)
 
 - Supervisión: 165 [#367](https://github.com/jlpulido107-bit/PROJECT-OS/pull/367) (modelo real de cada sesión, DEC-POS-039; apagado sin `SUPERVISION_MODELO_SESION`).
