@@ -75,8 +75,8 @@ describe('dictamen vigente por orden', () => {
     ['un CONFORME', [reporte()], 'Falta segundo revisor'], ['el mismo revisionId dos veces', [reporte(), reporte()], 'Falta segundo revisor'],
     ['dos de v1 (sin rol ni modelo)', [reporte(), reporte({ revisionId: 'REV-2' })], 'Falta segundo revisor'],
     ['PRIMERO y SEGUNDO del mismo modelo', [v2('PRIMERO', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-sonnet-5-5', 'R2')], 'Falta segundo revisor'],
-    ['PRIMERO y SEGUNDO de otro modelo', [v2('PRIMERO', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Listo para tu decisión'],
-    ['DELTA y SEGUNDO de otro modelo', [v2('DELTA', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Listo para tu decisión'],
+    ['PRIMERO y SEGUNDO de otro modelo', [v2('PRIMERO', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Listo para tu decisión'],
+    ['DELTA y SEGUNDO de otro modelo', [v2('DELTA', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Listo para tu decisión'],
     ['PRIMERO v2 y segundo de v1', [v2('PRIMERO', 'claude-sonnet-5-5', 'R1'), reporte({ revisionId: 'R2' })], 'Falta segundo revisor'],
     ['dos PRIMERO de modelos distintos', [v2('PRIMERO', 'claude-sonnet-5-5', 'R1'), v2('PRIMERO', 'claude-opus-5-5', 'R2')], 'Falta segundo revisor'],
   ])('MEDIO con %s: %s', async (_, reportes, paso) => {
@@ -94,17 +94,17 @@ describe('dictamen vigente por orden', () => {
     ['Sonnet + Sonnet con otro sufijo (mismo modelo)', [sonnet, v2('SEGUNDO', 'claude-sonnet-5-5-20261001', 'R2')], 'Falta segundo revisor'],
     ['SEGUNDO con modelo inventado', [sonnet, v2('SEGUNDO', 'gemini-supervisado', 'R2')], 'Falta segundo revisor'],
     ['SEGUNDO firmado con un modelo que no es de Claude', [sonnet, v2('SEGUNDO', 'gemini-2.5-pro', 'R2')], 'Falta segundo revisor'],
-    ['PRIMERO con modelo inventado', [v2('PRIMERO', 'revisor-falso', 'R1'), v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Falta segundo revisor'],
+    ['PRIMERO con modelo inventado', [v2('PRIMERO', 'revisor-falso', 'R1'), v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Falta segundo revisor'],
     ['gemini-supervisado firmado por Sonnet (distinto del implementador)', [sonnet, gemini('claude-sonnet-5-5')], 'Listo para tu decisión'],
-    ['gemini-supervisado firmado por Opus (otra familia de Claude)', [sonnet, gemini('claude-opus-5-5')], 'Listo para tu decisión'],
+    ['gemini-supervisado firmado por Fable (otra familia de Claude)', [sonnet, gemini('claude-fable-5-2')], 'Listo para tu decisión'],
     ['gemini-supervisado firmado por Haiku (otra familia de Claude)', [sonnet, gemini('claude-haiku-5-5')], 'Listo para tu decisión'],
-    ['gemini-supervisado firmado por el implementador (Fable 5.2)', [sonnet, gemini('claude-fable-5-2')], 'Falta segundo revisor'],
-    ['gemini-supervisado firmado por otra versión de la familia del implementador', [sonnet, gemini('claude-fable-5-1')], 'Falta segundo revisor'],
+    ['gemini-supervisado firmado por el implementador (Opus 5.5)', [sonnet, gemini('claude-opus-5-5')], 'Falta segundo revisor'],
+    ['gemini-supervisado firmado por otra versión de la familia del implementador', [sonnet, gemini('claude-opus-5-1')], 'Falta segundo revisor'],
     ['gemini-supervisado firmado por FAMILIA_IMPLEMENTADOR', [sonnet, gemini(`claude-${FAMILIA_IMPLEMENTADOR}-9`)], 'Falta segundo revisor'],
-    ['gemini-supervisado con modeloHallazgos de Claude', [sonnet, gemini('claude-opus-5-5', 'claude-haiku-5-5')], 'Falta segundo revisor'],
-    ['gemini-supervisado con modeloHallazgos inventado', [sonnet, gemini('claude-opus-5-5', 'gemini-supervisado')], 'Falta segundo revisor'],
+    ['gemini-supervisado con modeloHallazgos de Claude', [sonnet, gemini('claude-fable-5-2', 'claude-haiku-5-5')], 'Falta segundo revisor'],
+    ['gemini-supervisado con modeloHallazgos inventado', [sonnet, gemini('claude-fable-5-2', 'gemini-supervisado')], 'Falta segundo revisor'],
     ['PRIMERO de Gemini y SEGUNDO de Claude', [v2('PRIMERO', 'gemini-2.5-pro', 'R1'), v2('SEGUNDO', 'claude-sonnet-5-5', 'R2')], 'Falta segundo revisor'],
-    ['gemini-supervisado sobre un PRIMERO de Gemini', [v2('PRIMERO', 'gemini-2.5-pro', 'R1'), gemini('claude-opus-5-5', 'gemini-3-pro')], 'Falta segundo revisor'],
+    ['gemini-supervisado sobre un PRIMERO de Gemini', [v2('PRIMERO', 'gemini-2.5-pro', 'R1'), gemini('claude-fable-5-2', 'gemini-3-pro')], 'Falta segundo revisor'],
   ])('MEDIO sensible con %s: %s (criterios 2 y 5, bandera encendida)', async (_, reportes, paso) => {
     vi.stubEnv('SEGUNDO_GEMINI_SUPERVISADO', 'on')
     expect((await evaluar(reportes.map((r) => comentario(r)), 'MEDIO'))?.siguiente).toBe(paso)
@@ -123,15 +123,33 @@ describe('dictamen vigente por orden', () => {
     ['la familia del implementador y origen claude explícito', [sonnet, claude(implementador)], 'Falta segundo revisor'],
     ['la familia del implementador con sufijo [1m]', [sonnet, v2('SEGUNDO', `${implementador}[1m]`, 'R2')], 'Falta segundo revisor'],
     ['la familia del implementador sobre un DELTA', [v2('DELTA', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', implementador, 'R2')], 'Falta segundo revisor'],
-    ['Opus', [sonnet, v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Listo para tu decisión'],
+    ['Fable', [sonnet, v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Listo para tu decisión'],
     ['Haiku', [sonnet, v2('SEGUNDO', 'claude-haiku-5-5', 'R2')], 'Listo para tu decisión'],
-    ['Opus y origen claude explícito', [sonnet, claude('claude-opus-5-5')], 'Listo para tu decisión'],
-    ['Opus con sufijo [1m]', [sonnet, v2('SEGUNDO', 'claude-opus-5-5[1m]', 'R2')], 'Listo para tu decisión'],
-    ['la familia del PRIMERO', [v2('PRIMERO', 'claude-opus-5-5', 'R1'), v2('SEGUNDO', 'claude-opus-5-1', 'R2')], 'Falta segundo revisor'],
+    ['Fable y origen claude explícito', [sonnet, claude('claude-fable-5-2')], 'Listo para tu decisión'],
+    ['Fable con sufijo [1m]', [sonnet, v2('SEGUNDO', 'claude-fable-5-2[1m]', 'R2')], 'Listo para tu decisión'],
+    ['la familia del PRIMERO', [v2('PRIMERO', 'claude-fable-5-2', 'R1'), v2('SEGUNDO', 'claude-fable-5-1', 'R2')], 'Falta segundo revisor'],
     ['la familia del PRIMERO con sufijo [1m]', [sonnet, v2('SEGUNDO', 'claude-sonnet-5-5[1m]', 'R2')], 'Falta segundo revisor'],
   ])('vía claude con SEGUNDO de %s: %s, con la bandera apagada o encendida (criterios 1 y 2)', async (_, reportes, paso) => {
     expect((await evaluar(reportes.map((r) => comentario(r)), 'MEDIO'))?.siguiente).toBe(paso)
     vi.stubEnv('SEGUNDO_GEMINI_SUPERVISADO', 'on')
+    expect((await evaluar(reportes.map((r) => comentario(r)), 'MEDIO'))?.siguiente).toBe(paso)
+  })
+
+  // ORD-POS-190, criterio 2: con FAMILIA_IMPLEMENTADOR = 'opus' (bandera de modelo de sesión apagada), un SEGUNDO de Opus
+  // no cuenta; uno de Fable o de Sonnet sí, siempre que sea de otra familia que el PRIMERO o el DELTA.
+  it('FAMILIA_IMPLEMENTADOR es opus (ORD-POS-190)', () => { expect(FAMILIA_IMPLEMENTADOR).toBe('opus') })
+  const fable = v2('PRIMERO', 'claude-fable-5-2', 'R1')
+  it.each([
+    ['PRIMERO Sonnet y SEGUNDO Opus', [sonnet, v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Falta segundo revisor'],
+    ['PRIMERO Fable y SEGUNDO Opus', [fable, v2('SEGUNDO', 'claude-opus-5-5', 'R2')], 'Falta segundo revisor'],
+    ['DELTA Fable y SEGUNDO Opus con sufijo [1m]', [v2('DELTA', 'claude-fable-5-2', 'R1'), v2('SEGUNDO', 'claude-opus-5-5[1m]', 'R2')], 'Falta segundo revisor'],
+    ['PRIMERO Sonnet y SEGUNDO Fable', [sonnet, v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Listo para tu decisión'],
+    ['DELTA Sonnet y SEGUNDO Fable', [v2('DELTA', 'claude-sonnet-5-5', 'R1'), v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Listo para tu decisión'],
+    ['PRIMERO Fable y SEGUNDO Sonnet', [fable, v2('SEGUNDO', 'claude-sonnet-5-5', 'R2')], 'Listo para tu decisión'],
+    ['DELTA Fable y SEGUNDO Sonnet', [v2('DELTA', 'claude-fable-5-2', 'R1'), v2('SEGUNDO', 'claude-sonnet-5-5', 'R2')], 'Listo para tu decisión'],
+    ['PRIMERO Fable y SEGUNDO Fable', [fable, v2('SEGUNDO', 'claude-fable-5-2', 'R2')], 'Falta segundo revisor'],
+    ['PRIMERO Sonnet y SEGUNDO Sonnet', [sonnet, v2('SEGUNDO', 'claude-sonnet-5-5', 'R2')], 'Falta segundo revisor'],
+  ])('ORD-POS-190: MEDIO con %s: %s', async (_, reportes, paso) => {
     expect((await evaluar(reportes.map((r) => comentario(r)), 'MEDIO'))?.siguiente).toBe(paso)
   })
 
@@ -157,12 +175,12 @@ describe('dictamen vigente por orden', () => {
     expect(ev?.plan?.tipo).toBe('SEGUNDO')
   })
   it('apagada no afecta al SEGUNDO de origen claude', async () => {
-    expect((await evaluar([comentario(sonnet), comentario(v2('SEGUNDO', 'claude-opus-5-5', 'R2'))], 'MEDIO'))?.siguiente).toBe('Listo para tu decisión')
+    expect((await evaluar([comentario(sonnet), comentario(v2('SEGUNDO', 'claude-fable-5-2', 'R2'))], 'MEDIO'))?.siguiente).toBe('Listo para tu decisión')
   })
   // ORD-POS-165 (DEC-POS-039): con SUPERVISION_MODELO_SESION=true y sin poder leer AUDITORIA (aquí, escritura
   // deshabilitada), nada es verificable: el `modelo` declarado ya no basta y falta segundo revisor.
   it('con SUPERVISION_MODELO_SESION=true y sin registro legible, falla cerrado', async () => {
-    const par = [comentario(sonnet), comentario(v2('SEGUNDO', 'claude-opus-5-5', 'R2'))]
+    const par = [comentario(sonnet), comentario(v2('SEGUNDO', 'claude-fable-5-2', 'R2'))]
     expect((await evaluar(par, 'MEDIO'))?.siguiente).toBe('Listo para tu decisión')
     limpiarCacheDictamenes()
     vi.stubEnv('SUPERVISION_MODELO_SESION', 'true')
@@ -171,7 +189,7 @@ describe('dictamen vigente por orden', () => {
   })
   it.each(['on', 'TRUE', '1'])('SUPERVISION_MODELO_SESION=%j no enciende nada', async (valor) => {
     vi.stubEnv('SUPERVISION_MODELO_SESION', valor)
-    expect((await evaluar([comentario(sonnet), comentario(v2('SEGUNDO', 'claude-opus-5-5', 'R2'))], 'MEDIO'))?.siguiente).toBe('Listo para tu decisión')
+    expect((await evaluar([comentario(sonnet), comentario(v2('SEGUNDO', 'claude-fable-5-2', 'R2'))], 'MEDIO'))?.siguiente).toBe('Listo para tu decisión')
   })
   afterEach(() => { vi.unstubAllEnvs() })
 

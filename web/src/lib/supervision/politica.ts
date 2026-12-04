@@ -38,7 +38,7 @@ export const esFamiliaClaude = (familia: string | null): boolean => familia !== 
  * Solo rige con SUPERVISION_MODELO_SESION apagada. Encendida (ORD-POS-165, DEC-POS-039), la familia de quien implementó
  * y de quien corrigió sale del registro de cada sesión de la orden (dictamen.ts) y esta constante no se usa.
  */
-export const FAMILIA_IMPLEMENTADOR = 'fable'
+export const FAMILIA_IMPLEMENTADOR = 'opus'
 
 /**
  * Columna SENSIBLE de ORDENES_CODEX (DEC-POS-019, docs/migracion-ordenes-codex.md): solo `NO` marca una orden no
