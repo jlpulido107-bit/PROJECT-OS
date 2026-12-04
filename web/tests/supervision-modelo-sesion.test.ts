@@ -109,9 +109,14 @@ describe('criterio 1: un SEGUNDO sin `modelo` cuenta por su sesión enlazada', (
 })
 
 describe('criterio 2: la familia del implementador sale del registro de cada orden, no de una constante', () => {
-  it('orden implementada por Opus: un SEGUNDO de Opus no cuenta y uno de la familia de la constante sí', () => {
+  it('orden implementada por Fable: un SEGUNDO de Fable no cuenta y uno de la familia de la constante sí', () => {
+    expect(paso(PAR, base(revisa(2, FABLE), implementa(FABLE)))).toBe(FALTA)
+    expect(paso(PAR, base(revisa(2, `claude-${FAMILIA_IMPLEMENTADOR}-5-5`), implementa(FABLE)))).toBe(LISTO)
+  })
+
+  it('orden implementada por Opus: un SEGUNDO de Opus no cuenta y uno de Fable sí (ORD-POS-190, criterio 4)', () => {
     expect(paso(PAR, base(revisa(2, OPUS), implementa(OPUS)))).toBe(FALTA)
-    expect(paso(PAR, base(revisa(2, `claude-${FAMILIA_IMPLEMENTADOR}-5-2`), implementa(OPUS)))).toBe(LISTO)
+    expect(paso(PAR, base(revisa(2, FABLE), implementa(OPUS)))).toBe(LISTO)
   })
 
   it('una corrección lanzada cuenta como implementador: necesita registro y su familia tampoco firma el SEGUNDO', () => {

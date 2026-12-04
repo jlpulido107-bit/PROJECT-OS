@@ -81,7 +81,7 @@ DEC-POS-008 retiró el muestreo de 1 de cada 5 y toda auditoría externa.
 | --- | --- | --- |
 | BAJO | Revisor Claude a ciegas, con modelo distinto al que implementó | Sí, hasta 2 rondas |
 | BAJO solo documentación | Sin revisor automático | — |
-| MEDIO | Revisión completa a ciegas (Sonnet); tras cada corrección, re-revisión del delta; si la orden es sensible, segundo revisor (de otra familia que el implementador y el primer revisor, o gemini-supervisado) antes de fusionar | Hasta 2 rondas y luego escala |
+| MEDIO | Revisión completa a ciegas (Fable); tras cada corrección, re-revisión del delta; si la orden es sensible, segundo revisor (de otra familia que el implementador y el primer revisor, o gemini-supervisado) antes de fusionar | Hasta 2 rondas y luego escala |
 | ALTO | No se delega tal cual (DEC-POS-014): se descompone en una orden MEDIO de código inerte por defecto más la activación del propietario; si no se puede, va en vivo con el propietario y se registra en DECISIONES | — (la orden MEDIO sigue su fila) |
 
 **Carril ALTO (DEC-POS-014).** ALTO es el código que cambia en tiempo de ejecución la autorización o los permisos de
