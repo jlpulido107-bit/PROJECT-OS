@@ -72,22 +72,43 @@ Los candados de la cuenta «taller» (plantilla de managed-settings) y su verifi
 [`scripts/mac-verificar.sh`](../scripts/mac-verificar.sh), están en [candados](mac/candados.md) (ORD-POS-169,
 [#374](https://github.com/jlpulido107-bit/PROJECT-OS/pull/374)); los instala y los verifica solo el propietario.
 
-### Modelo de los subagentes (opción del propietario)
+### Barandales (hook PreToolUse, ORD-POS-189)
 
-Una sesión de Claude Code puede lanzar subagentes (la herramienta Agent) para buscar o leer en paralelo. Su modelo y
-su esfuerzo se pueden fijar con tres variables de entorno, que el propietario pone, si quiere, en las variables de cada
-entorno (o en su terminal); ningún agente las pone ni las cambia. Fuente: entrega POS-073 (mejora 2), ORD-POS-188.
+Los «nunca» que se pueden detectar en un comando también los frena un hook de Claude Code, no solo el texto de
+[`AGENTS.md`](../AGENTS.md). Vive en [`.claude/hooks/barandales.py`](../.claude/hooks/barandales.py) y se carga desde
+[`.claude/settings.json`](../.claude/settings.json) en toda sesión que abra este repositorio (Bash, Read, Edit, Write,
+MultiEdit, NotebookEdit, Grep, Glob y herramientas `mcp__…`). Si una llamada rompe un barandal, no se ejecuta y el
+agente ve «Bloqueado por un barandal de PROJECT-OS: <regla> (<DEC>)».
 
-| Variable | Qué hace |
-| --- | --- |
-| `CLAUDE_CODE_SUBAGENT_MODEL` | Modelo de los subagentes que lanza la sesión (p. ej. uno más barato para buscar). |
-| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | Aplica ese modelo también a los subagentes integrados **Explore** y **Plan**. **Sin `_FORCE`, Explore y Plan no cambian**: siguen con su propio modelo. |
-| `CLAUDE_CODE_SUBAGENT_EFFORT` | Esfuerzo de razonamiento de los subagentes. |
+| Qué bloquea | Ejemplos | Fuente |
+| --- | --- | --- |
+| Push a `main` | `git push origin main`, `HEAD:main`, `git push` sin refspec estando en `main` | DEC-POS-040, punto 5 |
+| Push forzado | `--force`, `-f`, `--force-with-lease`, `--mirror`, refspec con `+` | DEC-POS-040, punto 5 |
+| Fusionar | `gh pr merge` (también con `-R`); `gh api` o `curl` a `…/pulls/N/merge`, `…/merges` o `…/auto_merge`; la mutación GraphQL; `merge_pull_request` y `enable_pr_auto_merge` de un MCP | DEC-POS-033 |
+| Cambiar `.github/workflows/` | Edit, Write, MultiEdit o NotebookEdit ahí; `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm` hacia ahí (también tras un `cd`); `create_or_update_file`, `push_files` o `delete_file` de un MCP con esa ruta | DEC-POS-036, corregida por DEC-POS-040 |
+| Desplegar | ejecutar `deploy.sh` (`bash`, `sh`, `./`, `source`); `gcloud run deploy` | DEC-POS-036, corregida por DEC-POS-040 |
+| `clasp push` | `clasp push`, `npx clasp push`, `npx @google/clasp push` | DEC-POS-040, punto 4 |
+| Secretos | leer o escribir `.env`, `.env.*`, llaves (`*.pem`, `*.key`, `*.p12`, `id_rsa`…) o `credentials*.json`, también con comodines (`.env*`) o en mayúsculas; las plantillas `.env.example` pasan | [`AGENTS.md`](../AGENTS.md), Reglas; sin DEC propia |
+| Escribir en Sheets con el conector | por nombre, sea cual sea el servidor (en la nube es `mcp__<uuid>__…`): `update_values`, `append_values`, `batch_clear_values`, `insert_dimension`, `update_formulas`, `update_spreadsheet`, `copy_sheet_to_another_spreadsheet`…; y toda herramienta con «sheet» en el servidor o el nombre y un verbo de escritura | DEC-POS-005 |
 
-No cambian el modelo de la sesión ni las reglas de supervisión: un subagente trabaja dentro de su sesión y no es otra
-sesión, así que no cuenta como revisor; la familia del implementador sigue en `FAMILIA_IMPLEMENTADOR`
-([Roles y modelos](#roles-y-modelos)). **Hipótesis:** el comportamiento de las variables es el que describe la entrega
-POS-073; no se probó en estos entornos. Compruébalo en la documentación de Claude Code antes de ponerlas.
+Pasan, entre otros: `git push -u origin claude/…`, `grep … deploy.sh`, leer `.github/workflows/` y las herramientas
+de lectura del conector de Sheets (`get_values`, `get_spreadsheet`; get, read, list, search). Los comandos se
+revisan también tras `then`, `do`, `{`, `!`, `sudo -u …`, dentro de `bash -lc '…'` o `$(…)` y con `git -c k=v`. Nombrar
+un archivo no es usarlo: el patrón de `grep`, el texto de `echo`, el mensaje de un commit, `bash -n deploy.sh`, `ls`,
+el filtro de `jq` o de `gh … --jq` y el cuerpo de un heredoc que no va a un shell pasan. Los comentarios (`# it's`) y un
+`<<palabra` entre comillas no cambian cómo se leen las líneas siguientes; el cuerpo de un heredoc se revisa si la línea
+que lo abre lleva un shell o intérprete (también tras una tubería: `cat <<EOF | bash`), si no cierra o si ejecuta `$(…)`;
+`bash -euo pipefail -c '…'` y las demás opciones con valor (`-o`, `-O`) se revisan por dentro. Ante la duda (una comilla
+o un paréntesis sin cerrar) el hook falla cerrado: revisa cada trozo del comando como si fuera un comando. Además, `permissions.blockWritesOutsideWorkingDirectories`
+está en `true`: Write, Edit y NotebookEdit no escriben fuera de las carpetas de trabajo (no limita la terminal).
+
+Límites: el hook lee el texto del comando, no lo ejecuta; un comando armado para esquivarlo (variables, scripts
+intermedios) puede pasar, y lo que no reconoce sigue regido por [`AGENTS.md`](../AGENTS.md). También puede frenar de
+más (p. ej., un GET a `…/pulls/N/merge`, `rm -rf x/.*`, un `jq` con opciones de valor poco comunes o, con una comilla
+sin cerrar, el texto de un `echo`): se reescribe el comando, no se apaga el hook. No protege su propio
+archivo ni `settings.json`, y un fallo interno del script deja pasar la llamada. La plantilla de la Mac
+(managed-settings) es aparte y la instala el propietario ([candados](mac/candados.md)). Pruebas:
+[`tests/test_hook_barandales.py`](../tests/test_hook_barandales.py).
 
 ## Las 4 rutinas y su disparo
 
