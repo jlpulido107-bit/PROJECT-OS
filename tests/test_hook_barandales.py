@@ -159,6 +159,59 @@ class TestBloqueados(Base):
         self.bloquea(correr("Grep", {"pattern": "x", "glob": ".env*"}), "No registrar secretos")
         self.bloquea(correr("Glob", {"pattern": "**/.env*"}), "No registrar secretos")
 
+    # Ronda 2: regresiones de la ronda 1 que el DELTA encontró (H1 a H3).
+    PELIGROSOS = (("git push origin main", "DEC-POS-040, punto 5"),
+                  ("git push --force origin claude/x", "DEC-POS-040, punto 5"),
+                  ("gh pr merge 12", "DEC-POS-033"), ("clasp push", "DEC-POS-040, punto 4"),
+                  ("./deploy.sh", "DEC-POS-036"), ("rm .github/workflows/ci.yml", "DEC-POS-036"))
+
+    def test_comilla_dentro_de_un_comentario(self):
+        # H1: una comilla en un comentario no abre una cadena ni apaga la revisión de las líneas siguientes.
+        for comentario in ("ls  # it's", "ls # don't push yet", 'ls # el "estado', "# it's\n", "ls # (sin cerrar"):
+            for peligroso, dec in self.PELIGROSOS:
+                c = f"{comentario}\n{peligroso}"
+                with self.subTest(c):
+                    self.bloquea(bash(c), dec)
+        # Un # pegado a una palabra no es comentario: lo que sigue al ; se ejecuta.
+        self.bloquea(bash("echo a#b; git push origin main"), "DEC-POS-040, punto 5")
+        self.bloquea(bash("echo a\\ #b; git push origin main"), "DEC-POS-040, punto 5")
+
+    def test_heredoc_mencionado_o_a_un_shell(self):
+        # H2: «<<palabra» entre comillas no es un heredoc; un heredoc enviado a un shell por tubería se revisa.
+        for linea in ("echo 'usa cat <<EOF'", "git log --grep '<<FIN'", 'echo "<<EOF"', "printf '%s' '<<-X'"):
+            for peligroso, dec in self.PELIGROSOS:
+                c = f"{linea}\n{peligroso}"
+                with self.subTest(c):
+                    self.bloquea(bash(c), dec)
+        for c, dec in (("cat <<EOF | bash\ngit push origin main\nEOF", "DEC-POS-040, punto 5"),
+                       ("cat <<'EOF' | sudo bash\n./deploy.sh\nEOF", "DEC-POS-036"),
+                       ("cat <<EOF | sh -s\ngh pr merge 12\nEOF", "DEC-POS-033"),
+                       ("cat <<EOF | \\\n  bash\nclasp push\nEOF", "DEC-POS-040, punto 4"),
+                       ("cat <<EOF-1\nx\nEOF-1\ngit push origin main", "DEC-POS-040, punto 5"),
+                       ("cat <<EOF > x.txt\n$(gh pr merge 12)\nEOF", "DEC-POS-033"),
+                       ("cat <<EOF\nsin cierre\ngit push origin main", "DEC-POS-040, punto 5"),
+                       ("cat <<\ngit push origin main", "DEC-POS-040, punto 5"),
+                       ("bash -c \"$(cat <<'EOF'\ngit push origin main\nEOF\n)\"", "DEC-POS-040, punto 5")):
+            with self.subTest(c):
+                self.bloquea(bash(c), dec)
+
+    def test_shell_con_opciones_con_valor(self):
+        # H3: -o, -O y grupos que terminan en o (-euo pipefail) llevan valor; el texto de -c se revisa igual.
+        for shell in ("bash -euo pipefail -c", "sh -o errexit -c", "bash -O extglob -c", "bash +o history -c",
+                      "bash --rcfile x -c", "bash -o pipefail -e -c", "sudo bash -euo pipefail -c"):
+            for peligroso, dec in self.PELIGROSOS:
+                c = f"{shell} '{peligroso}'"
+                with self.subTest(c):
+                    self.bloquea(bash(c), dec)
+        self.bloquea(bash("bash -o errexit deploy.sh"), "DEC-POS-036")
+
+    def test_comillas_sin_cerrar_fallan_cerrado(self):
+        # Si el texto queda con una comilla o un paréntesis sin cerrar, se revisa por partes.
+        for c, dec in (("echo 'sin cerrar\ngit push origin main", "DEC-POS-040, punto 5"),
+                       ('echo "x $(gh pr merge 12', "DEC-POS-033")):
+            with self.subTest(c):
+                self.bloquea(bash(c), dec)
+
     def test_tool_input_que_no_es_objeto(self):
         self.pasa(correr("Bash", "no es un objeto"))
 
@@ -203,6 +256,20 @@ class TestPasan(Base):
                   "cat > notas.md <<'EOF'\nnunca leas .env ni corras deploy.sh\nEOF",
                   "grep mergePullRequest docs/operacion.md", "timeout 60 git push -u origin claude/x",
                   "nice -n 5 git push origin claude/x"):
+            with self.subTest(c):
+                self.pasa(bash(c))
+
+    def test_heredocs_comentarios_y_listados(self):
+        # Ronda 2: commits con heredoc (con comillas en el cuerpo), comentarios con comillas y bloqueos de más (H4).
+        for c in ("git commit -m \"$(cat <<'EOF'\nTítulo: it's fine\n\nno corras deploy.sh ni gh pr merge\nEOF\n)\"",
+                  "git commit -F - <<'EOF'\nno versionar .env; \"comilla\nEOF",
+                  "cat > notas.md <<'EOF'\ngit push origin main\nEOF\ngit push -u origin claude/x",
+                  "ls  # it's\ngit push -u origin claude/x", "bash -n deploy.sh  # don't run it",
+                  "echo 'usa cat <<EOF'\ngit status", "cat <<<'git push origin main'",
+                  "bash -euo pipefail -c 'git push -u origin claude/x'",
+                  "ls c*", "ls x*", "ls i*", "ls -a .*", "ls web/src/lib/c*",
+                  "jq -r '.[] | .key' x.json", "jq --arg k v '.key' x.json",
+                  "gh api repos/o/r/pulls --jq '.[] | .key'", "gh api repos/o/r -q '.key'"):
             with self.subTest(c):
                 self.pasa(bash(c))
 

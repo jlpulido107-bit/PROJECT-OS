@@ -94,13 +94,18 @@ agente ve «Bloqueado por un barandal de PROJECT-OS: <regla> (<DEC>)».
 Pasan, entre otros: `git push -u origin claude/…`, `grep … deploy.sh`, leer `.github/workflows/` y las herramientas
 de lectura del conector de Sheets (`get_values`, `get_spreadsheet`; get, read, list, search). Los comandos se
 revisan también tras `then`, `do`, `{`, `!`, `sudo -u …`, dentro de `bash -lc '…'` o `$(…)` y con `git -c k=v`. Nombrar
-un archivo no es usarlo: el patrón de `grep`, el texto de `echo`, el mensaje de un commit, `bash -n deploy.sh` y el
-cuerpo de un heredoc que no va a un shell pasan. Además, `permissions.blockWritesOutsideWorkingDirectories`
+un archivo no es usarlo: el patrón de `grep`, el texto de `echo`, el mensaje de un commit, `bash -n deploy.sh`, `ls`,
+el filtro de `jq` o de `gh … --jq` y el cuerpo de un heredoc que no va a un shell pasan. Los comentarios (`# it's`) y un
+`<<palabra` entre comillas no cambian cómo se leen las líneas siguientes; el cuerpo de un heredoc se revisa si la línea
+que lo abre lleva un shell o intérprete (también tras una tubería: `cat <<EOF | bash`), si no cierra o si ejecuta `$(…)`;
+`bash -euo pipefail -c '…'` y las demás opciones con valor (`-o`, `-O`) se revisan por dentro. Ante la duda (una comilla
+o un paréntesis sin cerrar) el hook falla cerrado: revisa cada trozo del comando como si fuera un comando. Además, `permissions.blockWritesOutsideWorkingDirectories`
 está en `true`: Write, Edit y NotebookEdit no escriben fuera de las carpetas de trabajo (no limita la terminal).
 
 Límites: el hook lee el texto del comando, no lo ejecuta; un comando armado para esquivarlo (variables, scripts
 intermedios) puede pasar, y lo que no reconoce sigue regido por [`AGENTS.md`](../AGENTS.md). También puede frenar de
-más (p. ej., un GET a `…/pulls/N/merge` o `ls c*`): se reescribe el comando, no se apaga el hook. No protege su propio
+más (p. ej., un GET a `…/pulls/N/merge`, `rm -rf x/.*`, un `jq` con opciones de valor poco comunes o, con una comilla
+sin cerrar, el texto de un `echo`): se reescribe el comando, no se apaga el hook. No protege su propio
 archivo ni `settings.json`, y un fallo interno del script deja pasar la llamada. La plantilla de la Mac
 (managed-settings) es aparte y la instala el propietario ([candados](mac/candados.md)). Pruebas:
 [`tests/test_hook_barandales.py`](../tests/test_hook_barandales.py).

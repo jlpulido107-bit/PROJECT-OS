@@ -183,37 +183,130 @@ def palabras_de(crudo):
         return [w.strip("'\"") for w in crudo.split() if w.strip("'\"")]
 
 
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# Programas que ejecutan lo que reciben por un heredoc (también por tubería: cat <<EOF | bash).
+RECEPTORES_DE_CODIGO = INTERPRETES | {"eval", "ssh", "source", ".", "xargs"}
+# Antes de un `#` que abre comentario: inicio, espacio o un separador del shell.
+ANTES_DE_COMENTARIO = {" ", "\t", "\n", ";", "&", "|", "(", ")", "`", "$("}
 
 
-def quitar_heredocs(comando):
-    """Quita el cuerpo de los heredocs que son datos (cat > x <<EOF). Si el heredoc alimenta a un shell, se queda."""
-    lineas = comando.split("\n")
-    salida, i = [], 0
-    while i < len(lineas):
-        linea = lineas[i]
-        salida.append(linea)
+def _delimitador(texto, i):
+    """Palabra delimitadora de un heredoc desde i, sin comillas: (delimitador, ¿citado?, posición final)."""
+    n = len(texto)
+    while i < n and texto[i] in " \t":
         i += 1
-        m = HEREDOC.search(linea.replace("<<<", "   "))
-        if not m:
-            continue
-        delimitador = m.group(2)
-        cuerpo = []
-        while i < len(lineas) and lineas[i].strip() != delimitador:
-            cuerpo.append(lineas[i])
-            i += 1
-        if i < len(lineas):
-            cuerpo_cierre = lineas[i]
-            i += 1
+    partes, citado = [], False
+    while i < n and texto[i] not in " \t\n;&|<>()":
+        c = texto[i]
+        if c in "'\"":
+            citado = True
+            j = texto.find(c, i + 1)
+            j = n if j < 0 else j
+            partes.append(texto[i + 1:j])
+            i = j + 1
+        elif c == "\\" and i + 1 < n:
+            citado = True
+            partes.append(texto[i + 1])
+            i += 2
         else:
-            cuerpo_cierre = None
-        previos = partir(linea[:m.start()])
-        programa_linea = programa(palabras_de(previos[-1]))[0] if previos else ""
-        if programa_linea in INTERPRETES or programa_linea in ("eval", "ssh"):
-            salida.extend(cuerpo)
-        if cuerpo_cierre is not None:
-            salida.append(cuerpo_cierre)
-    return "\n".join(salida)
+            partes.append(c)
+            i += 1
+    return "".join(partes), citado, min(i, n)
+
+
+def _saltar_cuerpos(comando, i, pendientes, salida):
+    """Posición tras los cuerpos de los heredocs pendientes si todos son datos; si no, i (se revisan como comandos).
+
+    Ante la duda falla cerrado: el cuerpo se revisa si la línea que lo abre tiene un shell o intérprete (también tras
+    una tubería), si un heredoc no cierra o si un delimitador sin comillas deja pasar $(…) o `…` en el cuerpo.
+    """
+    previo = "".join(salida)[:-1]
+    cabecera = re.split(r"(?<!\\)\n", previo)[-1].replace("\\\n", " ")
+    if any(programa(palabras_de(s))[0] in RECEPTORES_DE_CODIGO for s in partir(cabecera)):
+        return i
+    lineas = comando[i:].split("\n")
+    idx = 0
+    for delimitador, citado in pendientes:
+        inicio = idx
+        while idx < len(lineas) and lineas[idx].strip() != delimitador:
+            idx += 1
+        if idx >= len(lineas):
+            return i  # heredoc sin cierre
+        if not citado and re.search(r"\$\(|`", "\n".join(lineas[inicio:idx])):
+            return i  # el cuerpo ejecuta subcomandos
+        idx += 1
+    return min(len(comando), i + len("\n".join(lineas[:idx])) + 1)
+
+
+def limpiar(comando):
+    """Quita comentarios y cuerpos de heredocs de datos respetando comillas; devuelve (texto, ¿dudoso?).
+
+    Es dudoso si al final queda una comilla, un paréntesis o un subcomando sin cerrar, o un heredoc sin cuerpo: entonces
+    revisar_comando revisa además el texto por partes, sin fiarse de las comillas.
+    """
+    salida, pila, pendientes = [], [], []
+    raro = False  # un heredoc sin delimitador legible
+    i, n = 0, len(comando)
+    while i < n:
+        c = comando[i]
+        tope = pila[-1] if pila else None
+        if tope == "'":
+            if c == "'":
+                pila.pop()
+            salida.append(c)
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            salida.append(comando[i:i + 2])
+            i += 2
+            continue
+        if comando.startswith("$(", i) and tope != "'":
+            pila.append("(")
+            salida.append("$(")
+            i += 2
+            continue
+        if tope == '"':
+            if c == '"':
+                pila.pop()
+            elif c == "`":
+                pila.append("`")
+            salida.append(c)
+            i += 1
+            continue
+        if c in "'\"":
+            pila.append(c)
+        elif c == "`":
+            pila.pop() if tope == "`" else pila.append("`")
+        elif c == "(":
+            pila.append("(")
+        elif c == ")":
+            if tope == "(":
+                pila.pop()
+        elif c == "#" and (not salida or salida[-1] in ANTES_DE_COMENTARIO):
+            fin = comando.find("\n", i)
+            i = n if fin < 0 else fin
+            continue
+        elif comando.startswith("<<<", i):
+            salida.append("<<<")
+            i += 3
+            continue
+        elif comando.startswith("<<", i):
+            k = i + (3 if comando.startswith("<<-", i) else 2)
+            delimitador, citado, fin = _delimitador(comando, k)
+            salida.append(comando[i:fin])
+            if delimitador:
+                pendientes.append((delimitador, citado))
+            else:
+                raro = True
+            i = max(fin, i + 2)
+            continue
+        elif c == "\n" and pendientes:
+            salida.append(c)
+            i = _saltar_cuerpos(comando, i + 1, pendientes, salida)
+            pendientes = []
+            continue
+        salida.append(c)
+        i += 1
+    return "".join(salida), bool(pila) or bool(pendientes) or raro
 
 
 def programa(palabras):
@@ -305,15 +398,22 @@ def revisar_push(args, cwd):
     return None
 
 
-def comando_de_shell(args):
-    """Texto de `bash -c '…'`, también con opciones juntas (-lc, -ec) o separadas (-l -c)."""
-    for i, a in enumerate(args):
-        if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", a):
-            resto = [x for x in args[i + 1:] if not x.startswith("-")]
-            return resto[0] if resto else None
-        if not a.startswith("-"):
-            return None
-    return None
+def analizar_shell(args):
+    """(¿lleva -c?, argumentos posicionales) de bash/sh, saltando el valor de -o, -O, +o, +O (también al final de un
+    grupo: -euo pipefail), --rcfile e --init-file. Con -c, todos los posicionales se revisan como comandos: el primero
+    es el texto y revisar los demás ($0, $1…) solo puede frenar de más."""
+    con_c, posicionales, saltar = False, [], False
+    for a in args:
+        if saltar:
+            saltar = False
+        elif a in ("--rcfile", "--init-file"):
+            saltar = True
+        elif re.fullmatch(r"[-+][a-zA-Z]+", a):
+            con_c = con_c or (a[0] == "-" and "c" in a[1:])
+            saltar = a[-1] in "oO"
+        elif not a.startswith("--"):
+            posicionales.append(a)
+    return con_c, posicionales
 
 
 def revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad):
@@ -325,13 +425,18 @@ def revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad):
     if prog == "eval":
         return revisar_comando(" ".join(args), cwd, profundidad + 1)
     if prog in SHELLS:
-        interior = comando_de_shell(args)
-        if interior is not None:
-            return revisar_comando(interior, cwd, profundidad + 1)
+        con_c, scripts = analizar_shell(args)
+        if con_c:
+            for interior in scripts:
+                motivo = revisar_comando(interior, cwd, profundidad + 1)
+                if motivo:
+                    return motivo
+            return None
     if prog in INTERPRETES:
         # bash -n deploy.sh solo revisa la sintaxis: no ejecuta.
         solo_sintaxis = prog in SHELLS and any(re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a) for a in args)
-        scripts = [a for a in args if not a.startswith("-")]
+        if prog not in SHELLS:
+            scripts = [a for a in args if not a.startswith("-")]
         if scripts and os.path.basename(scripts[0]) == "deploy.sh" and not solo_sintaxis:
             return bloqueo("despliegue", f"Se ejecuta «{scripts[0]}».")
     if prog in ("source", ".") and args and os.path.basename(args[0]) == "deploy.sh":
@@ -388,8 +493,30 @@ def revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad):
     # Secretos: cualquier argumento que nombre un archivo de secretos (cat .env, cp llave.pem …). El texto de echo,
     # el patrón de grep y el mensaje de un commit no nombran archivos; las redirecciones (> .env) sí cuentan.
     inicio = len(palabras) - len(args)
-    if prog in SOLO_TEXTO:
+    # ls solo lista nombres: no lee ni escribe el contenido (ls c*, ls -a .* no tocan un secreto).
+    if prog in SOLO_TEXTO or prog == "ls":
         texto_libre |= set(range(inicio, len(palabras)))
+    elif prog == "jq":
+        # El primer argumento que no es opción es el filtro (jq -r '.[] | .key' x.json), no un archivo.
+        j = inicio
+        while j < len(palabras):
+            a = palabras[j]
+            if a in ("--arg", "--argjson", "--slurpfile", "--rawfile"):
+                j += 3
+            elif a == "--indent":
+                j += 2
+            elif a.startswith("-"):
+                j += 1
+            else:
+                texto_libre.add(j)
+                break
+    elif prog == "gh":
+        # gh api … --jq '.[] | .key' y --template: el valor es una expresión, no un archivo.
+        for j, a in enumerate(palabras):
+            if a in ("-q", "--jq", "-t", "--template"):
+                texto_libre.add(j + 1)
+            elif a.startswith(("--jq=", "--template=")):
+                texto_libre.add(j)
     elif prog in CON_PATRON:
         if not any(a in ("-e", "-f", "--regexp", "--file") or a.startswith(("--regexp=", "--file=")) for a in args):
             for i in range(inicio, len(palabras)):
@@ -428,7 +555,22 @@ def revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad):
 def revisar_comando(comando, cwd, profundidad=0):
     if profundidad > 3 or not comando:
         return None
-    comando = quitar_heredocs(comando)
+    comando, dudoso = limpiar(comando)
+    motivo = revisar_limpio(comando, cwd, profundidad)
+    if motivo or not dudoso:
+        return motivo
+    # Ante la duda (comilla, paréntesis o heredoc sin cerrar) falla cerrado: se revisa cada trozo entre separadores y
+    # comillas como si fuera un comando, sin fiarse de las comillas.
+    for trozo in re.split(r"\$\(|[\n;&|()`'\"]", comando):
+        palabras = trozo.split()
+        if palabras:
+            motivo = revisar_segmento(trozo, palabras, cwd, "", profundidad)
+            if motivo:
+                return motivo
+    return None
+
+
+def revisar_limpio(comando, cwd, profundidad):
     # La mutación GraphQL con variables lleva paréntesis, que parten el segmento: se mira el comando entero.
     if re.search(r"\bmergePullRequest\b|\benablePullRequestAutoMerge\b", comando) and \
             re.search(r"\bgh\b.*\bapi\b|\bcurl\b|\bwget\b", comando, re.S):
@@ -438,7 +580,7 @@ def revisar_comando(comando, cwd, profundidad=0):
     if any(re.search(r"(^|[\s/])deploy\.sh\b", s) for s in segs):
         for s in segs:
             prog, args = programa(palabras_de(s))
-            if prog in SHELLS and not [a for a in args if not a.startswith("-")] and comando_de_shell(args) is None:
+            if prog in SHELLS and analizar_shell(args) == (False, []):
                 return bloqueo("despliegue", "deploy.sh pasa a un shell por la entrada estándar.")
     dir_virtual = ""
     for crudo in segs:
