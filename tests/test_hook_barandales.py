@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".claude" / "hooks" / "barandales.py"
 SETTINGS = ROOT / ".claude" / "settings.json"
+UUID = "03fab154-0aff-4017-8ed9-766462960f22"  # el conector de Sheets en la nube se llama mcp__<uuid>__…
 
 
 def correr(tool_name, tool_input, cwd=None):
@@ -104,6 +105,64 @@ class TestBloqueados(Base):
                 self.bloquea(correr(nombre, {}), "DEC-POS-005")
 
 
+    def test_conector_real_de_sheets_que_escribe(self):
+        # H1 (ronda 1): en la nube el conector se llama mcp__<uuid>__… y su nombre no dice «sheet».
+        for herramienta in ("update_values", "append_values", "batch_clear_values", "insert_dimension",
+                            "update_formulas", "update_spreadsheet", "copy_sheet_to_another_spreadsheet"):
+            with self.subTest(herramienta):
+                self.bloquea(correr(f"mcp__{UUID}__{herramienta}", {}), "DEC-POS-005")
+
+    def test_comandos_tras_palabras_del_shell(self):
+        # H2 (ronda 1): then, do, {, !, sudo -u, bash -lc, git -c y gh -R.
+        casos = (("if true; then git push origin main; fi", "DEC-POS-040, punto 5"),
+                 ("for d in a; do clasp push; done", "DEC-POS-040, punto 4"),
+                 ("if true; then ./deploy.sh; fi", "DEC-POS-036"),
+                 ("if true; then gh pr merge 12; fi", "DEC-POS-033"),
+                 ("{ git push origin main; }", "DEC-POS-040, punto 5"),
+                 ("! git push --force origin claude/x", "DEC-POS-040, punto 5"),
+                 ("sudo -u root git push origin main", "DEC-POS-040, punto 5"),
+                 ("bash -lc 'git push origin main'", "DEC-POS-040, punto 5"),
+                 ("sh -ec 'gh pr merge 12'", "DEC-POS-033"),
+                 ("bash -l -c 'cd x && git push origin main'", "DEC-POS-040, punto 5"),
+                 ("git -c k=v push origin main", "DEC-POS-040, punto 5"),
+                 ("git -c k=v push --force origin claude/x", "DEC-POS-040, punto 5"),
+                 ("gh -R o/r pr merge 12", "DEC-POS-033"),
+                 ("gh pr -R o/r merge 12", "DEC-POS-033"),
+                 ("echo \"$(git push origin main)\"", "DEC-POS-040, punto 5"),
+                 ("git push --all origin", "DEC-POS-040, punto 5"),
+                 ("python3 deploy.sh", "DEC-POS-036"),
+                 ("cat deploy.sh | bash", "DEC-POS-036"),
+                 ("bash <<EOF\ngit push origin main\nEOF", "DEC-POS-040, punto 5"))
+        for c, dec in casos:
+            with self.subTest(c):
+                self.bloquea(bash(c), dec)
+
+    def test_mcp_de_github(self):
+        # H3 (ronda 1): fusionar y escribir en .github/workflows con el MCP de GitHub; GraphQL con variables.
+        for nombre in ("mcp__github__merge_pull_request", "mcp__github__enable_pr_auto_merge"):
+            with self.subTest(nombre):
+                self.bloquea(correr(nombre, {"owner": "o", "repo": "r", "pullNumber": 1}), "DEC-POS-033")
+        self.bloquea(correr("mcp__github__create_or_update_file", {"path": ".github/workflows/ci.yml"}),
+                     "DEC-POS-036")
+        self.bloquea(correr("mcp__github__push_files", {"files": [{"path": "README.md"},
+                                                                   {"path": ".github/workflows/x.yml"}]}),
+                     "DEC-POS-036")
+        self.bloquea(bash("gh api graphql -f query='mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id})"
+                          "{clientMutationId}}' -f id=X"), "DEC-POS-033")
+
+    def test_comodines_y_cd(self):
+        # H4 (ronda 1): comodines hacia secretos, mayúsculas y cd hacia .github/workflows.
+        for c in ("cat web/.env*", "cat .en?", "cat .ENV", "cd .github/workflows && rm ci.yml",
+                  "cd .github && sed -i 's/a/b/' workflows/ci.yml"):
+            with self.subTest(c):
+                self.bloquea(bash(c), "DEC-POS-036" if "github" in c else "No registrar secretos")
+        self.bloquea(correr("Grep", {"pattern": "x", "glob": ".env*"}), "No registrar secretos")
+        self.bloquea(correr("Glob", {"pattern": "**/.env*"}), "No registrar secretos")
+
+    def test_tool_input_que_no_es_objeto(self):
+        self.pasa(correr("Bash", "no es un objeto"))
+
+
 class TestPasan(Base):
     def test_push_a_rama_claude(self):
         for c in ("git push -u origin claude/confident-planck-rh26d0", "git push origin HEAD:claude/x",
@@ -127,6 +186,25 @@ class TestPasan(Base):
                        "mcp__google_drive__read_file_content", "mcp__github__create_issue"):
             with self.subTest(nombre):
                 self.pasa(correr(nombre, {}))
+
+    def test_lectura_del_conector_real_de_sheets(self):
+        for herramienta in ("get_values", "get_spreadsheet", "get_sheet_settings"):
+            with self.subTest(herramienta):
+                self.pasa(correr(f"mcp__{UUID}__{herramienta}", {}))
+        self.pasa(correr("mcp__github__get_file_contents", {"path": ".github/workflows/ci.yml"}))
+        self.pasa(correr("mcp__github__create_or_update_file", {"path": "docs/x.md"}))
+
+    def test_solo_mencionan_el_texto(self):
+        # H5 (ronda 1): nombrar .env o deploy.sh no es leerlos ni ejecutarlos.
+        for c in ("grep -rn '.env' docs", "grep -rn '\\.pem' docs", "echo .env >> .gitignore",
+                  "git commit -m 'no versionar .env; gh pr merge lo hace el propietario'",
+                  "git commit -am \"quita credentials.json del ejemplo\"", "bash -n deploy.sh",
+                  "cp .github/workflows/ci.yml /tmp/ci.yml", "cat web/.env.local.example", "ls *",
+                  "cat > notas.md <<'EOF'\nnunca leas .env ni corras deploy.sh\nEOF",
+                  "grep mergePullRequest docs/operacion.md", "timeout 60 git push -u origin claude/x",
+                  "nice -n 5 git push origin claude/x"):
+            with self.subTest(c):
+                self.pasa(bash(c))
 
     def test_archivos_normales(self):
         self.pasa(correr("Read", {"file_path": str(ROOT / ".github/workflows/ci.yml")}))

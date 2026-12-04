@@ -84,20 +84,24 @@ agente ve «Bloqueado por un barandal de PROJECT-OS: <regla> (<DEC>)».
 | --- | --- | --- |
 | Push a `main` | `git push origin main`, `HEAD:main`, `git push` sin refspec estando en `main` | DEC-POS-040, punto 5 |
 | Push forzado | `--force`, `-f`, `--force-with-lease`, `--mirror`, refspec con `+` | DEC-POS-040, punto 5 |
-| Fusionar | `gh pr merge`; `gh api` o `curl` a `…/pulls/N/merge`, `…/merges` o `…/auto_merge` | DEC-POS-033 |
-| Cambiar `.github/workflows/` | Edit, Write, MultiEdit o NotebookEdit ahí; `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm` hacia ahí | DEC-POS-036, corregida por DEC-POS-040 |
+| Fusionar | `gh pr merge` (también con `-R`); `gh api` o `curl` a `…/pulls/N/merge`, `…/merges` o `…/auto_merge`; la mutación GraphQL; `merge_pull_request` y `enable_pr_auto_merge` de un MCP | DEC-POS-033 |
+| Cambiar `.github/workflows/` | Edit, Write, MultiEdit o NotebookEdit ahí; `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm` hacia ahí (también tras un `cd`); `create_or_update_file`, `push_files` o `delete_file` de un MCP con esa ruta | DEC-POS-036, corregida por DEC-POS-040 |
 | Desplegar | ejecutar `deploy.sh` (`bash`, `sh`, `./`, `source`); `gcloud run deploy` | DEC-POS-036, corregida por DEC-POS-040 |
 | `clasp push` | `clasp push`, `npx clasp push`, `npx @google/clasp push` | DEC-POS-040, punto 4 |
-| Secretos | leer o escribir `.env`, `.env.*`, llaves (`*.pem`, `*.key`, `*.p12`, `id_rsa`…) o `credentials*.json`; las plantillas `.env.example` pasan | [`AGENTS.md`](../AGENTS.md), Reglas; sin DEC propia |
-| Escribir en Sheets con el conector | herramientas `mcp__…` de Sheets con verbo de escritura (update, append, create, clear, delete, batch…) | DEC-POS-005 |
+| Secretos | leer o escribir `.env`, `.env.*`, llaves (`*.pem`, `*.key`, `*.p12`, `id_rsa`…) o `credentials*.json`, también con comodines (`.env*`) o en mayúsculas; las plantillas `.env.example` pasan | [`AGENTS.md`](../AGENTS.md), Reglas; sin DEC propia |
+| Escribir en Sheets con el conector | por nombre, sea cual sea el servidor (en la nube es `mcp__<uuid>__…`): `update_values`, `append_values`, `batch_clear_values`, `insert_dimension`, `update_formulas`, `update_spreadsheet`, `copy_sheet_to_another_spreadsheet`…; y toda herramienta con «sheet» en el servidor o el nombre y un verbo de escritura | DEC-POS-005 |
 
 Pasan, entre otros: `git push -u origin claude/…`, `grep … deploy.sh`, leer `.github/workflows/` y las herramientas
-de lectura del conector de Sheets (get, read, list, search). Además, `permissions.blockWritesOutsideWorkingDirectories`
+de lectura del conector de Sheets (`get_values`, `get_spreadsheet`; get, read, list, search). Los comandos se
+revisan también tras `then`, `do`, `{`, `!`, `sudo -u …`, dentro de `bash -lc '…'` o `$(…)` y con `git -c k=v`. Nombrar
+un archivo no es usarlo: el patrón de `grep`, el texto de `echo`, el mensaje de un commit, `bash -n deploy.sh` y el
+cuerpo de un heredoc que no va a un shell pasan. Además, `permissions.blockWritesOutsideWorkingDirectories`
 está en `true`: Write, Edit y NotebookEdit no escriben fuera de las carpetas de trabajo (no limita la terminal).
 
 Límites: el hook lee el texto del comando, no lo ejecuta; un comando armado para esquivarlo (variables, scripts
 intermedios) puede pasar, y lo que no reconoce sigue regido por [`AGENTS.md`](../AGENTS.md). También puede frenar de
-más, por ejemplo un heredoc que nombra `.env`: se reescribe el comando, no se apaga el hook. La plantilla de la Mac
+más (p. ej., un GET a `…/pulls/N/merge` o `ls c*`): se reescribe el comando, no se apaga el hook. No protege su propio
+archivo ni `settings.json`, y un fallo interno del script deja pasar la llamada. La plantilla de la Mac
 (managed-settings) es aparte y la instala el propietario ([candados](mac/candados.md)). Pruebas:
 [`tests/test_hook_barandales.py`](../tests/test_hook_barandales.py).
 

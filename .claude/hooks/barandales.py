@@ -32,21 +32,55 @@ REGLAS = {
 SECRETOS = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_rsa.*", "id_ed25519", "id_ed25519.*",
             "id_ecdsa", "id_ecdsa.*", "credentials*.json")
 PLANTILLAS_ENV = (".env.example", ".env.sample", ".env.template", ".env.dist")
+SUFIJOS_PLANTILLA = (".example", ".sample", ".template", ".dist")
+# Nombres de muestra para saber si un comodín (`.env*`, `.en?`) puede alcanzar un secreto.
+MUESTRAS_SECRETO = (".env", ".env.local", "x.pem", "x.key", "x.p12", "x.pfx", "id_rsa", "id_ed25519", "id_ecdsa",
+                    "credentials.json")
 
 HERRAMIENTAS_DE_ARCHIVO = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep", "Glob"}
 HERRAMIENTAS_QUE_ESCRIBEN = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
-# Verbos de las herramientas MCP de Sheets que escriben; las de lectura (get, read, list, search…) pasan.
-VERBOS_ESCRITURA = ("write", "update", "append", "create", "insert", "delete", "clear", "batch", "set", "add",
-                    "remove", "copy", "move", "rename", "format", "sort", "merge", "duplicate", "replace", "edit",
-                    "modify", "put", "upload", "protect", "resize", "freeze", "hide", "share")
+# Herramientas MCP que escriben en Sheets, por su nombre, sea cual sea el servidor: en las sesiones en la nube el
+# conector se llama mcp__<uuid>__… y su nombre no dice «sheet». Las de lectura (get_values, get_spreadsheet) pasan.
+SHEETS_ESCRITURA = {"update_values", "append_values", "batch_clear_values", "insert_dimension", "update_formulas",
+                    "update_spreadsheet", "copy_sheet_to_another_spreadsheet", "batch_update_values",
+                    "batch_update", "clear_values", "delete_dimension", "append_dimension"}
+# Además, si el servidor o la herramienta dicen «sheet», cualquier verbo de escritura (palabra completa) bloquea.
+VERBOS_ESCRITURA = {"write", "update", "append", "create", "insert", "delete", "clear", "set", "add", "remove",
+                    "copy", "move", "rename", "format", "sort", "merge", "duplicate", "replace", "edit", "modify",
+                    "put", "upload", "protect", "resize", "freeze", "hide", "share"}
+# Herramientas MCP (p. ej. el de GitHub) que fusionan, y las que escriben archivos de un repositorio.
+MCP_FUSION = {"merge_pull_request", "enable_pr_auto_merge", "enable_auto_merge", "enable_pull_request_auto_merge"}
+MCP_ESCRIBE_ARCHIVOS = {"create_or_update_file", "push_files", "delete_file", "create_file", "update_file"}
 
-SEPARADORES = re.compile(r"\|\||&&|;|\||&|\n|\$\(|`|\(|\)")
 ASIGNACION = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-ENVOLTORIOS = {"sudo", "env", "time", "nohup", "command", "exec", "xargs", "nice", "timeout", "stdbuf"}
+# Palabras del shell que preceden a un comando (if …; then git push …): se saltan para llegar al programa real.
+RESERVADAS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in", "case", "esac",
+              "{", "}", "!", "time", "coproc"}
+ENVOLTORIOS = {"sudo", "env", "time", "nohup", "command", "exec", "xargs", "nice", "timeout", "stdbuf", "doas"}
+# Opciones de cada envoltorio que llevan valor en la palabra siguiente (sudo -u root …).
+OPCIONES_CON_VALOR = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-U", "-r", "-t", "-D", "-R", "-T", "--user", "--group", "--chdir"},
+    "doas": {"-u", "-C"},
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "nice": {"-n", "--adjustment"},
+    "xargs": {"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a"},
+    "stdbuf": {"-i", "-o", "-e"},
+}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
-ESCRIBE_EN_ARCHIVOS = {"cp", "mv", "rm", "tee", "touch", "truncate", "ln", "install", "rsync", "dd", "chmod",
-                       "mkdir", "rmdir", "unlink", "patch"}
+INTERPRETES = SHELLS | {"python", "python3"}
+ESCRIBE_EN_ARCHIVOS = {"mv", "rm", "tee", "touch", "truncate", "dd", "chmod", "mkdir", "rmdir", "unlink", "patch"}
+# Estos escriben solo en el destino, que es el último argumento: copiar desde .github/workflows es leer.
+COPIA_A_DESTINO = {"cp", "install", "rsync", "ln"}
+# Programas cuyo primer argumento es un patrón o texto, no un archivo.
+CON_PATRON = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
+SOLO_TEXTO = {"echo", "printf"}
+
+GIT_OPCIONES_CON_VALOR = {"-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env",
+                          "--exec-path"}
+GH_OPCIONES_CON_VALOR = {"-R", "--repo", "--hostname", "-X", "--method", "-H", "--header", "-f", "-F", "--field",
+                         "--raw-field", "--input", "-q", "--jq", "-t", "--template", "--cache", "-p", "--preview"}
 
 
 def bloqueo(regla, detalle):
@@ -55,44 +89,178 @@ def bloqueo(regla, detalle):
 
 
 def es_secreto(ruta):
-    nombre = os.path.basename(str(ruta).rstrip("/"))
-    if not nombre or nombre in PLANTILLAS_ENV:
+    nombre = os.path.basename(str(ruta).rstrip("/")).lower()  # en la Mac el disco no distingue mayúsculas
+    if not nombre or nombre in PLANTILLAS_ENV or (nombre.startswith(".env") and nombre.endswith(SUFIJOS_PLANTILLA)):
         return False
-    return any(fnmatch.fnmatchcase(nombre, patron) for patron in SECRETOS)
+    if any(fnmatch.fnmatchcase(nombre, patron) for patron in SECRETOS):
+        return True
+    # Comodín con parte literal al inicio (`.env*`, `.en?`, `id_rs?`): ¿alcanza un secreto? `*` solo no cuenta.
+    corte = re.search(r"[*?\[]", nombre)
+    if corte and corte.start() > 0:
+        return any(fnmatch.fnmatchcase(m, nombre) for m in MUESTRAS_SECRETO)
+    return False
 
 
 def es_workflow(ruta):
-    ruta = str(ruta).replace("\\", "/")
-    return "/.github/workflows/" in "/" + ruta + "/" or ruta.rstrip("/").endswith(".github/workflows")
+    ruta = os.path.normpath(str(ruta).replace("\\", "/")).replace("\\", "/")
+    return "/.github/workflows/" in "/" + ruta + "/"
 
 
-def segmentos(comando):
-    """Parte el comando en segmentos simples (por ;, &&, ||, |, &, saltos de línea y subcomandos)."""
-    for crudo in SEPARADORES.split(comando):
-        crudo = crudo.strip()
-        if not crudo:
+def partir(comando):
+    """Parte el comando en segmentos simples respetando comillas.
+
+    Separa por ;, &&, ||, |, &, saltos de línea, paréntesis y subcomandos ($(…) y `…`, también dentro de comillas
+    dobles, porque se ejecutan). Dentro de comillas simples, o dobles fuera de un subcomando, no parte.
+    """
+    segs, actual, pila = [], [], []
+    i, n = 0, len(comando)
+
+    def cortar():
+        texto = "".join(actual).strip()
+        if texto:
+            segs.append(texto)
+        actual.clear()
+
+    while i < n:
+        c = comando[i]
+        tope = pila[-1] if pila else None
+        if tope == "'":
+            if c == "'":
+                pila.pop()
+            actual.append(c)
+            i += 1
             continue
-        try:
-            yield crudo, shlex.split(crudo, comments=True)
-        except ValueError:
-            # atajo: comillas sin cerrar (p. ej. partidas por un separador dentro de comillas); se analiza por espacios.
-            yield crudo, crudo.split()
+        if c == "\\" and i + 1 < n:
+            actual.append(comando[i:i + 2])
+            i += 2
+            continue
+        if tope == '"':
+            if c == '"':
+                pila.pop()
+                actual.append(c)
+            elif comando.startswith("$(", i):
+                cortar()
+                pila.append("(")
+                i += 1
+            elif c == "`":
+                cortar()
+                pila.append("`")
+            else:
+                actual.append(c)
+            i += 1
+            continue
+        if c in "'\"":
+            pila.append(c)
+            actual.append(c)
+        elif c == "`":
+            cortar()
+            if tope == "`":
+                pila.pop()
+            else:
+                pila.append("`")
+        elif comando.startswith("$(", i) or c == "(":
+            cortar()
+            pila.append("(")
+            i += 1 if c == "$" else 0
+        elif c == ")":
+            cortar()
+            if tope == "(":
+                pila.pop()
+        elif c in ";&|\n":
+            cortar()
+        else:
+            actual.append(c)
+        i += 1
+    cortar()
+    return segs
+
+
+def palabras_de(crudo):
+    try:
+        return shlex.split(crudo, comments=True)
+    except ValueError:
+        # atajo: comillas sin cerrar (un subcomando dentro de comillas dobles); se parte por espacios sin comillas.
+        return [w.strip("'\"") for w in crudo.split() if w.strip("'\"")]
+
+
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def quitar_heredocs(comando):
+    """Quita el cuerpo de los heredocs que son datos (cat > x <<EOF). Si el heredoc alimenta a un shell, se queda."""
+    lineas = comando.split("\n")
+    salida, i = [], 0
+    while i < len(lineas):
+        linea = lineas[i]
+        salida.append(linea)
+        i += 1
+        m = HEREDOC.search(linea.replace("<<<", "   "))
+        if not m:
+            continue
+        delimitador = m.group(2)
+        cuerpo = []
+        while i < len(lineas) and lineas[i].strip() != delimitador:
+            cuerpo.append(lineas[i])
+            i += 1
+        if i < len(lineas):
+            cuerpo_cierre = lineas[i]
+            i += 1
+        else:
+            cuerpo_cierre = None
+        previos = partir(linea[:m.start()])
+        programa_linea = programa(palabras_de(previos[-1]))[0] if previos else ""
+        if programa_linea in INTERPRETES or programa_linea in ("eval", "ssh"):
+            salida.extend(cuerpo)
+        if cuerpo_cierre is not None:
+            salida.append(cuerpo_cierre)
+    return "\n".join(salida)
 
 
 def programa(palabras):
-    """Quita asignaciones VAR=… y envoltorios (sudo, env, timeout…) y devuelve (programa, argumentos)."""
+    """Quita palabras reservadas, asignaciones VAR=… y envoltorios (sudo, env, timeout…); devuelve (programa, args)."""
     i = 0
     while i < len(palabras):
         p = palabras[i]
-        if ASIGNACION.match(p):
+        if p in RESERVADAS or ASIGNACION.match(p):
             i += 1
         elif os.path.basename(p) in ENVOLTORIOS:
+            con_valor = OPCIONES_CON_VALOR.get(os.path.basename(p), set())
             i += 1
             while i < len(palabras) and (palabras[i].startswith("-") or ASIGNACION.match(palabras[i])
-                                         or re.fullmatch(r"\d+[smhd]?", palabras[i])):
-                i += 1
+                                         or re.fullmatch(r"\d+(\.\d+)?[smhd]?", palabras[i])):
+                i += 2 if palabras[i] in con_valor else 1
         else:
             return os.path.basename(p), palabras[i + 1:]
+    return "", []
+
+
+def no_opciones(args, con_valor):
+    """Argumentos que no son opciones, saltando el valor de las opciones que lo llevan aparte (-R o/r, -c k=v)."""
+    salida, saltar = [], False
+    for a in args:
+        if saltar:
+            saltar = False
+            continue
+        if a in con_valor:
+            saltar = True
+            continue
+        if a.startswith("-"):
+            continue
+        salida.append(a)
+    return salida
+
+
+def subcomando_git(args):
+    """(subcomando, argumentos que le siguen) de git, saltando las opciones globales (-c k=v, -C dir…)."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in GIT_OPCIONES_CON_VALOR:
+            i += 2
+        elif a.startswith("-"):
+            i += 1
+        else:
+            return a, args[i + 1:]
     return "", []
 
 
@@ -117,6 +285,8 @@ def revisar_push(args, cwd):
         if a in ("--force", "--force-if-includes", "--mirror") or a.startswith("--force-with-lease") or \
                 (re.fullmatch(r"-[a-zA-Z]+", a) and "f" in a[1:]):
             return bloqueo("push_forzado", f"Opción «{a}» en git push.")
+        if a in ("--all", "--branches"):
+            return bloqueo("push_main", f"«git push {a}» empuja también main.")
         if a in opciones_con_valor:
             saltar = True
             continue
@@ -135,38 +305,58 @@ def revisar_push(args, cwd):
     return None
 
 
-def revisar_segmento(crudo, palabras, cwd, profundidad):
+def comando_de_shell(args):
+    """Texto de `bash -c '…'`, también con opciones juntas (-lc, -ec) o separadas (-l -c)."""
+    for i, a in enumerate(args):
+        if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", a):
+            resto = [x for x in args[i + 1:] if not x.startswith("-")]
+            return resto[0] if resto else None
+        if not a.startswith("-"):
+            return None
+    return None
+
+
+def revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad):
     prog, args = programa(palabras)
     if not prog:
         return None
 
-    # bash -c "…" y similares: se revisa el texto interior.
-    if prog in SHELLS or prog == "eval":
-        if prog == "eval":
-            return revisar_comando(" ".join(args), cwd, profundidad + 1)
-        if "-c" in args and args.index("-c") + 1 < len(args):
-            return revisar_comando(args[args.index("-c") + 1], cwd, profundidad + 1)
+    # bash -c "…", bash -lc "…" y eval: se revisa el texto interior.
+    if prog == "eval":
+        return revisar_comando(" ".join(args), cwd, profundidad + 1)
+    if prog in SHELLS:
+        interior = comando_de_shell(args)
+        if interior is not None:
+            return revisar_comando(interior, cwd, profundidad + 1)
+    if prog in INTERPRETES:
+        # bash -n deploy.sh solo revisa la sintaxis: no ejecuta.
+        solo_sintaxis = prog in SHELLS and any(re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a) for a in args)
         scripts = [a for a in args if not a.startswith("-")]
-        if scripts and os.path.basename(scripts[0]) == "deploy.sh":
+        if scripts and os.path.basename(scripts[0]) == "deploy.sh" and not solo_sintaxis:
             return bloqueo("despliegue", f"Se ejecuta «{scripts[0]}».")
     if prog in ("source", ".") and args and os.path.basename(args[0]) == "deploy.sh":
         return bloqueo("despliegue", f"Se ejecuta «{args[0]}».")
     if prog == "deploy.sh":
         return bloqueo("despliegue", f"Se ejecuta «{palabras[0]}».")
 
+    texto_libre = set()  # argumentos que son texto (mensaje de commit, patrón de grep): no nombran archivos
     if prog == "git":
-        sub = [a for a in args if not a.startswith("-")]
-        # git -C <dir> push …: la opción -C lleva valor.
-        if "-C" in args:
-            i = args.index("-C")
-            sub = [a for a in args[:i] + args[i + 2:] if not a.startswith("-")]
-        if sub and sub[0] == "push":
-            return revisar_push(args[args.index("push") + 1:], cwd)
-        if sub and sub[0] in ("rm", "mv", "checkout", "restore") and any(es_workflow(a) for a in args):
-            return bloqueo("workflows", f"git {sub[0]} sobre .github/workflows.")
+        sub, resto = subcomando_git(args)
+        if sub == "push":
+            return revisar_push(resto, cwd)
+        if sub in ("rm", "mv", "checkout", "restore") and any(es_workflow(os.path.join(dir_virtual, a))
+                                                              for a in resto):
+            return bloqueo("workflows", f"git {sub} sobre .github/workflows.")
+        if sub in ("commit", "tag", "stash", "notes", "merge"):
+            desplazamiento = len(palabras) - len(resto)
+            for i, a in enumerate(resto):
+                if a == "--message" or re.fullmatch(r"-[a-zA-Z]*m", a):
+                    texto_libre.add(desplazamiento + i + 1)
+                elif a.startswith("--message=") or (a.startswith("-m") and len(a) > 2):
+                    texto_libre.add(desplazamiento + i)  # -m"texto" o --message=texto, pegado
 
     if prog == "gh":
-        sub = [a for a in args if not a.startswith("-")]
+        sub = no_opciones(args, GH_OPCIONES_CON_VALOR)
         if sub[:2] == ["pr", "merge"]:
             return bloqueo("fusion", "gh pr merge.")
         if sub and sub[0] == "api":
@@ -195,49 +385,100 @@ def revisar_segmento(crudo, palabras, cwd, profundidad):
         if "push" in args:
             return bloqueo("clasp", "clasp push.")
 
-    # Secretos: cualquier argumento que nombre un archivo de secretos (cat .env, cp llave.pem …).
-    for a in palabras:
+    # Secretos: cualquier argumento que nombre un archivo de secretos (cat .env, cp llave.pem …). El texto de echo,
+    # el patrón de grep y el mensaje de un commit no nombran archivos; las redirecciones (> .env) sí cuentan.
+    inicio = len(palabras) - len(args)
+    if prog in SOLO_TEXTO:
+        texto_libre |= set(range(inicio, len(palabras)))
+    elif prog in CON_PATRON:
+        if not any(a in ("-e", "-f", "--regexp", "--file") or a.startswith(("--regexp=", "--file=")) for a in args):
+            for i in range(inicio, len(palabras)):
+                if not palabras[i].startswith("-"):
+                    texto_libre.add(i)
+                    break
+    for i, a in enumerate(palabras):
+        if i in texto_libre and not re.match(r"[<>]", a):
+            continue
         for parte in re.split(r"[=<>]", a):
             if es_secreto(parte):
                 return bloqueo("secretos", f"El comando nombra «{parte}».")
+    for destino in re.findall(r"[<>]+&?\s*['\"]?([^\s'\";&|<>]+)", crudo):
+        if es_secreto(destino):
+            return bloqueo("secretos", f"Redirección con «{destino}».")
 
-    # Escrituras en .github/workflows desde la terminal.
-    if any(es_workflow(a) for a in palabras):
-        if prog in ESCRIBE_EN_ARCHIVOS or (prog in ("sed", "perl", "ruby") and any(
-                a == "-i" or a.startswith("-i") or a.startswith("--in-place") or re.fullmatch(r"-[a-zA-Z]*i[a-zA-Z]*", a)
-                for a in args)):
-            return bloqueo("workflows", f"«{prog}» sobre .github/workflows.")
-    if re.search(r">>?\s*['\"]?[^\s'\"]*\.github/workflows", crudo):
-        return bloqueo("workflows", "Redirección hacia .github/workflows.")
+    # Escrituras en .github/workflows desde la terminal (con el directorio de un `cd` previo).
+    def wf(a):
+        return es_workflow(os.path.join(dir_virtual, a.split("=")[-1]))
+
+    posicionales = [a for a in args if not a.startswith("-")]
+    if prog in ESCRIBE_EN_ARCHIVOS and any(wf(a) for a in posicionales):
+        return bloqueo("workflows", f"«{prog}» sobre .github/workflows.")
+    if prog in COPIA_A_DESTINO and posicionales and wf(posicionales[-1]):
+        return bloqueo("workflows", f"«{prog}» hacia .github/workflows.")
+    if prog in ("sed", "perl", "ruby") and any(
+            a == "-i" or a.startswith("--in-place") or re.fullmatch(r"-[a-zA-Z]*i[a-zA-Z.]*", a) for a in args) \
+            and any(wf(a) for a in posicionales):
+        return bloqueo("workflows", f"«{prog}» sobre .github/workflows.")
+    for destino in re.findall(r">>?\s*['\"]?([^\s'\";&|<>]+)", crudo):
+        if wf(destino):
+            return bloqueo("workflows", "Redirección hacia .github/workflows.")
     return None
 
 
 def revisar_comando(comando, cwd, profundidad=0):
     if profundidad > 3 or not comando:
         return None
-    for crudo, palabras in segmentos(comando):
-        motivo = revisar_segmento(crudo, palabras, cwd, profundidad)
+    comando = quitar_heredocs(comando)
+    # La mutación GraphQL con variables lleva paréntesis, que parten el segmento: se mira el comando entero.
+    if re.search(r"\bmergePullRequest\b|\benablePullRequestAutoMerge\b", comando) and \
+            re.search(r"\bgh\b.*\bapi\b|\bcurl\b|\bwget\b", comando, re.S):
+        return bloqueo("fusion", "Fusión por GraphQL.")
+    segs = partir(comando)
+    # `cat deploy.sh | bash`: un shell que lee el script por la entrada estándar.
+    if any(re.search(r"(^|[\s/])deploy\.sh\b", s) for s in segs):
+        for s in segs:
+            prog, args = programa(palabras_de(s))
+            if prog in SHELLS and not [a for a in args if not a.startswith("-")] and comando_de_shell(args) is None:
+                return bloqueo("despliegue", "deploy.sh pasa a un shell por la entrada estándar.")
+    dir_virtual = ""
+    for crudo in segs:
+        palabras = palabras_de(crudo)
+        motivo = revisar_segmento(crudo, palabras, cwd, dir_virtual, profundidad)
         if motivo:
             return motivo
+        prog, args = programa(palabras)
+        if prog == "cd":
+            destino = next((a for a in args if not a.startswith("-")), "")
+            dir_virtual = os.path.join(dir_virtual, destino) if destino else ""
     return None
 
 
-def revisar_mcp(nombre):
+def revisar_mcp(nombre, entrada):
     partes = nombre.split("__")
     servidor = partes[1].lower() if len(partes) > 2 else ""
-    herramienta = "__".join(partes[2:]).lower() if len(partes) > 2 else nombre.lower()
-    de_sheets = "sheet" in servidor or "sheet" in herramienta
-    if not de_sheets:
-        return None
-    palabras = re.split(r"[^a-z]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", "__".join(partes[2:])).lower())
-    if any(p.startswith(v) for p in palabras for v in VERBOS_ESCRITURA):
+    herramienta = "__".join(partes[2:]) if len(partes) > 2 else nombre
+    clave = re.sub(r"([a-z])([A-Z])", r"\1_\2", herramienta).lower()
+    if clave in SHEETS_ESCRITURA:
         return bloqueo("sheets", f"Herramienta «{nombre}».")
+    if "sheet" in servidor or "sheet" in clave:
+        if any(p in VERBOS_ESCRITURA for p in re.split(r"[^a-z]+", clave)):
+            return bloqueo("sheets", f"Herramienta «{nombre}».")
+    if clave in MCP_FUSION:
+        return bloqueo("fusion", f"Herramienta «{nombre}».")
+    if clave in MCP_ESCRIBE_ARCHIVOS:
+        rutas = [entrada.get("path")] + [f.get("path") for f in entrada.get("files") or [] if isinstance(f, dict)]
+        for ruta in rutas:
+            if isinstance(ruta, str) and es_workflow(ruta):
+                return bloqueo("workflows", f"«{nombre}» sobre «{ruta}».")
+    if "graphql" in clave and re.search(r"mergePullRequest|enablePullRequestAutoMerge", json.dumps(entrada)):
+        return bloqueo("fusion", f"Fusión por GraphQL con «{nombre}».")
     return None
 
 
 def revisar(evento):
     nombre = evento.get("tool_name") or ""
-    entrada = evento.get("tool_input") or {}
+    entrada = evento.get("tool_input")
+    entrada = entrada if isinstance(entrada, dict) else {}
     cwd = evento.get("cwd") or os.getcwd()
 
     if nombre == "Bash":
@@ -246,6 +487,8 @@ def revisar(evento):
         rutas = [entrada.get(k) for k in ("file_path", "notebook_path", "path") if entrada.get(k)]
         if nombre == "Glob" and entrada.get("pattern"):
             rutas.append(entrada["pattern"])
+        if nombre == "Grep" and entrada.get("glob"):
+            rutas.append(entrada["glob"])
         for ruta in rutas:
             if es_secreto(ruta):
                 return bloqueo("secretos", f"«{nombre}» sobre «{ruta}».")
@@ -253,7 +496,7 @@ def revisar(evento):
                 return bloqueo("workflows", f"«{nombre}» sobre «{ruta}».")
         return None
     if nombre.startswith("mcp__"):
-        return revisar_mcp(nombre)
+        return revisar_mcp(nombre, entrada)
     return None
 
 
