@@ -16,18 +16,20 @@ apagada por defecto.
 | Campo del alta | Regla | Para qué |
 | --- | --- | --- |
 | `responsable` | Exactamente `Antigravity`. Ningún otro valor de `responsable` nombra a Antigravity | Es lo único que distingue un encargo de una tarea del propietario |
-| `proyectoId` | El código del proyecto, en mayúsculas; cualquiera menos `SIG` | SIGSAH trata datos clínicos y nutricionales: su trabajo nunca va a Antigravity |
+| `proyectoId` | El código del proyecto, en mayúsculas; cualquiera menos `SIG`. Desde ORD-POS-191, la skill solo ejecuta `ECO`, `DEV` y `POS`; la botillería va en uno de ellos | SIGSAH trata datos clínicos y nutricionales: su trabajo nunca va a Antigravity |
 | `horasEstimadas` y `fechaPlan` | Vacías. `fechaLimite` e `hitoId` sí pueden ir | No son horas del propietario ni entran en su plan |
 | `instrucciones`, línea 1 | `skill: <nombre>`, el nombre de una skill de Antigravity: minúsculas, números y guiones (medio o bajo), sin ruta ni extensión | Dice qué procedimiento sigue |
-| `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: hoy, una carpeta de Drive que Antigravity ya usa | Dice dónde buscar el resultado |
+| `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
+| `instrucciones`, `modo: manual` | Una línea de parámetros. Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria | Solo corre cuando el propietario se lo pide a Antigravity |
+| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini: `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`, números mayores que cero | El tope por encargo; el mensual (US$ 20) y la llave los revisa la skill |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una | Deja el rastro de dónde salió |
 
 Una **entrega** es lo que Antigravity deja en `entregar_en` al terminar un encargo. En `Origen:` va lo que la
 identifica: el título y la fecha de su documento o, si lo tiene, su ID. `titulo`, `tipo`, `prioridad` y
 `criterioTerminado` van como en cualquier tarea.
 
-Ejemplo (los nombres de la skill y del destino son de muestra):
+Ejemplo de destino en Drive (los nombres de la skill y del destino son de muestra):
 
 ```json
 {
@@ -42,6 +44,52 @@ Ejemplo (los nombres de la skill y del destino son de muestra):
 }
 ```
 
+Los encargos que siguen usan skills de la lista blanca, y sus destinos son de muestra. Uno de costo fijo en Canva, que
+puede ir en la corrida diaria:
+
+```json
+{
+  "proyectoId": "ECO",
+  "titulo": "Tres posts de Instagram para el lanzamiento",
+  "tipo": "OPERACION",
+  "prioridad": "MEDIA",
+  "responsable": "Antigravity",
+  "descripcion": "Piezas de redes para la semana de lanzamiento.",
+  "instrucciones": "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts cuadrados con el mensaje del brief.\nLímite: solo la paleta y las tipografías del brief; sin personas reales.",
+  "criterioTerminado": "Tres diseños nuevos con el ID de la tarea en el nombre y su «Qué falta verificar»."
+}
+```
+
+Uno en Figma que sale de una entrega anterior, así que Antigravity duplica esa entrega y edita solo la copia:
+
+```json
+{
+  "proyectoId": "POS",
+  "titulo": "Ajustar el boceto de la portada",
+  "tipo": "OPERACION",
+  "prioridad": "BAJA",
+  "responsable": "Antigravity",
+  "descripcion": "Origen: «POS-090 boceto de portada»\nAplicar la crítica de POS · Marketing.",
+  "instrucciones": "skill: figma-use\nentregar_en: Figma «Marketing > Para revisar»\nObjetivo: aplicar los tres cambios de la crítica.\nLímite: no tocar el maestro de la marca.",
+  "criterioTerminado": "Una copia nueva con el ID de la tarea, con los tres cambios."
+}
+```
+
+Uno de costo variable, que solo corre a mano y con los tres topes:
+
+```json
+{
+  "proyectoId": "ECO",
+  "titulo": "Bocetos de fondo para la ficha del producto",
+  "tipo": "OPERACION",
+  "prioridad": "MEDIA",
+  "responsable": "Antigravity",
+  "descripcion": "Fondos abstractos; sin producto ni personas.",
+  "instrucciones": "skill: image-generator\nentregar_en: Drive «Marketing > Para revisar»\nObjetivo: cuatro fondos abstractos con la paleta del brief.\nmodo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1",
+  "criterioTerminado": "Cuatro imágenes nuevas, el costo estimado y el real en el reporte, y su «Qué falta verificar»."
+}
+```
+
 ## Quién hace qué
 
 | Quién | Hace | No hace |
@@ -49,7 +97,8 @@ Ejemplo (los nombres de la skill y del destino son de muestra):
 | POS · Ideas | Arma el paquete con los campos de arriba y pone `Origen:` si el encargo sale de una entrega | Copiar texto de una entrega a las instrucciones |
 | PM | Da de alta el encargo con [`pm-escribir-api`](../.claude/skills/pm-escribir-api/SKILL.md#encargos-de-antigravity-ord-pos-180), tras el «sí» literal o el «sí PAQ» verificado | Editar después `responsable` o `instrucciones`: la API responde 403 |
 | Propietario | Aprueba el alta; corrige o da de alta a mano en *Tareas → Nueva tarea* o *Editar*; pasa la lista a Antigravity mientras su ruta de lectura esté apagada; revisa la entrega y cierra la tarea | — |
-| Antigravity | Lee su lista, sigue la skill nombrada y deja la entrega en `entregar_en` | Escribir en hojas, NOTAS o repositorios; cambiar el estado de la tarea |
+| Antigravity | Lee su lista, sigue la skill nombrada y deja la entrega en `entregar_en`, como pieza nueva o copia con el ID de la tarea | Escribir en hojas, NOTAS o repositorios; cambiar el estado de la tarea; sobrescribir entregas o editar maestros; crear, compartir o publicar carpetas, archivos o enlaces; gastar fuera de los tres topes |
+| POS · Marketing | Critica las piezas de marketing que entrega Antigravity antes de que decida el propietario: qué sirve, qué no y qué sigue ([`director-marketing`](../.claude/skills/director-marketing/SKILL.md)); lo que deba corregirse va como encargo nuevo con `Origen:` | Cerrar la tarea, publicar o gastar |
 | Tiempos | Las ignora ([`planear-tiempo`](../.claude/skills/planear-tiempo/SKILL.md)) | Proponerles horas, fecha de plan o hito |
 
 Que Inicio y la planificación no las cuenten como del propietario es de ORD-POS-181
@@ -79,6 +128,8 @@ Límites conocidos:
   [escritura §16](escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)) está apagada por
   defecto. Mientras el propietario no cree el token y encienda `ANTIGRAVITY_LECTURA`, Antigravity recibe la lista del
   propietario, como se explica abajo. **Hipótesis:** no sé si ya está encendida.
+- El script tampoco conoce los destinos, `modo: manual` ni los tres parámetros del gasto: solo pide que la línea 2
+  empiece por `entregar_en:`. Los comprueba la skill (ORD-POS-191); cambiar el script es de otra orden.
 - Esa ruta solo deja pasar las tareas con `RESPONSABLE` «Antigravity», abiertas, sin bloqueo y fuera de `SIG`. De
   `skill:`, `entregar_en:` y `Origen:` no sabe nada: eso lo vuelve a comprobar la skill.
 
@@ -112,9 +163,10 @@ Los pasos, en orden:
    `Origen:`.
 
 **Hipótesis** (no leí NOTAS; lo tomo del contexto que dio el PM el 2026-11-27): las skills de Antigravity están en
-`POS/referencia/antigravity/`, la cola anterior es `POS/encargos/` con archivos `ENC-NNN`, y las entregas son documentos
-en Drive. La comprobación 7 de la skill da por hecho esto último: si Antigravity entrega en otro tipo de lugar, se
-ajusta en ese mismo PR. Que esas skills no admitan escritura directa es de ORD-POS-179
+`POS/referencia/antigravity/`, y la cola anterior es `POS/encargos/` con archivos `ENC-NNN`. Desde ORD-POS-191
+([issue #423](https://github.com/jlpulido107-bit/PROJECT-OS/issues/423), DEC-POS-054) la comprobación 7 de la skill
+acepta Canva, Figma o Drive. **Hipótesis:** no confirmé en «taller» que exista ninguna de las skills de la lista
+blanca; por eso cada nombre lleva ❓ en la skill. Que esas skills no admitan escritura directa es de ORD-POS-179
 ([issue #395](https://github.com/jlpulido107-bit/PROJECT-OS/issues/395)). Que el PR lo pueda abrir una sesión de agente
 y que la cola se archive en `POS/archivo/encargos/` es de ORD-POS-182
 ([issue #402](https://github.com/jlpulido107-bit/PROJECT-OS/issues/402)).
