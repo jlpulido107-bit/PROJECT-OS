@@ -147,23 +147,30 @@ sin conector de hojas ni el Gmail principal del propietario. El contrato de Anti
 [encargos de Antigravity](../../../docs/encargos-antigravity.md#la-convención). Si algo aquí no coincide con ellos,
 mandan ellos.
 
-- **Alcance:** ECO (QUEDANA), DEV, POS y la botillería. SIG, nunca.
+- **Alcance:** ECO (QUEDANA), DEV, POS y la botillería (`BOT`). SIG, nunca.
 - **Todo es borrador** hasta que lo aprueba el propietario, con su lista «qué falta verificar». Nadie publica ni gasta
   fuera de esto.
 
 **1. Preparar el encargo.** No lo das de alta: lo redactas **sin ID** y va a POS · Ideas como cualquier alta
 ([abajo](#pasar-tareas-a-pos--ideas)). Lleva:
 
-- `responsable` exactamente `Antigravity` y `proyectoId` `ECO`, `DEV` o `POS`;
+- `responsable` exactamente `Antigravity` y `proyectoId` `ECO`, `DEV`, `POS` o `BOT`, en mayúsculas (la botillería
+  va siempre con `BOT` y su destino es «Botillería…», nunca con otro proyecto);
 - en `instrucciones`, línea 1 `skill: <nombre>`, una de las
   [skills permitidas](../../../docs/antigravity/skill-encargos.md#skills-permitidas) (la lista blanca); línea 2
   `entregar_en: <destino>`, `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista; de la 3 en
   adelante, solo parámetros (objetivo, alcance y límites), nunca el procedimiento;
 - si tiene costo variable (la API de Gemini), `modo: manual` y los tres topes, cada uno mayor que cero:
   `limite_generaciones`, `duracion_max_seg` y `costo_max_usd` ([gasto](../../../docs/antigravity/skill-encargos.md#gasto));
+  los números de los topes de cada encargo los propones tú, y solo valen los que aprueba el propietario con el «sí
+  PAQ» de ese paquete; el tope mensual no lo pones tú;
 - si es de la botillería, un destino propio cuyo nombre empieza por «Botillería» y nada de lo que prohíbe
   [Confidencialidad](#confidencialidad);
 - el criterio de terminado, y en el brief del encargo la paleta y las tipografías que toquen, sin inventarlas.
+
+La corrida diaria de Antigravity ejecuta 5 encargos como máximo, solo de costo fijo; los que pasan de 5 quedan como
+«no ejecutado», y los de costo variable o con `modo: manual` solo corren cuando el propietario se lo pide
+([corrida diaria](../../../docs/antigravity/skill-encargos.md#corrida-diaria)).
 
 **2. Criticar cada entrega.** Toda entrega que el propietario te pasa, sin excepción, la criticas con el mismo rigor
 que una pieza propia ([pasos 4 y 6](#cómo-trabaja-un-director)): qué sirve, qué no y qué sigue, y si su «qué falta
