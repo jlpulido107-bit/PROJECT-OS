@@ -6,6 +6,21 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Órdenes fusionadas
 
+### 2026-12-12 (fechas de fusión, hora de Mérida)
+
+- Antigravity y Estudio de Producción (POS-077):
+  - 194 [#431](https://github.com/jlpulido107-bit/PROJECT-OS/pull/431): lista blanca con `eco` e `investigar`, y proyecto BOT. Dos rondas de corrección; DELTA y SEGUNDO CONFORME sobre `ee7d55c`.
+  - 195 [#434](https://github.com/jlpulido107-bit/PROJECT-OS/pull/434): enmienda de DEC-POS-054 en operación, enlaces y notaciones del tope.
+  - 196 [#435](https://github.com/jlpulido107-bit/PROJECT-OS/pull/435): `pm-alta.sh` rechaza encargos fuera de la convención.
+  - 197 [#438](https://github.com/jlpulido107-bit/PROJECT-OS/pull/438): corrida manual con ID nombrado, tope antes de cada generación, llave con nombre y suma del mes en las entregas.
+  - 198 [#441](https://github.com/jlpulido107-bit/PROJECT-OS/pull/441): caracteres invisibles, un solo `modo:`, botillería con BOT, investigación solo en Drive y topes acotados.
+  - 199 [#439](https://github.com/jlpulido107-bit/PROJECT-OS/pull/439): `director-marketing` con BOT y prueba de coherencia.
+  - 200 [#443](https://github.com/jlpulido107-bit/PROJECT-OS/pull/443): repeticiones, costo variable marcado en el documento y pruebas más firmes. Fusionada sin dictamen.
+- Estado del PR [#430](https://github.com/jlpulido107-bit/PROJECT-OS/pull/430), tras 190 a 193.
+- NOTAS [#31](https://github.com/jlpulido107-bit/NOTAS/pull/31), del propietario: la skill de encargos en la versión de 194, y dos ideas.
+- Simulaciones de POS · Ideas, solo lectura, con Fable: ronda 1 sobre 196 (las correcciones de 197 a 199) y ronda 2 sobre `de8e95e` (PAQ-2026-12-12-05).
+- Estado en la hoja (PM, 2026-12-12): ORD-POS-194 a 199, CERRADA.
+
 ### 2026-12-04 a 2026-12-11 (fechas de fusión, hora de Mérida)
 
 - Supervisión: 190 [#422](https://github.com/jlpulido107-bit/PROJECT-OS/pull/422) (`FAMILIA_IMPLEMENTADOR` = `opus`, el 2026-12-04; POS-076) y [#420](https://github.com/jlpulido107-bit/PROJECT-OS/pull/420) (estado tras 188 y 189).
