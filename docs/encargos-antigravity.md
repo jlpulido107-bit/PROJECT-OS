@@ -29,23 +29,23 @@ Una **entrega** es lo que Antigravity deja en `entregar_en` al terminar un encar
 identifica: el título y la fecha de su documento o, si lo tiene, su ID. `titulo`, `tipo`, `prioridad` y
 `criterioTerminado` van como en cualquier tarea.
 
-Ejemplo de destino en Drive (los nombres de la skill y del destino son de muestra):
+Todos los ejemplos usan skills de la lista blanca, y sus destinos son de muestra. Uno de costo fijo con destino en
+Drive, que sale de una entrega anterior:
 
 ```json
 {
   "proyectoId": "ECO",
-  "titulo": "Comparar tres proveedores de vasos de vidrio",
-  "tipo": "INVESTIGACION",
+  "titulo": "Crítica de diseño de los posts del lanzamiento",
+  "tipo": "OPERACION",
   "prioridad": "MEDIA",
   "responsable": "Antigravity",
-  "descripcion": "Origen: «2026-11-27 proveedores de vidrio»\nAmpliar la comparación con dos proveedores más.",
-  "instrucciones": "skill: investigar-proveedores\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar precio, MOQ y plazo de tres proveedores.\nLímite: solo fuentes públicas; sin contactar a nadie.",
-  "criterioTerminado": "Tabla comparativa con la fuente y la fecha de cada dato."
+  "descripcion": "Origen: «2026-11-27 posts del lanzamiento»\nRevisar las tres piezas antes de la crítica de POS · Marketing.",
+  "instrucciones": "skill: canva-design-feedback\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: legibilidad, jerarquía y contraste de cada pieza.\nLímite: solo leer los diseños; sin editarlos.",
+  "criterioTerminado": "Un documento nuevo con el ID de la tarea, un apartado por pieza y su «Qué falta verificar»."
 }
 ```
 
-Los encargos que siguen usan skills de la lista blanca, y sus destinos son de muestra. Uno de costo fijo en Canva, que
-puede ir en la corrida diaria:
+Uno de costo fijo en Canva, que puede ir en la corrida diaria:
 
 ```json
 {
