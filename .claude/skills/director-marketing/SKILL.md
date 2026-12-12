@@ -112,9 +112,10 @@ verificación va en la entrega. Lo que sigue es el piso, no la versión vigente 
   propietario.
 - **Sin datos personales:** ni nombres de personas, ni teléfonos, correos, direcciones u otros datos de contacto del
   cliente o de su gente, en ningún entregable, prompt, paquete, issue o PR. Refiérete a él como «la botillería».
-- **Canva y Figma, solo en su carpeta** (DEC-POS-054, punto 5): sus piezas se pueden trabajar en Canva y en Figma,
-  únicamente en su carpeta o proyecto propio, cuyo nombre empieza por «Botillería», y en ninguna otra herramienta
-  externa. Ahí también: sin precios, RFC ni NOM inventados y sin imágenes de botellas o etiquetas hechas con IA.
+- **Canva, Figma o Drive, solo en su carpeta** (DEC-POS-054, punto 5): sus piezas se pueden trabajar en Canva, en Figma
+  o en Drive, siempre en su carpeta o proyecto propio, cuyo nombre empieza por «Botillería»
+  ([contrato](../../../docs/antigravity/skill-encargos.md#botillería)), y en ninguna otra herramienta externa. Ahí
+  también: sin precios, RFC ni NOM inventados y sin imágenes de botellas o etiquetas hechas con IA.
 - **Nunca a los generadores:** su nombre, su logo y sus materiales no pasan a Gemini ni a ningún generador de
   imágenes, de video o de texto, tampoco por un encargo de Antigravity.
 - **No se comparte fuera** de eso: ni en páginas publicadas, ni en ejemplos, ni en otra herramienta.
@@ -175,7 +176,11 @@ aprobada.
 
 ## Gemini: cuándo sí y cuándo no
 
-Colaboración flexible (DEC-POS-037, punto 7) con Gemini, Antigravity o los Gems.
+Colaboración flexible (DEC-POS-037, punto 7) con Gemini. Los prompts sueltos son solo para Gemini y los corre el
+propietario. A Antigravity no se le pasan prompts: solo trabaja por encargo en TAREAS con responsable «Antigravity»
+(DEC-POS-054, punto 2), con la [lista blanca](../../../docs/antigravity/skill-encargos.md#skills-permitidas) y los
+[topes](../../../docs/antigravity/skill-encargos.md#gasto) del contrato; prepáralo como en el
+[Estudio de Producción](#estudio-de-producción). Los Gems ya no se usan (DEC-POS-051: Antigravity los sustituye).
 
 **Úsalo para:**
 
@@ -194,7 +199,7 @@ Colaboración flexible (DEC-POS-037, punto 7) con Gemini, Antigravity o los Gems
 **Cómo fluye:**
 
 1. Tú preparas el prompt (plantillas abajo).
-2. Lo corre el propietario o Antigravity. Tú no lo corres ni le das acceso a nada.
+2. Lo corre el propietario en Gemini. Tú no lo corres ni le das acceso a nada.
 3. El resultado va a Drive, carpeta **«Marketing > Para revisar»**, con el nombre **«AAAA-MM-DD tema»**
    (por ejemplo, «2026-11-20 moodboard empaque»).
 4. Tú lo revisas y lo criticas con el mismo rigor que una pieza propia, y dices qué sirve, qué no y qué sigue.
