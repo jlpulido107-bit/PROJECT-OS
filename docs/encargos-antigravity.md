@@ -90,6 +90,22 @@ Uno de costo variable, que solo corre a mano y con los tres topes:
 }
 ```
 
+Uno de la botillería, de costo fijo: se reconoce porque su destino es una carpeta propia cuyo nombre empieza por
+«Botillería» (los nombres son de muestra y no traen datos de clientes ni de personas):
+
+```json
+{
+  "proyectoId": "DEV",
+  "titulo": "Portada del video de la botillería",
+  "tipo": "OPERACION",
+  "prioridad": "MEDIA",
+  "responsable": "Antigravity",
+  "descripcion": "Portada para el video del catálogo.",
+  "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»\nObjetivo: dos portadas con la paleta del brief.\nLímite: sin botellas ni etiquetas hechas con IA; sin personas.",
+  "criterioTerminado": "Dos diseños nuevos con el ID de la tarea en el nombre y su «Qué falta verificar»."
+}
+```
+
 ## Quién hace qué
 
 | Quién | Hace | No hace |

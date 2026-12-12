@@ -4,6 +4,7 @@ La comprobación que hace scripts/pm-alta.sh antes de enviar está en tests/test
 (ORD-POS-185) se prueba en web/tests/antigravity-lectura.test.ts; aquí, que la skill y la guía digan lo que hace.
 """
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -274,6 +275,11 @@ class TestSkillEncargosDec054(unittest.TestCase):
                      "figma-3d-transforms", "figma-use-motion", "figma-shaders", "figma-weave-workflows",
                      "image-generator", "gemini-api-cli", "gemini-omni-flash-api"]
         self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), esperadas)
+        # Toda skill de la lista lleva su ❓: una añadida sin la marca (o con otra) también hace fallar la prueba.
+        viñetas = seccion(self.texto, "Skills permitidas").split("\n- ", 1)[1]
+        nombres = re.findall(r"`([^`]+)`( ❓)?", viñetas)
+        self.assertEqual([n for n, _ in nombres], esperadas)
+        self.assertEqual([n for n, marca in nombres if not marca], [])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
         self.assertIn("«no ejecutado»", lista)
         self.assertIn("no está en la lista de «Skills permitidas»", self.sec("Comprueba cada encargo antes de ejecutarlo"))
@@ -293,6 +299,24 @@ class TestSkillEncargosDec054(unittest.TestCase):
         self.assertIn("El proyecto es `SIG`, o no es `ECO`, `DEV` ni `POS`. SIG, nunca",
                       self.sec("Comprueba cada encargo antes de ejecutarlo"))
 
+    def test_como_se_reconoce_un_encargo_de_la_botilleria(self):
+        botilleria = self.sec("Botillería")
+        for frase in ("Un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»`, "
+                      "`Figma «Botillería …»` o `Drive «Botillería …»`", "cuyo nombre empieza por «Botillería» y que es "
+                      "solo suyo", "la distingue el destino", "«botillería fuera de su carpeta»"):
+            self.assertIn(frase, botilleria)
+        # La convención trae un ejemplo de ese tipo: destino propio, skill de la lista, costo fijo y sin SIG.
+        convencion = CONVENCION.read_text(encoding="utf-8")
+        ejemplos = [e for e in re.findall(r"```json\n(.*?)```", convencion, re.S) if "«Botillería" in e]
+        self.assertEqual(len(ejemplos), 1)
+        ejemplo = json.loads(ejemplos[0])
+        skill, destino = ejemplo["instrucciones"].split("\n")[:2]
+        self.assertRegex(destino, r"^entregar_en: (Canva|Figma|Drive) «Botillería[^»]*»$")
+        self.assertIn(skill.removeprefix("skill: "), re.findall(r"`([a-z0-9-]+)` ❓", self.sec("Skills permitidas")))
+        self.assertIn(ejemplo["proyectoId"], ("ECO", "DEV", "POS"))
+        self.assertNotIn("costo_max_usd", ejemplos[0])
+        self.assertIn("son de muestra y no traen datos de clientes ni de personas", plano(convencion))
+
     def test_criterio_5_gasto_en_tres_capas(self):
         gasto = self.sec("Gasto")
         for frase in ("`limite_generaciones`", "`duracion_max_seg`", "`costo_max_usd`",
@@ -303,6 +327,16 @@ class TestSkillEncargosDec054(unittest.TestCase):
                       "corre con el «sí PAQ»"):
             self.assertIn(frase, gasto)
         self.assertIn("las generaciones, los segundos y el costo", self.sec("Reporte al propietario"))
+        # El tope mensual es exactamente US$ 20 («US$ 200» o «US$ 20.5» no pasan), aquí y en la convención.
+        for texto in (gasto, plano(CONVENCION.read_text(encoding="utf-8"))):
+            self.assertEqual(re.findall(r"US\$ ?(\d+(?:[.,]\d+)?)", texto), ["20"])
+
+    def test_tope_alcanzado_a_media_ejecucion(self):
+        gasto = self.sec("Gasto")
+        for frase in ("Si a media ejecución el costo real alcanza `costo_max_usd`, o la suma del mes con él alcanza el "
+                      "tope mensual, te detienes", "no generas más, entregas lo que ya tienes como entrega parcial",
+                      "lo reportas con el costo real", "Nunca sigues para «terminar» el encargo"):
+            self.assertIn(frase, gasto)
 
     def test_criterio_6_corrida_diaria(self):
         diaria = self.sec("Corrida diaria")

@@ -128,6 +128,12 @@ exista en «taller»: si no está entre tus skills, la comprobación 6 lo deja f
 La botillería es un cliente externo. Sus encargos van solo a sus carpetas propias, nunca a las de otro proyecto, y lo
 de ella no se reutiliza en otro proyecto ni al revés.
 
+Un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»`, `Figma «Botillería …»` o
+`Drive «Botillería …»`: una carpeta o un proyecto cuyo nombre empieza por «Botillería» y que es solo suyo. El proyecto
+(`ECO`, `DEV` o `POS`) no la distingue: la distingue el destino. Si el encargo habla de la botillería en el título, la
+descripción o los parámetros y su destino no es uno de esos, o si un encargo que no es de ella apunta a uno de esos,
+«no ejecutado», con el motivo «botillería fuera de su carpeta».
+
 - Sin datos personales ni de contacto: ni nombres de personas, teléfonos, correos o direcciones. Llámala «la
   botillería».
 - Sin precios, RFC ni NOM inventados: si la pieza necesita uno y el encargo no lo da, deja el hueco marcado y
@@ -165,6 +171,10 @@ se ejecuta si pasa las tres capas; si falla una, «no ejecutado», con el motivo
    únicamente la llave propia para esto que el propietario creó y guardó en el llavero de «taller»; si no está, «no
    ejecutado»: sin llave no hay gasto. La llave nunca se imprime, ni se guarda en un archivo, en una variable, en una
    entrega o en tu reporte, y no la creas, la cambias, la borras ni la deshabilitas: eso es del propietario.
+
+Si a media ejecución el costo real alcanza `costo_max_usd`, o la suma del mes con él alcanza el tope mensual, te
+detienes: no generas más, entregas lo que ya tienes como entrega parcial y lo reportas con el costo real y el motivo
+«tope alcanzado». Nunca sigues para «terminar» el encargo.
 
 ## Corrida diaria
 
