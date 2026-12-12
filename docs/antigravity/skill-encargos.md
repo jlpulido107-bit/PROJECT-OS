@@ -115,7 +115,8 @@ exista en «taller»: si no está entre tus skills, la comprobación 6 lo deja f
   `canva-brand-check` ❓, `canva-design-feedback` ❓, `canva-template-autofill-setup` ❓.
 - Figma: `figma-use` ❓, `figma-3d-transforms` ❓, `figma-use-motion` ❓, `figma-shaders` ❓,
   `figma-weave-workflows` ❓.
-- Medios: `image-generator` ❓, `gemini-api-cli` ❓, `gemini-omni-flash-api` ❓.
+- Medios: `image-generator` ❓, `gemini-api-cli` ❓, `gemini-omni-flash-api` ❓. De costo variable: usan la API de
+  Gemini.
 - Investigación: `eco`, `investigar`. Viven en NOTAS, en `POS/referencia/antigravity/eco/SKILL.md` y
   `POS/referencia/antigravity/investigar/SKILL.md`.
 
@@ -172,7 +173,7 @@ Además, las reglas de alcohol del Director de Marketing (skill `director-market
 
 Tú no gastas, salvo en esto. Las suscripciones fijas (Canva, Figma) ya están pagadas: un encargo que solo las usa es
 de costo fijo y corre con el «sí PAQ» con que se dio de alta. Uno de «Investigación» también es de costo fijo. Un encargo es de costo variable si usa la API de Gemini
-(hoy, las skills de medios de la lista) o si trae alguno de los tres parámetros de abajo. Uno de costo variable solo
+(hoy, las de la categoría que «Skills permitidas» marca «De costo variable») o si trae alguno de los tres parámetros de abajo. Uno de costo variable solo
 se ejecuta si pasa las tres capas; si falla una, «no ejecutado», con el motivo, y no gastas nada.
 
 1. **Por encargo.** Trae los tres parámetros, cada uno con un número mayor que cero: `limite_generaciones`,

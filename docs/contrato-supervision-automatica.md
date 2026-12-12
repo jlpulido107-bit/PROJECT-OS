@@ -18,7 +18,7 @@ tres identidades (§5) siguen igual.
 | --- | --- |
 | Propietario | Aprueba las órdenes y decide fusiones, despliegues y cierres. Ninguna etapa automática puede hacerlo. |
 | Claude Code | Planea (borradores que no aprueban nada), implementa, revisa y corrige en sesiones separadas. El revisor nunca es la sesión que implementó, usa otro modelo y revisa a ciegas (orden, diff y contrato, sin la descripción del PR). |
-| ChatGPT | Auditor externo (1 de cada 5 órdenes BAJO y toda orden MEDIO, [política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)). No implementa ni modifica repositorios. |
+| ChatGPT | Auditor externo (1 de cada 5 órdenes BAJO y toda orden MEDIO, [política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)). No implementa ni modifica repositorios. |
 | PROJECT-OS | Coordinaría el registro (reservas, estados, reportes) con lo que entregue el propietario. Hoy no lo hace (§8). |
 
 **R1 (primera revisión):** la hace un revisor Claude con **vínculo de sesión**: el coordinador solo acepta dictámenes

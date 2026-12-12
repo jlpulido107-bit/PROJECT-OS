@@ -15,7 +15,7 @@ nombres `ORDENES_CODEX` y este documento no se renombran.
 
 **Cambio del 2026-10-16, DEC-POS-002, DEC-POS-003 y DEC-POS-004 (ORD-POS-018).** Claude planea, implementa, revisa y
 corrige en sesiones separadas; ChatGPT pasa a **auditor externo**. La revisión se gradúa por riesgo (ver
-[Política de revisión por riesgo](#política-de-revisión-por-riesgo-dec-pos-003)) y la persistencia de la supervisión
+[Política de revisión por riesgo](#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)) y la persistencia de la supervisión
 queda decidida en la [migración](migracion-supervision.md#persistencia-durable-análisis-y-propuesta). Esto sustituye
 el reparto de DEC-POS-001; las reglas de seguridad no cambian.
 

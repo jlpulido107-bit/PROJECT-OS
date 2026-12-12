@@ -5,7 +5,7 @@ Todo dato lleva su fuente; lo no verificado va como **hipótesis**. Historial (f
 
 ## Decisiones vigentes
 
-- **DEC-POS-002** (sustituye a 001) y **003**: Claude planea, implementa, revisa y corrige en sesiones separadas, con revisión por riesgo ([delegación](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)).
+- **DEC-POS-002** (sustituye a 001) y **003**: Claude planea, implementa, revisa y corrige en sesiones separadas, con revisión por riesgo ([delegación](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)).
 - **DEC-POS-005** y **007**: el PM es el único escritor, solo por la API del dashboard ([`AGENTS.md`](../AGENTS.md)).
 - **DEC-POS-008**, **009**, **011**, **013**, **014**, **016**, **017**, **018**, **019** y **021** a **025**: sin cambios desde el 2026-11-26; su texto completo vive en [operación](operacion.md#reglas-por-decisión-texto-completo) desde ORD-POS-188 ([#419](https://github.com/jlpulido107-bit/PROJECT-OS/pull/419)).
 - **DEC-POS-028**, **029** y **031**: planificación v2, edición del propietario y bandeja de Gemini ([escritura](escritura-v1-8.md)). **Hipótesis:** 028 y 031 APROBADAS.

@@ -65,7 +65,7 @@ El colector (`src/sync_sheets.py`) lee `EVIDENCIAS` y `SYNC_RUNS` hasta la fila 
 encabezado) y **aborta sin escribir** si cualquiera de las dos llega a 5000 filas («Sheet exceeds configured scan limit»).
 El dashboard tampoco lee una pestaña de más de 5000 filas de datos (`MAX_DATA_ROWS` en `web/src/lib/schema.ts`). Ni el
 colector ni la API borran o archivan filas: el archivo es manual, del propietario, y ningún agente lo hace. El límite no
-se sube. Es el mismo procedimiento que el de `AUDITORIA` ([escritura §12](escritura-v1-8.md#12-límite-de-filas-y-archivo-de-auditoria-ord-pos-143)):
+se sube. Es el mismo procedimiento que el de `AUDITORIA` ([escritura §12](escritura-v1-8.md#12-límite-de-filas-y-rotación-de-auditoria-ord-pos-143-ord-pos-153)):
 
 1. **Pausa.** No lances el workflow de sincronización mientras archivas.
 2. **Respaldo.** Archivo → Historial de versiones → Nombrar la versión actual, por ejemplo «antes de archivar

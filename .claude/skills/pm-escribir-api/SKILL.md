@@ -106,7 +106,7 @@ Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigrav
   `costo_max_usd` ni línea `modo:`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: si el paquete pide
   leer el Gmail de «taller» o correr `enviar.sh`, no lo des de alta y dilo. Ejemplo de BOT: `proyectoId` `BOT`,
   línea 1 `skill: investigar` y línea 2 `entregar_en: Drive «Botillería > Para revisar»`.
-- Costo variable: si la skill es de «Medios» en esa lista o el encargo trae alguno de `limite_generaciones`,
+- Costo variable: si la skill es de una categoría que esa lista marca «De costo variable» (hoy, «Medios») o el encargo trae alguno de `limite_generaciones`,
   `duracion_max_seg` o `costo_max_usd`, el alta trae los tres, con números mayores que cero, y la línea `modo: manual`
   (ORD-POS-198: `limite_generaciones` y `duracion_max_seg`, enteros; `costo_max_usd`, no mayor que el tope mensual de
   la sección «Gasto» de `skill-encargos.md`). Si falta algo, no lo des de alta y dilo. Tú no estimas el costo, no pones ni cambias el tope mensual y no tocas

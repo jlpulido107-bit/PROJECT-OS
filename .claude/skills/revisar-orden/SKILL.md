@@ -165,7 +165,7 @@ empiece por «Riesgo mal clasificado:», cuando:
 
 Los cambios solo de documentación o skills sobre esos temas son `MEDIO`; si llegan como `BAJO`, también es este
 hallazgo. Un `ALTO` no se reclasifica como `MEDIO`: el hallazgo pide descomponer, nunca bajar el riesgo
-([carril ALTO](../../../docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)).
+([carril ALTO](../../../docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)).
 
 ### Consumo acotado de pruebas
 
