@@ -92,8 +92,8 @@ nunca pongas una cabecera `Authorization` en el `curl`. Si responde 401, detente
 Un encargo de Antigravity es una tarea con `responsable` «Antigravity». Se da de alta como cualquier tarea, con los
 Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigravity.md`](../../../docs/encargos-antigravity.md)):
 
-- `responsable`: exactamente `Antigravity`. `proyectoId`: `ECO`, `DEV` o `POS`, en mayúsculas (la botillería va en
-  uno de ellos), nunca `SIG`.
+- `responsable`: exactamente `Antigravity`. `proyectoId`: `ECO`, `DEV`, `POS` o `BOT`, en mayúsculas (`BOT` es la
+  botillería, que se reconoce también por su destino «Botillería …»), nunca `SIG`.
 - Sin `horasEstimadas` ni `fechaPlan`. `fechaLimite` e `hitoId` sí pueden ir.
 - `instrucciones`: la línea 1 es `skill: <nombre>` (una skill de Antigravity: minúsculas, números y guiones, sin ruta);
   la línea 2 es `entregar_en: <destino>` (`Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista);
@@ -102,6 +102,10 @@ Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigrav
 - La skill de la línea 1 debe estar en la lista blanca de
   [`skill-encargos.md`](../../../docs/antigravity/skill-encargos.md#skills-permitidas). Si no está, muéstraselo al
   propietario antes del «sí»: Antigravity la rechazaría.
+- Investigación (`eco` o `investigar`, ORD-POS-194): costo fijo, sin `limite_generaciones`, `duracion_max_seg` ni
+  `costo_max_usd`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: si el paquete pide
+  leer el Gmail de «taller» o correr `enviar.sh`, no lo des de alta y dilo. Ejemplo de BOT: `proyectoId` `BOT`,
+  línea 1 `skill: investigar` y línea 2 `entregar_en: Drive «Botillería > Para revisar»`.
 - Costo variable: si la skill es de «Medios» en esa lista o el encargo trae alguno de `limite_generaciones`,
   `duracion_max_seg` o `costo_max_usd`, el alta trae los tres, con números mayores que cero, y la línea `modo: manual`.
   Si falta algo, no lo des de alta y dilo. Tú no estimas el costo, no pones ni cambias el tope mensual y no tocas
