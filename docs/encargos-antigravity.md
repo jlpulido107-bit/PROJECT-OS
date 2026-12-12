@@ -16,13 +16,14 @@ apagada por defecto.
 | Campo del alta | Regla | Para qué |
 | --- | --- | --- |
 | `responsable` | Exactamente `Antigravity`. Ningún otro valor de `responsable` nombra a Antigravity | Es lo único que distingue un encargo de una tarea del propietario |
-| `proyectoId` | El código del proyecto, en mayúsculas; cualquiera menos `SIG`. Desde ORD-POS-191, la skill solo ejecuta `ECO`, `DEV` y `POS`; la botillería va en uno de ellos | SIGSAH trata datos clínicos y nutricionales: su trabajo nunca va a Antigravity |
+| `proyectoId` | El código del proyecto, en mayúsculas; cualquiera menos `SIG`. Desde ORD-POS-194, la skill solo ejecuta `ECO`, `DEV`, `POS` y `BOT`; `BOT` es la botillería, que se reconoce también por su destino «Botillería …» | SIGSAH trata datos clínicos y nutricionales: su trabajo nunca va a Antigravity |
 | `horasEstimadas` y `fechaPlan` | Vacías. `fechaLimite` e `hitoId` sí pueden ir | No son horas del propietario ni entran en su plan |
 | `instrucciones`, línea 1 | `skill: <nombre>`, el nombre de una skill de Antigravity: minúsculas, números y guiones (medio o bajo), sin ruta ni extensión | Dice qué procedimiento sigue |
 | `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
 | `instrucciones`, `modo: manual` | Una línea de parámetros. Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria | Solo corre cuando el propietario se lo pide a Antigravity |
 | `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini: `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`, números mayores que cero | El tope por encargo; el mensual (US$ 20) y la llave los revisa la skill |
+| `instrucciones`, investigación | Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto variable, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo | Investigar no gasta, no lee correo ni manda filas a RADAROS |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una | Deja el rastro de dónde salió |
 
 Una **entrega** es lo que Antigravity deja en `entregar_en` al terminar un encargo. En `Origen:` va lo que la
@@ -90,12 +91,12 @@ Uno de costo variable, que solo corre a mano y con los tres topes:
 }
 ```
 
-Uno de la botillería, de costo fijo: se reconoce porque su destino es una carpeta propia cuyo nombre empieza por
+Dos de la botillería, de costo fijo: su proyecto es `BOT` y su destino es una carpeta propia cuyo nombre empieza por
 «Botillería» (los nombres son de muestra y no traen datos de clientes ni de personas):
 
 ```json
 {
-  "proyectoId": "DEV",
+  "proyectoId": "BOT",
   "titulo": "Portada del video de la botillería",
   "tipo": "OPERACION",
   "prioridad": "MEDIA",
@@ -103,6 +104,19 @@ Uno de la botillería, de costo fijo: se reconoce porque su destino es una carpe
   "descripcion": "Portada para el video del catálogo.",
   "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»\nObjetivo: dos portadas con la paleta del brief.\nLímite: sin botellas ni etiquetas hechas con IA; sin personas.",
   "criterioTerminado": "Dos diseños nuevos con el ID de la tarea en el nombre y su «Qué falta verificar»."
+}
+```
+
+```json
+{
+  "proyectoId": "BOT",
+  "titulo": "Investigación de requisitos para vender en línea",
+  "tipo": "OPERACION",
+  "prioridad": "MEDIA",
+  "responsable": "Antigravity",
+  "descripcion": "Qué piden la ley y las plataformas para vender bebidas alcohólicas en línea.",
+  "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería > Para revisar»\nObjetivo: requisitos vigentes, cada uno con su fuente oficial y la fecha de consulta.\nLímite: solo fuentes públicas; sin datos de la botillería ni de personas.",
+  "criterioTerminado": "Un documento nuevo con el ID de la tarea, las fuentes citadas y su «Qué falta verificar»."
 }
 ```
 
@@ -182,7 +196,9 @@ Los pasos, en orden:
 `POS/referencia/antigravity/`, y la cola anterior es `POS/encargos/` con archivos `ENC-NNN`. Desde ORD-POS-191
 ([issue #423](https://github.com/jlpulido107-bit/PROJECT-OS/issues/423), DEC-POS-054) la comprobación 7 de la skill
 acepta Canva, Figma o Drive. **Hipótesis:** no confirmé en «taller» que exista ninguna de las skills de la lista
-blanca; por eso cada nombre lleva ❓ en la skill. Que esas skills no admitan escritura directa es de ORD-POS-179
+blanca de Canva, Figma y medios; por eso cada uno lleva ❓ en la skill. `eco` e `investigar` van sin ❓: según la orden
+ORD-POS-194 ([issue #429](https://github.com/jlpulido107-bit/PROJECT-OS/issues/429)) viven en NOTAS y con ellas se
+entregaron ECO-040, POS-073 y POS-074; no leí NOTAS para confirmarlo. Que esas skills no admitan escritura directa es de ORD-POS-179
 ([issue #395](https://github.com/jlpulido107-bit/PROJECT-OS/issues/395)). Que el PR lo pueda abrir una sesión de agente
 y que la cola se archive en `POS/archivo/encargos/` es de ORD-POS-182
 ([issue #402](https://github.com/jlpulido107-bit/PROJECT-OS/issues/402)).

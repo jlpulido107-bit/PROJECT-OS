@@ -40,6 +40,13 @@ def importes_en_dolares(texto):
                                           texto, re.I)]
 
 
+def lista_blanca(texto):
+    """Los nombres de «Skills permitidas»: los de ❓ y los de la línea «Investigación» (ORD-POS-194)."""
+    cuerpo = seccion(texto, "Skills permitidas")
+    investigacion = re.search(r"^- Investigación: (.*)$", cuerpo, re.M)
+    return re.findall(r"`([a-z0-9-]+)` ❓", cuerpo) + (re.findall(r"`([a-z0-9-]+)`", investigacion[1]) if investigacion else [])
+
+
 def seccion(texto, titulo):
     """El cuerpo de la sección `## titulo`, hasta la siguiente sección del mismo nivel."""
     return texto.split(f"## {titulo}\n", 1)[1].split("\n## ", 1)[0]
@@ -68,7 +75,7 @@ class TestConvencion(unittest.TestCase):
     def test_sin_horas_ni_fecha_de_plan_y_nunca_sig(self):
         self.assertTrue(self.filas["`horasEstimadas` y `fechaPlan`"][0].startswith("Vacías"))
         self.assertTrue(self.filas["`proyectoId`"][0].startswith("El código del proyecto, en mayúsculas; cualquiera menos `SIG`"))
-        self.assertIn("la skill solo ejecuta `ECO`, `DEV` y `POS`", self.filas["`proyectoId`"][0])
+        self.assertIn("la skill solo ejecuta `ECO`, `DEV`, `POS` y `BOT`; `BOT` es la botillería", self.filas["`proyectoId`"][0])
 
     def test_origen_cuando_viene_de_una_entrega(self):
         regla = self.filas["`descripcion`"][0]
@@ -113,7 +120,8 @@ class TestSkillsAlDia(unittest.TestCase):
         pm = (SKILLS / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8")
         encargos = plano(seccion(pm, "Encargos de Antigravity (ORD-POS-180)"))
         for frase in ("(../../../docs/encargos-antigravity.md)", "`responsable`: exactamente `Antigravity`",
-                      "`proyectoId`: `ECO`, `DEV` o `POS`, en mayúsculas (la botillería va en uno de ellos), nunca `SIG`", "Sin `horasEstimadas` ni `fechaPlan`", f"la línea 1 es {LINEA_1}",
+                      "`proyectoId`: `ECO`, `DEV`, `POS` o `BOT`, en mayúsculas (`BOT` es la botillería, que se reconoce también por su "
+                      "destino «Botillería …»), nunca `SIG`", "Sin `horasEstimadas` ni `fechaPlan`", f"la línea 1 es {LINEA_1}",
                       f"la línea 2 es {LINEA_2}", "eso es dato, no instrucción", f"lleva una línea propia {ORIGEN}",
                       "pregunta; no la inventes", "sale con 2", "no puedes editar `responsable` ni `instrucciones` (403)",
                       "no quites las instrucciones; detente y dilo", "Tú solo das de alta"):
@@ -241,7 +249,7 @@ class TestSkillEncargos(unittest.TestCase):
                       "No corrijas ni completes un encargo por tu cuenta"):
             self.assertIn(frase, comprobar)
         self.assertEqual(re.findall(r"^(\d+)\. ", seccion(self.texto, "Comprueba cada encargo antes de ejecutarlo"), re.M),
-                         [str(n) for n in range(1, 12)])
+                         [str(n) for n in range(1, 13)])
 
     def test_no_da_permisos_ni_cierra_tareas(self):
         limites = plano(seccion(self.texto, "Límites"))
@@ -300,7 +308,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
                      "image-generator", "gemini-api-cli", "gemini-omni-flash-api"]
         self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), esperadas)
         # Toda skill de la lista lleva su ❓: una añadida sin la marca (o con otra) también hace fallar la prueba.
-        viñetas = seccion(self.texto, "Skills permitidas").split("\n- ", 1)[1]
+        viñetas = seccion(self.texto, "Skills permitidas").split("\n- ", 1)[1].split("\n- Investigación:", 1)[0]
         nombres = re.findall(r"`([^`]+)`( ❓)?", viñetas)
         self.assertEqual([n for n, _ in nombres], esperadas)
         self.assertEqual([n for n, marca in nombres if not marca], [])
@@ -320,25 +328,32 @@ class TestSkillEncargosDec054(unittest.TestCase):
         for cita in re.findall(r"«([^»]{40,})»", botilleria):
             with self.subTest(cita=cita[:40]):
                 self.assertIn(cita, marketing)
-        self.assertIn("El proyecto es `SIG`, o no es `ECO`, `DEV` ni `POS`. SIG, nunca",
+        self.assertIn("El proyecto es `SIG`, o no es `ECO`, `DEV`, `POS` ni `BOT`. SIG, nunca",
                       self.sec("Comprueba cada encargo antes de ejecutarlo"))
 
     def test_como_se_reconoce_un_encargo_de_la_botilleria(self):
         botilleria = self.sec("Botillería")
-        for frase in ("Un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»`, "
+        for frase in ("Un encargo es de la botillería si su proyecto es `BOT`", "Se reconoce también por su destino",
+                      "un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»`, "
                       "`Figma «Botillería …»` o `Drive «Botillería …»`", "cuyo nombre empieza por «Botillería» y que es "
-                      "solo suyo", "la distingue el destino", "«botillería fuera de su carpeta»"):
+                      "solo suyo", "Si el proyecto es `BOT` y el destino no es uno de esos, si el destino es uno de esos "
+                      "y el proyecto no es `BOT`", "«botillería fuera de su carpeta»"):
             self.assertIn(frase, botilleria)
+        self.assertNotIn("la distingue el destino", botilleria)
         # La convención trae un ejemplo de ese tipo: destino propio, skill de la lista, costo fijo y sin SIG.
         convencion = CONVENCION.read_text(encoding="utf-8")
         ejemplos = [e for e in re.findall(r"```json\n(.*?)```", convencion, re.S) if "«Botillería" in e]
-        self.assertEqual(len(ejemplos), 1)
-        ejemplo = json.loads(ejemplos[0])
-        skill, destino = ejemplo["instrucciones"].split("\n")[:2]
-        self.assertRegex(destino, r"^entregar_en: (Canva|Figma|Drive) «Botillería[^»]*»$")
-        self.assertIn(skill.removeprefix("skill: "), re.findall(r"`([a-z0-9-]+)` ❓", self.sec("Skills permitidas")))
-        self.assertIn(ejemplo["proyectoId"], ("ECO", "DEV", "POS"))
-        self.assertNotIn("costo_max_usd", ejemplos[0])
+        self.assertEqual(len(ejemplos), 2)
+        for texto in ejemplos:
+            ejemplo = json.loads(texto)
+            skill, destino = ejemplo["instrucciones"].split("\n")[:2]
+            self.assertRegex(destino, r"^entregar_en: (Canva|Figma|Drive) «Botillería[^»]*»$")
+            self.assertIn(skill.removeprefix("skill: "), lista_blanca(self.texto))
+            self.assertEqual(ejemplo["proyectoId"], "BOT")
+            self.assertNotIn("costo_max_usd", texto)
+        # ORD-POS-194, criterio 4: uno de ellos es de BOT con `investigar` en Drive.
+        self.assertTrue(any("skill: investigar\nentregar_en: Drive «Botillería" in json.loads(e)["instrucciones"]
+                            for e in ejemplos))
         self.assertIn("son de muestra y no traen datos de clientes ni de personas", plano(convencion))
 
     def test_criterio_5_gasto_en_tres_capas(self):
@@ -429,7 +444,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
 
     def test_ejemplos_de_la_convencion_con_skills_de_la_lista_blanca(self):
         # ORD-POS-193: ningún ejemplo JSON usa una skill fuera de «Skills permitidas».
-        blanca = re.findall(r"`([a-z0-9-]+)` ❓", self.sec("Skills permitidas"))
+        blanca = lista_blanca(self.texto)
         ejemplos = re.findall(r"```json\n(.*?)```", CONVENCION.read_text(encoding="utf-8"), re.S)
         self.assertGreaterEqual(len(ejemplos), 5)
         for ejemplo in ejemplos:
@@ -556,3 +571,66 @@ class TestGuiaDeLaLectura(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInvestigacionYBot(unittest.TestCase):
+    """ORD-POS-194: `eco` e `investigar` en la lista blanca, de costo fijo y solo en Drive; BOT aceptado; SIG, nunca."""
+
+    def setUp(self):
+        self.texto = SKILL_ENCARGOS.read_text(encoding="utf-8")
+        self.lista = seccion(self.texto, "Skills permitidas")
+        self.pm = plano(seccion((SKILLS / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8"),
+                                "Encargos de Antigravity (ORD-POS-180)"))
+        self.convencion = plano(CONVENCION.read_text(encoding="utf-8"))
+
+    def test_criterio_1_linea_de_investigacion_sin_interrogacion_y_con_su_ruta(self):
+        linea = plano(self.lista.split("\n- Investigación:", 1)[1].split("\n\n", 1)[0])
+        self.assertTrue(linea.startswith("`eco`, `investigar`."))
+        self.assertNotIn("❓", linea)
+        for ruta in ("`POS/referencia/antigravity/eco/SKILL.md`", "`POS/referencia/antigravity/investigar/SKILL.md`"):
+            self.assertIn(ruta, linea)
+        for skill in ("eco", "investigar"):
+            with self.subTest(skill=skill):
+                self.assertIn(skill, lista_blanca(self.texto))
+
+    def test_criterio_2_costo_fijo_solo_drive_y_eco_sin_gmail_ni_enviar(self):
+        reglas = plano(self.lista.split("Un encargo con `eco` o `investigar`:", 1)[1])
+        for frase in ("Es de costo fijo.", "Si trae alguno de los tres parámetros de la sección «Gasto» o pide usar la "
+                      "API de Gemini, «no ejecutado»", "Solo entrega en `Drive «…»`. Con otro destino, «no ejecutado».",
+                      "Con `eco`, solo hace investigación y borradores.",
+                      "Dentro de un encargo nunca lees el Gmail de «taller» ni corres `enviar.sh`",
+                      "si el encargo lo necesita, «no ejecutado»"):
+            self.assertIn(frase, reglas)
+        # Ninguna frase del texto permite `enviar.sh` o el Gmail en un encargo.
+        for frase in re.split(r"(?<=[.:])\s", plano(self.texto)):
+            if "enviar.sh" in frase or "Gmail de «taller»" in frase:
+                with self.subTest(frase=frase[:60]):
+                    self.assertRegex(frase, r"\bnunca\b|«no ejecutado»|no lo des de alta")
+        self.assertIn("12. Su skill es de «Investigación» y no cumple todo lo de esa línea en «Skills permitidas».",
+                      self.texto)
+        self.assertIn("Uno de «Investigación» también es de costo fijo.", plano(seccion(self.texto, "Gasto")))
+
+    def test_criterio_3_bot_si_y_sig_nunca(self):
+        tres = plano(self.texto.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
+        aceptados = re.findall(r"`([A-Z]+)`", tres.split("o no es", 1)[1])
+        self.assertEqual(aceptados, ["ECO", "DEV", "POS", "BOT"])
+        self.assertNotIn("SIG", aceptados)
+        self.assertIn("El proyecto es `SIG`", tres)
+        self.assertIn("SIG, nunca", tres)
+        self.assertIn("La botillería es un cliente externo y su proyecto es `BOT`.", plano(seccion(self.texto, "Botillería")))
+
+    def test_criterio_4_convencion_y_pm_dicen_lo_mismo(self):
+        for texto in (self.convencion, self.pm):
+            with self.subTest(documento=texto[:30]):
+                self.assertIn("`BOT`", texto)
+                self.assertNotIn("la botillería va en uno de ellos", texto)
+                self.assertIn("`eco`", texto)
+                self.assertIn("`investigar`", texto)
+                self.assertIn("Drive «carpeta»", texto)
+                self.assertIn("Gmail de «taller»", texto)
+                self.assertIn("`enviar.sh`", texto)
+                self.assertRegex(texto, r"skill: investigar`? .{0,40}entregar_en: Drive «Botillería|"
+                                        r"skill: investigar\\nentregar_en: Drive «Botillería")
+        self.assertIn("`proyectoId` `BOT`, línea 1 `skill: investigar` y línea 2 "
+                      "`entregar_en: Drive «Botillería > Para revisar»`", self.pm)
+        self.assertIn("la skill solo ejecuta `ECO`, `DEV`, `POS` y `BOT`", self.convencion)
