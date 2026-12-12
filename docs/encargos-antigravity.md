@@ -141,6 +141,18 @@ encargo la tarea cuyo `responsable` contiene «antigravity» o cuyas `instruccio
 sus dos primeras líneas, con cualquier combinación de mayúsculas. Si algo no cumple, sale con 2, lista cada falta y no
 envía ni guarda nada. Lo que cumple se envía tal cual: el script solo puede rechazar. Pruebas: `tests/test_pm_alta.py`.
 
+Desde ORD-POS-196 ([issue #433](https://github.com/jlpulido107-bit/PROJECT-OS/issues/433), DEC-POS-054) también
+rechaza lo que Antigravity no ejecutaría:
+
+- el destino de la línea 2 no es `Canva «…»`, `Figma «…»` o `Drive «…»`, con algo entre las comillas y nada después;
+- el proyecto no es `ECO`, `DEV`, `POS` o `BOT`;
+- la skill de la línea 1 no está en la lista blanca. La lista no se copia en el script: la lee de la primera lista de
+  la sección «Skills permitidas» de [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md), con un
+  renglón ``- Categoría: `skill`, …`` por categoría. Si no la puede leer, rechaza todo encargo;
+- el encargo es de costo variable (su skill es de la categoría «Medios» o trae `limite_generaciones`,
+  `duracion_max_seg` o `costo_max_usd` en la línea 3 o después) y le falta la línea `modo: manual`, o alguno de los
+  tres parámetros no está una sola vez como `<parámetro>: <número mayor que cero>`.
+
 Para leer lo mismo que quedará en la hoja, antes de contar las líneas limpia el texto como lo hace la API al guardar:
 `\r`, tabuladores, caracteres de control y espacios del principio. Y pide el proyecto ya en mayúsculas porque la API lo
 pasa a mayúsculas, y así `sig` no se cuela.
@@ -151,15 +163,16 @@ Límites conocidos:
   el dashboard no pasa por el script. Por eso la skill de Antigravity vuelve a comprobar cada encargo antes de ejecutarlo.
 - El script no sabe si un encargo sale de una entrega: solo comprueba la forma de `Origen:` cuando viene. Ponerlo es de
   quien arma el paquete.
-- El script no sabe qué skills tiene Antigravity: un nombre bien escrito que no exista lo rechaza Antigravity.
+- El script no sabe qué skills tiene Antigravity en «taller»: uno de la lista blanca que no exista ahí lo rechaza
+  Antigravity.
+- El script no comprueba las reglas de la botillería ni las de investigación (`eco` e `investigar` solo en
+  `Drive «…»` y sin parámetros de gasto), ni que el destino exista: las comprueba la skill.
 - Los encargos necesitan la columna `INSTRUCCIONES` de `TAREAS` ([migración](migracion-instrucciones.md)). Sin ella la
   API responde 422 `instrucciones-sin-columna` y no hay encargo. **Hipótesis:** no verifiqué si la hoja real ya la tiene.
 - La ruta de lectura de Antigravity (ORD-POS-185,
   [escritura §16](escritura-v1-8.md#16-lectura-de-encargos-por-antigravity-ord-pos-185-dec-pos-052)) está apagada por
   defecto. Mientras el propietario no cree el token y encienda `ANTIGRAVITY_LECTURA`, Antigravity recibe la lista del
   propietario, como se explica abajo. **Hipótesis:** no sé si ya está encendida.
-- El script tampoco conoce los destinos, `modo: manual` ni los tres parámetros del gasto: solo pide que la línea 2
-  empiece por `entregar_en:`. Los comprueba la skill (ORD-POS-191); cambiar el script es de otra orden.
 - Esa ruta solo deja pasar las tareas con `RESPONSABLE` «Antigravity», abiertas, sin bloqueo y fuera de `SIG`. De
   `skill:`, `entregar_en:` y `Origen:` no sabe nada: eso lo vuelve a comprobar la skill.
 

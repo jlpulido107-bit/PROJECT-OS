@@ -1,6 +1,7 @@
 """scripts/pm-alta.sh con un curl simulado en PATH: nunca toca la red."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -16,7 +17,10 @@ echo '{"id":"POS-099"}' > "$salida"; printf '%s' "${CODIGO_FALSO:-201}"
 """
 TAREA = {"proyectoId": "POS", "titulo": "Tarea de prueba", "tipo": "OPERATIVA", "prioridad": "P2", "criterioTerminado": "Listo"}
 # Encargo de Antigravity conforme a la convención (ORD-POS-180, docs/encargos-antigravity.md). Datos de ejemplo.
-INSTRUCCIONES = "skill: investigar-proveedores\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar tres proveedores."
+INSTRUCCIONES = "skill: investigar\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar tres proveedores."
+# De costo variable (skill de «Medios»): con «modo: manual» y los tres topes.
+INSTRUCCIONES_VARIABLE = ("skill: image-generator\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
+                          "modo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1")
 ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucciones": INSTRUCCIONES}
 
 
@@ -34,6 +38,15 @@ class TestPmAlta(unittest.TestCase):
     def ejecutar(self, tipo="tareas", *extra, codigo="201"):
         entorno = {**os.environ, "PATH": f"{self.tmp}:{os.environ['PATH']}", "DIR_FALSO": str(self.tmp), "CODIGO_FALSO": codigo}
         return subprocess.run(["bash", str(SCRIPT), tipo, str(self.archivo), *extra], env=entorno, capture_output=True, text=True, timeout=30)
+
+    def ejecutar_json(self, datos, raiz=ROOT):
+        # Un alta nueva, desde cero, con el script de `raiz` (una copia en las pruebas de la lista blanca).
+        for nombre in ("args", "tarea.enviado.json"):
+            (self.tmp / nombre).unlink(missing_ok=True)
+        self.escribir(datos)
+        entorno = {**os.environ, "PATH": f"{self.tmp}:{os.environ['PATH']}", "DIR_FALSO": str(self.tmp), "CODIGO_FALSO": "201"}
+        return subprocess.run(["bash", str(raiz / "scripts" / "pm-alta.sh"), "tareas", str(self.archivo)],
+                              env=entorno, capture_output=True, text=True, timeout=30)
 
     def enviado(self):
         return json.loads((self.tmp / "tarea.enviado.json").read_text())
@@ -142,9 +155,9 @@ class TestPmAlta(unittest.TestCase):
             "con origen, fecha límite y vacíos": {**ENCARGO, "descripcion": "Origen: ENT-0007\nSeguir la investigación.",
                                                   "fechaLimite": "2026-12-15", "horasEstimadas": None, "fechaPlan": ""},
             # La API limpia el texto al guardar (sanitize.ts): estas instrucciones quedan con sus dos líneas en regla.
-            "CRLF y espacios al principio": {**ENCARGO, "instrucciones": "\n skill: cotizar_2\r\nentregar_en: Drive\r\n"},
-            "tabulador tras la clave": {**ENCARGO, "instrucciones": "skill:\tcotizar\nentregar_en:\tDrive"},
-            "retorno de carro suelto como salto de línea": {**ENCARGO, "instrucciones": "skill: cotizar\rentregar_en: Drive"},
+            "CRLF y espacios al principio": {**ENCARGO, "instrucciones": "\n skill: investigar\r\nentregar_en: Drive «ECO»\r\n"},
+            "tabulador tras la clave": {**ENCARGO, "instrucciones": "skill:\tinvestigar\nentregar_en:\tDrive «ECO»"},
+            "retorno de carro suelto como salto de línea": {**ENCARGO, "instrucciones": "skill: investigar\rentregar_en: Drive «ECO»"},
             # Límite conocido: «origen» en prosa no es la línea «Origen:» y el script no la exige.
             "origen en prosa": {**ENCARGO, "descripcion": "Sale de la entrega anterior; el origen del dato es la hoja."},
         }
@@ -170,7 +183,7 @@ class TestPmAlta(unittest.TestCase):
             "entregar_en sin responsable": ({**sin_responsable, "instrucciones": "1. Paso\nentregar_en: Drive"}, "responsable: debe ser exactamente"),
             "clave con mayúscula y sin responsable": ({**sin_responsable, "instrucciones": "Skill: cotizar\nNotas"}, "la línea 1 debe ser «skill: <nombre>»"),
             "clave con sangría y sin responsable": ({**sin_responsable, "instrucciones": "1. Paso\n  Entregar_en : Drive"}, "responsable: debe ser exactamente"),
-            "proyecto SIG": ({**ENCARGO, "proyectoId": "SIG"}, "proyectoId: el código del proyecto en MAYÚSCULAS, nunca SIG"),
+            "proyecto SIG": ({**ENCARGO, "proyectoId": "SIG"}, "proyectoId: ECO, DEV, POS o BOT, en MAYÚSCULAS; nunca SIG"),
             "proyecto sig que la API pasaría a SIG": ({**ENCARGO, "proyectoId": " sig "}, "nunca SIG"),
             "sin proyecto": ({k: v for k, v in ENCARGO.items() if k != "proyectoId"}, "nunca SIG"),
             "con horas": ({**ENCARGO, "horasEstimadas": 1.5}, "horasEstimadas: un encargo va sin horas ni fecha de plan"),
@@ -201,6 +214,18 @@ class TestPmAlta(unittest.TestCase):
                 self.assertFalse((self.tmp / "args").exists())
                 self.assertFalse((self.tmp / "tarea.enviado.json").exists())
 
+    def test_todos_los_ejemplos_del_documento_pasan(self):
+        documento = (ROOT / "docs" / "encargos-antigravity.md").read_text(encoding="utf-8")
+        ejemplos = [json.loads(b.split("```", 1)[0]) for b in documento.split("```json\n")[1:]]
+        self.assertGreaterEqual(len(ejemplos), 6)
+        for ejemplo in ejemplos:
+            with self.subTest(ejemplo["titulo"]):
+                (self.tmp / "tarea.enviado.json").unlink(missing_ok=True)
+                self.escribir(ejemplo)
+                r = self.ejecutar()
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual({k: v for k, v in self.enviado().items() if k != "requestId"}, ejemplo)
+
     def test_el_ejemplo_del_documento_cumple_la_convencion(self):
         documento = (ROOT / "docs" / "encargos-antigravity.md").read_text(encoding="utf-8")
         ejemplo = json.loads(documento.split("```json\n", 1)[1].split("```", 1)[0])
@@ -214,6 +239,109 @@ class TestPmAlta(unittest.TestCase):
         self.escribir({**ejemplo, "responsable": "Propietario"})
         self.assertEqual(self.ejecutar().returncode, 2)
         self.assertFalse((self.tmp / "args").exists())
+
+    def test_dec_pos_054_rechaza_lo_que_antigravity_no_ejecutaria(self):
+        # ORD-POS-196: destino, proyecto, lista blanca y topes del costo variable (docs/antigravity/skill-encargos.md).
+        variable = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
+        sin = lambda linea: {**ENCARGO, "instrucciones": "\n".join(l for l in INSTRUCCIONES_VARIABLE.split("\n") if l != linea)}
+        con = lambda vieja, nueva: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace(vieja, nueva)}
+        destino = "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»"
+        lista = "no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)"
+        manual = "instrucciones: un encargo de costo variable lleva la línea «modo: manual»"
+        tope = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <número mayor que cero>»"
+        fuera = {
+            "destino sin forma": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive"}, destino),
+            "destino por correo": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: correo «a»"}, destino),
+            "destino en una URL": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: https://drive.example/x"}, destino),
+            "destino en minúsculas": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: drive «ECO»"}, destino),
+            "destino con comillas rectas": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive \"ECO\""}, destino),
+            "destino vacío entre comillas": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive « »"}, destino),
+            "destino con texto después": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO» y Canva"}, destino),
+            "proyecto DOC": ({**ENCARGO, "proyectoId": "DOC"}, "proyectoId: ECO, DEV, POS o BOT"),
+            "proyecto en minúsculas": ({**ENCARGO, "proyectoId": "eco"}, "proyectoId: ECO, DEV, POS o BOT"),
+            "skill fuera de la lista": ({**ENCARGO, "instrucciones": "skill: gmail\nentregar_en: Drive «ECO»"}, "la skill «gmail» " + lista),
+            "la skill encargos": ({**ENCARGO, "instrucciones": "skill: encargos\nentregar_en: Drive «ECO»"}, "la skill «encargos» " + lista),
+            "medios sin modo manual": (sin("modo: manual"), manual),
+            "modo distinto de manual": (con("modo: manual", "modo: diario"), manual),
+            "medios sin topes": ({**ENCARGO, "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «ECO»\nmodo: manual"},
+                                 tope("limite_generaciones")),
+            "sin limite_generaciones": (sin("limite_generaciones: 8"), tope("limite_generaciones")),
+            "sin duracion_max_seg": (sin("duracion_max_seg: 30"), tope("duracion_max_seg")),
+            "sin costo_max_usd": (sin("costo_max_usd: 1"), tope("costo_max_usd")),
+            "tope en cero": (con("costo_max_usd: 1", "costo_max_usd: 0"), tope("costo_max_usd")),
+            "tope en 0.0": (con("costo_max_usd: 1", "costo_max_usd: 0.0"), tope("costo_max_usd")),
+            "tope negativo": (con("duracion_max_seg: 30", "duracion_max_seg: -30"), tope("duracion_max_seg")),
+            "tope que no es número": (con("limite_generaciones: 8", "limite_generaciones: ocho"), tope("limite_generaciones")),
+            "tope con unidad": (con("costo_max_usd: 1", "costo_max_usd: 1 USD"), tope("costo_max_usd")),
+            "tope repetido": (con("costo_max_usd: 1", "costo_max_usd: 1\ncosto_max_usd: 50"), tope("costo_max_usd")),
+            # Un parámetro de gasto vuelve de costo variable a cualquier skill (sección «Gasto»).
+            "parámetro de gasto en una skill de costo fijo": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\ncosto_max_usd: 1"}, manual),
+            "parámetro de gasto con mayúsculas": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nCosto_Max_USD: 1"}, tope("costo_max_usd")),
+        }
+        self.assertEqual(self.ejecutar_json(variable).returncode, 0)
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("no se envió:", r.stderr)
+                self.assertIn(mensaje, r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+
+    def test_dec_pos_054_lo_que_cumple_pasa_igual(self):
+        pasan = {
+            "Canva": {**ENCARGO, "instrucciones": "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»"},
+            "Figma": {**ENCARGO, "proyectoId": "DEV", "instrucciones": "skill: figma-use\nentregar_en: Figma «Marketing»\nObjetivo: x"},
+            "Drive": {**ENCARGO, "proyectoId": "POS"},
+            "BOT": {**ENCARGO, "proyectoId": "BOT", "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería > Para revisar»"},
+            "costo variable completo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE},
+            "topes decimales y espacio final": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 0.5 ")},
+            "costo fijo con modo manual": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nmodo: manual"},
+            "parámetro de gasto en prosa, en costo fijo": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: sin costo_max_usd que valga"},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual({k: v for k, v in self.enviado().items() if k != "requestId"}, datos)
+                primero = self.enviado()
+                self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
+                self.assertEqual(self.enviado(), primero)  # mismo cuerpo y mismo requestId al repetir
+
+    def test_lista_blanca_se_lee_del_documento(self):
+        # La lista vive en docs/antigravity/skill-encargos.md («Skills permitidas»); el script no la copia.
+        documento = (ROOT / "docs" / "antigravity" / "skill-encargos.md").read_text(encoding="utf-8")
+        seccion = documento.split("\n## Skills permitidas\n", 1)[1].split("\n## ", 1)[0]
+        lista = seccion.split("\n- ", 1)[1].split("\n\n", 1)[0]
+        nombres = re.findall(r"`([a-z0-9]+(?:[_-][a-z0-9]+)*)`", lista)
+        self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "image-generator"} <= set(nombres))
+        script = SCRIPT.read_text(encoding="utf-8")
+        for nombre in nombres:
+            with self.subTest(nombre):
+                self.assertNotIn(nombre, script)
+                medios = nombre in ("image-generator", "gemini-api-cli", "gemini-omni-flash-api")
+                resto = INSTRUCCIONES_VARIABLE.split("\n", 2)[2] if medios else "Objetivo: x"
+                datos = {**ENCARGO, "instrucciones": f"skill: {nombre}\nentregar_en: Drive «ECO»\n{resto}"}
+                self.assertEqual(self.ejecutar_json(datos).returncode, 0)
+        # Con una copia del script y del documento, lo que cambia en el documento cambia lo que pasa.
+        copia = self.tmp / "copia"
+        (copia / "scripts").mkdir(parents=True)
+        (copia / "docs" / "antigravity").mkdir(parents=True)
+        (copia / "scripts" / "pm-alta.sh").write_text(script)
+        nueva = "skill: nueva-skill\nentregar_en: Drive «ECO»"
+        cambiado = documento.replace("- Investigación: `eco`, `investigar`.", "- Investigación: `eco`, `nueva-skill`.")
+        self.assertNotEqual(cambiado, documento)
+        (copia / "docs" / "antigravity" / "skill-encargos.md").write_text(cambiado)
+        self.assertEqual(self.ejecutar_json({**ENCARGO, "instrucciones": nueva}, copia).returncode, 0)
+        r = self.ejecutar_json(ENCARGO, copia)  # «investigar» salió de la lista copiada
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("la skill «investigar» no está en la lista blanca", r.stderr)
+        # Sin documento no hay lista: todo encargo se rechaza; una tarea que no es encargo pasa.
+        (copia / "docs" / "antigravity" / "skill-encargos.md").unlink()
+        r = self.ejecutar_json(ENCARGO, copia)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no se pudo leer la lista blanca", r.stderr)
+        self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
 
     def test_encargo_de_antigravity_informa_todas_las_faltas_a_la_vez(self):
         self.escribir({**TAREA, "proyectoId": "SIG", "responsable": "ANTIGRAVITY", "horasEstimadas": "2", "fechaPlan": "2026-12-01",

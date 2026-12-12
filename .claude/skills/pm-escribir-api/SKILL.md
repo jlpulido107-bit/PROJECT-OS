@@ -112,8 +112,10 @@ Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigrav
   llaves: eso es de Antigravity y del propietario.
 - `descripcion`: si el encargo sale de una entrega de Antigravity, lleva una línea propia `Origen: <entrega>`. Si el
   paquete no dice de qué entrega sale, pregunta; no la inventes.
-- `scripts/pm-alta.sh` comprueba la forma (responsable, proyecto, horas, fecha de plan, las dos líneas y `Origen:` si
-  viene) y, si algo falla, sale con 2 y la lista de faltas sin mandar nada. Corrige el JSON y vuelve a correrlo; si el
+- `scripts/pm-alta.sh` comprueba la forma (responsable, proyecto `ECO`, `DEV`, `POS` o `BOT`, horas, fecha de plan,
+  las dos líneas, el destino `Canva «…»`, `Figma «…»` o `Drive «…»`, la skill en la lista blanca, que lee de
+  `skill-encargos.md`, `modo: manual` y los tres topes mayores que cero si es de costo variable, y `Origen:` si viene;
+  ORD-POS-196) y, si algo falla, sale con 2 y la lista de faltas sin mandar nada. Corrige el JSON y vuelve a correrlo; si el
   arreglo cambia lo que aprobó el propietario (otro proyecto, otra skill, otro destino, quitar horas), muéstraselo de
   nuevo antes.
 - Que los parámetros sean solo parámetros y que no falte `Origen:` lo revisas tú con el propietario antes del «sí»:
