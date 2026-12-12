@@ -307,11 +307,18 @@ class TestSkillEncargosDec054(unittest.TestCase):
                      "figma-3d-transforms", "figma-use-motion", "figma-shaders", "figma-weave-workflows",
                      "image-generator", "gemini-api-cli", "gemini-omni-flash-api"]
         self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), esperadas)
-        # Toda skill de la lista lleva su ❓: una añadida sin la marca (o con otra) también hace fallar la prueba.
-        viñetas = seccion(self.texto, "Skills permitidas").split("\n- ", 1)[1].split("\n- Investigación:", 1)[0]
+        # Todos los nombres de la lista, hasta el final del bloque de viñetas: los de ❓ y, sin ❓, solo los de
+        # «Investigación» y sus dos rutas (ORD-POS-194). Una skill añadida en cualquier punto de la lista, con o sin
+        # la marca, hace fallar la prueba.
+        cuerpo = seccion(self.texto, "Skills permitidas")
+        viñetas = cuerpo.split("\n- ", 1)[1].split("\n\n", 1)[0]
         nombres = re.findall(r"`([^`]+)`( ❓)?", viñetas)
-        self.assertEqual([n for n, _ in nombres], esperadas)
-        self.assertEqual([n for n, marca in nombres if not marca], [])
+        investigacion = ["eco", "investigar", "POS/referencia/antigravity/eco/SKILL.md",
+                         "POS/referencia/antigravity/investigar/SKILL.md"]
+        self.assertEqual([n for n, _ in nombres], esperadas + investigacion)
+        self.assertEqual([n for n, marca in nombres if not marca], investigacion)
+        # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
+        self.assertEqual(re.findall(r"^- ([^\s:`]+):", cuerpo, re.M), ["Canva", "Figma", "Medios", "Investigación"])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
         self.assertIn("«no ejecutado»", lista)
         self.assertIn("no está en la lista de «Skills permitidas»", self.sec("Comprueba cada encargo antes de ejecutarlo"))
@@ -569,10 +576,6 @@ class TestGuiaDeLaLectura(unittest.TestCase):
         self.assertIn(r"export const ANTIGRAVITY_RUTA = /^\/api\/antigravity\/encargos\/?$/", codigo)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestInvestigacionYBot(unittest.TestCase):
     """ORD-POS-194: `eco` e `investigar` en la lista blanca, de costo fijo y solo en Drive; BOT aceptado; SIG, nunca."""
 
@@ -582,6 +585,14 @@ class TestInvestigacionYBot(unittest.TestCase):
         self.pm = plano(seccion((SKILLS / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8"),
                                 "Encargos de Antigravity (ORD-POS-180)"))
         self.convencion = plano(CONVENCION.read_text(encoding="utf-8"))
+
+    def assert_gmail_y_enviar_prohibidos(self, texto):
+        """Ninguna frase del texto permite `enviar.sh` o el Gmail de «taller» en un encargo."""
+        frases = [f for f in re.split(r"(?<=[.:])\s", texto) if "enviar.sh" in f or "Gmail de «taller»" in f]
+        self.assertTrue(frases)
+        for frase in frases:
+            with self.subTest(frase=frase[:60]):
+                self.assertRegex(frase, r"\bnunca\b|«no ejecutado»|no lo des de alta")
 
     def test_criterio_1_linea_de_investigacion_sin_interrogacion_y_con_su_ruta(self):
         linea = plano(self.lista.split("\n- Investigación:", 1)[1].split("\n\n", 1)[0])
@@ -601,11 +612,7 @@ class TestInvestigacionYBot(unittest.TestCase):
                       "Dentro de un encargo nunca lees el Gmail de «taller» ni corres `enviar.sh`",
                       "si el encargo lo necesita, «no ejecutado»"):
             self.assertIn(frase, reglas)
-        # Ninguna frase del texto permite `enviar.sh` o el Gmail en un encargo.
-        for frase in re.split(r"(?<=[.:])\s", plano(self.texto)):
-            if "enviar.sh" in frase or "Gmail de «taller»" in frase:
-                with self.subTest(frase=frase[:60]):
-                    self.assertRegex(frase, r"\bnunca\b|«no ejecutado»|no lo des de alta")
+        self.assert_gmail_y_enviar_prohibidos(plano(self.texto))
         self.assertIn("12. Su skill es de «Investigación» y no cumple todo lo de esa línea en «Skills permitidas».",
                       self.texto)
         self.assertIn("Uno de «Investigación» también es de costo fijo.", plano(seccion(self.texto, "Gasto")))
@@ -627,10 +634,18 @@ class TestInvestigacionYBot(unittest.TestCase):
                 self.assertIn("`eco`", texto)
                 self.assertIn("`investigar`", texto)
                 self.assertIn("Drive «carpeta»", texto)
-                self.assertIn("Gmail de «taller»", texto)
-                self.assertIn("`enviar.sh`", texto)
+                self.assert_gmail_y_enviar_prohibidos(texto)
                 self.assertRegex(texto, r"skill: investigar`? .{0,40}entregar_en: Drive «Botillería|"
                                         r"skill: investigar\\nentregar_en: Drive «Botillería")
         self.assertIn("`proyectoId` `BOT`, línea 1 `skill: investigar` y línea 2 "
                       "`entregar_en: Drive «Botillería > Para revisar»`", self.pm)
         self.assertIn("la skill solo ejecuta `ECO`, `DEV`, `POS` y `BOT`", self.convencion)
+        # La regla de `eco` está prohibida en las dos copias, no solo mencionada.
+        self.assertIn("Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de "
+                      "un encargo", self.convencion)
+        self.assertIn("Con `eco`, solo investigación y borradores: si el paquete pide leer el Gmail de «taller» o correr "
+                      "`enviar.sh`, no lo des de alta y dilo", self.pm)
+
+
+if __name__ == "__main__":
+    unittest.main()
