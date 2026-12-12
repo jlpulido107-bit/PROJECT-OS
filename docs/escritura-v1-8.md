@@ -163,7 +163,7 @@ Sustituye la escritura interina con el conector (DEC-POS-006); retirarla es una 
     si no, `dictamen-no-valido` o `dictamen-insuficiente`. MEDIO no sensible (`SENSIBLE` = `NO` en ORDENES_CODEX) pasa
     con PRIMERO o DELTA; vacía = sensible (DEC-POS-019). Un SEGUNDO gemini-supervisado cuenta si el modelo de sus
     hallazgos es de otra familia que el del PRIMERO o DELTA y su firmante no es del modelo del implementador
-    (DEC-POS-022, [delegación](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)), y solo con
+    (DEC-POS-022, [delegación](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)), y solo con
     `SEGUNDO_GEMINI_SUPERVISADO=on` (ver «Activar el SEGUNDO gemini-supervisado»); sin ella no cuenta.
   - `REGISTRAR_PR` (ENVIADA → PR_ABIERTO, ORD-POS-063) es inerte por defecto: responde `transicion-reservada-pm` salvo con
     `PM_PUEDE_REGISTRAR_PR=true`, que solo el propietario pone en Cloud Run (ver «Activar el registro del PR»). Encendida,

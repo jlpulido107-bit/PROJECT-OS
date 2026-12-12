@@ -1,7 +1,7 @@
 # Prueba Gemini contra Fable — protocolo
 
 Orden ORD-POS-098 (tarea POS-030, paquete PAQ-2026-10-25-03). Fecha: 2026-10-26. Riesgo MEDIO: fija la instalación y los
-permisos de una app de terceros sobre los repositorios ([carril ALTO, DEC-POS-014](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)).
+permisos de una app de terceros sobre los repositorios ([carril ALTO, DEC-POS-014](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)).
 
 **Pregunta.** ¿Puede Gemini Code Assist (app de GitHub) reemplazar al segundo revisor de MEDIO, hoy Fable 5.1
 (DEC-POS-008, [operación](operacion.md#roles-y-modelos))? Este documento mide y, desde ORD-POS-099 (DEC-POS-022), también
@@ -107,7 +107,7 @@ Fable, corrector) lo ve, ni antes ni después de su dictamen. Solo lo lee el sup
 [`supervisar-gemini`](../.claude/skills/supervisar-gemini/SKILL.md), que es a su vez un `SEGUNDO` a ciegas.
 
 1. El flujo normal corre sin cambios: primer revisor, correcciones, delta y `SEGUNDO` de Fable
-   ([política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)).
+   ([política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)).
 2. Cuando /ordenes muestra «Falta segundo revisor» sobre el head `H` (ya hay `CONFORME` de `PRIMERO` o `DELTA`; no hace
    falta esperar a Fable), el propietario crea la rama `prueba-gemini/pr-<N>-<H7>`
    apuntando a `H` (`<N>` el número del PR de la orden, `<H7>` los 7 primeros caracteres de `H`) y abre con ella un PR

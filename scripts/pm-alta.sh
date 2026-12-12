@@ -43,12 +43,15 @@ else
   # del principio. Así el script cuenta las mismas líneas que quedarán en la hoja.
   # ORD-POS-196 (DEC-POS-054): además, destino, proyecto, skill de la lista blanca y topes del costo variable. La lista
   # se lee de docs/antigravity/skill-encargos.md, sección «Skills permitidas» (su primera lista: «- Categoría: `skill`, …»),
-  # nunca se copia aquí; si no se puede leer, queda vacía y todo encargo se rechaza. «Medios» es la categoría de costo
-  # variable (usa la API de Gemini, sección «Gasto» de la skill).
+  # nunca se copia aquí; si no se puede leer, queda vacía y todo encargo se rechaza.
   # ORD-POS-198: también caracteres de formato invisibles (Unicode Cf, que la API no quita), un solo `modo: manual`,
   # botillería con BOT y al revés, «Investigación» solo en Drive y de costo fijo, topes acotados y destino sin `/` ni
   # `..`. El tope mensual se lee de la misma skill (primer «US$ <n>» de la sección «Gasto»); si no se puede leer, todo
   # encargo de costo variable se rechaza.
+  # ORD-POS-200: el costo variable lo marca el documento, no el nombre de la categoría: es de costo variable la skill de
+  # una categoría cuyo renglón dice «De costo variable:» (al principio o tras un punto); si ninguno lo dice, todo
+  # encargo se rechaza. Además, una sola línea «skill:» y una sola «entregar_en:», y un tope repetido se cuenta aunque
+  # lleve viñeta, sangría o mayúsculas.
   if [ "$tipo" = tareas ]; then
     skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
     permitidas=$(jq -Rsc '
@@ -59,16 +62,20 @@ else
       | (map(startswith("- ") or startswith("  ") | not) | index(true)) as $z | .[:$z]
       | reduce .[] as $l ([]; if ($l | startswith("- ")) then . + [$l[2:]] else .[-1] += " " + ($l | ltrimstr("  ")) end)
       | map(capture("^(?<cat>[^:]+):(?<resto>.*)$")
-          | {(.cat): [.resto | scan("`([a-z0-9]+(?:[_-][a-z0-9]+)*)`")[0]]}) | add // {}
-    ' "$skill_doc" 2>/dev/null) || permitidas='{}'
+          | {cat, variable: (.resto | test("(^|\\. )De costo variable:")), skills: [.resto | scan("`([a-z0-9]+(?:[_-][a-z0-9]+)*)`")[0]]})
+      | {lista: (map({(.cat): .skills}) | add // {}), variable: [.[] | select(.variable) | .skills[]]}
+    ' "$skill_doc" 2>/dev/null) || permitidas='{"lista":{},"variable":[]}'
     tope_mes=$(jq -Rsc '(split("\n## Gasto\n")[1] // error("sin sección")) | split("\n## ")[0]
       | [scan("US\\$ ([0-9]+(?:\\.[0-9]+)?)")[0]][0] // error("sin tope") | tonumber' "$skill_doc" 2>/dev/null) || tope_mes=null
-    fuera=$(jq -r --argjson lista "$permitidas" --argjson tope_mes "$tope_mes" '
+    fuera=$(jq -r --argjson lista "$(jq -c .lista <<< "$permitidas")" --argjson variable "$(jq -c .variable <<< "$permitidas")" \
+      --argjson tope_mes "$tope_mes" '
       def limpio: gsub("\r\n?"; "\n") | gsub("\t"; " ")
         | explode | map(select(. == 10 or (. > 31 and (. < 127 or . > 159) and . != 8232 and . != 8233))) | implode
         | sub("\\A\\s+"; "");
       def visible: gsub("\\p{Cf}"; "");
       def lineas($k): .[$k] | if type == "string" then limpio | split("\n") else [] end;
+      # Una línea de la clave $k, con o sin viñeta («-», «*», «+», «•»), sangría o mayúsculas, sin caracteres Cf.
+      def clave($k): visible | test("^\\s*([-*+\u2022]\\s*)?(\($k))\\s*:"; "i");
       lineas("instrucciones") as $i
       | [lineas("descripcion")[] | select(test("^\\s*origen\\s*:"; "i"))] as $o
       | ($i[0] // "" | ltrimstr("skill: ")) as $skill
@@ -76,7 +83,7 @@ else
       | ([$i[1] // "" | capture("^entregar_en: (?<sitio>Canva|Figma|Drive) «(?<ruta>[^«»]*[^«»\\s][^«»]*)»\\s*$")] | first) as $destino
       | ($i[2:]) as $p
       | ["limite_generaciones", "duracion_max_seg", "costo_max_usd"] as $topes
-      | ($p | any(test("^\\s*(limite_generaciones|duracion_max_seg|costo_max_usd)\\s*:"; "i"))) as $con_topes
+      | ($p | any(clave("limite_generaciones|duracion_max_seg|costo_max_usd"))) as $con_topes
       | ($skill | IN($lista["Investigación"] // [] | .[])) as $investigacion
       # Un carácter Cf no oculta un encargo: «Anti\u200bgravity» o «\u200bskill:» también son encargos.
       | select((.responsable | type == "string" and (limpio | visible | test("antigravity"; "i")))
@@ -89,6 +96,11 @@ else
             then "\($k): lleva caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF); quítalos" else empty end),
         (("horasEstimadas", "fechaPlan") as $k
           | if .[$k] == null or .[$k] == "" then empty else "\($k): un encargo va sin horas ni fecha de plan" end),
+        (if $variable == [] then "no se pudo leer de docs/antigravity/skill-encargos.md qué categoría es «De costo variable»"
+          else empty end),
+        (("skill", "entregar_en") as $k
+          | if ([$i[] | select(clave($k))] | length) > 1
+            then "instrucciones: una sola línea «\($k):»; hay más de una" else empty end),
         (if $lista == {} then "no se pudo leer la lista blanca de docs/antigravity/skill-encargos.md («Skills permitidas»)"
           else empty end),
         (if ($i[0] // "" | test("^skill: [a-z0-9]+([_-][a-z0-9]+)*$")) then
@@ -122,13 +134,14 @@ else
           else [$p[] | select(test("^\\s*modo\\s*:"; "i"))] as $m
             | if ($m | length) > 1 or ($m | any(test("^\\s*modo: manual\\s*$") | not))
               then "instrucciones: a lo sumo una línea de modo, y solo «modo: manual»" else empty end end),
-        # Costo variable: skill de «Medios» o alguno de los tres parámetros en la línea 3 o después.
-        (if ($investigacion | not) and (($skill | IN($lista.Medios // [] | .[])) or $con_topes)
+        # Costo variable: skill de una categoría marcada «De costo variable» o alguno de los tres parámetros en la línea 3
+        # o después.
+        (if ($investigacion | not) and (($skill | IN($variable[])) or $con_topes)
           then (if ($p | any(test("^\\s*modo: manual\\s*$"))) then empty
                 else "instrucciones: un encargo de costo variable lleva la línea «modo: manual»" end),
                (if $tope_mes == null then "no se pudo leer el tope mensual de docs/antigravity/skill-encargos.md («Gasto»)" else empty end),
                ($topes[] as $k
-                | [$p[] | select(test("^\\s*\($k)\\s*:"; "i"))] as $v
+                | [$p[] | select(clave($k))] as $v
                 | (if $k == "costo_max_usd" then "[0-9]+(\\.[0-9]+)?" else "[0-9]+" end) as $num
                 | if ($v | length) == 1 and ($v[0] | test("^\\s*\($k): \($num)\\s*$"))
                      and ($v[0] | capture(": (?<n>[0-9.]+)").n | tonumber | . > 0

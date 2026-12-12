@@ -149,7 +149,7 @@ rechaza lo que Antigravity no ejecutaría:
 - la skill de la línea 1 no está en la lista blanca. La lista no se copia en el script: la lee de la primera lista de
   la sección «Skills permitidas» de [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md), con un
   renglón ``- Categoría: `skill`, …`` por categoría. Si no la puede leer, rechaza todo encargo;
-- el encargo es de costo variable (su skill es de la categoría «Medios» o trae `limite_generaciones`,
+- el encargo es de costo variable (su skill es de una categoría que la lista marca «De costo variable», hoy «Medios», o trae `limite_generaciones`,
   `duracion_max_seg` o `costo_max_usd` en la línea 3 o después) y le falta la línea `modo: manual`, o alguno de los
   tres parámetros no está una sola vez como `<parámetro>: <número mayor que cero>`.
 
@@ -169,6 +169,13 @@ simulación del alta dejó pasar:
   [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md). Si no lo puede leer, rechaza todo
   encargo de costo variable;
 - `/`, `..` o una URL (`://`) entre las comillas «» del destino: las subcarpetas van con « > ».
+
+Desde ORD-POS-200 ([issue #442](https://github.com/jlpulido107-bit/PROJECT-OS/issues/442)) rechaza también:
+
+- más de una línea `skill:` o `entregar_en:`, y un tope repetido, aunque la segunda línea lleve viñeta (`-`, `*`, `+`,
+  `•`), sangría o mayúsculas;
+- todo encargo si ningún renglón de la lista blanca dice «De costo variable:». Es esa marca, y no el nombre «Medios»,
+  la que hace de costo variable a las skills de una categoría: si la categoría se renombra, sigue siéndolo.
 
 Para leer lo mismo que quedará en la hoja, antes de contar las líneas limpia el texto como lo hace la API al guardar:
 `\r`, tabuladores, caracteres de control y espacios del principio. Y pide el proyecto ya en mayúsculas porque la API lo

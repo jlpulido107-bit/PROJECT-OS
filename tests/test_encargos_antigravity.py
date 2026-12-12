@@ -48,6 +48,27 @@ def lista_blanca(texto):
     return re.findall(r"`([a-z0-9-]+)` ❓", cuerpo) + (re.findall(r"`([a-z0-9-]+)`", investigacion[1]) if investigacion else [])
 
 
+# Lo que cada renglón de «Skills permitidas» dice fuera de sus nombres entre comillas invertidas (ORD-POS-200).
+PROSA_DE_LA_LISTA = {"Canva": "", "Figma": "", "Medios": "De costo variable: usan la API de Gemini.",
+                     "Investigación": "Viven en NOTAS, en y ."}
+
+
+def skills_en_prosa(cuerpo):
+    """Lo que en «Skills permitidas» parece una skill fuera de comillas invertidas: en un renglón de la lista, todo
+    texto que no sea su prosa conocida; en el resto de la sección, todo nombre con guion o guion bajo."""
+    sin_codigo = lambda texto: re.sub(r"`[^`]*`", "", texto)
+    lista = cuerpo.split("\n- ", 1)[1].split("\n\n", 1)[0]
+    hallazgos = []
+    for renglon in lista.split("\n- "):
+        categoria, resto = renglon.split(":", 1)
+        palabras = lambda texto: re.findall(r"[^\s.,❓]+", texto)
+        prosa, esperada = palabras(sin_codigo(resto)), palabras(PROSA_DE_LA_LISTA.get(categoria, "?"))
+        if prosa != esperada:
+            hallazgos.append(f"{categoria}: {' '.join(prosa)}")
+    fuera = sin_codigo(cuerpo.replace(lista, ""))
+    return hallazgos + re.findall(r"(?<![\w«])[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w»])", fuera)
+
+
 def seccion(texto, titulo):
     """El cuerpo de la sección `## titulo`, hasta la siguiente sección del mismo nivel."""
     return texto.split(f"## {titulo}\n", 1)[1].split("\n## ", 1)[0]
@@ -327,9 +348,24 @@ class TestSkillEncargosDec054(unittest.TestCase):
         self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)), set(esperadas) | {"eco", "investigar"} | no_skills)
         # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
         self.assertEqual(re.findall(r"^- ([^\s:`]+):", cuerpo, re.M), ["Canva", "Figma", "Medios", "Investigación"])
+        self.assertEqual(skills_en_prosa(cuerpo), [])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
         self.assertIn("«no ejecutado»", lista)
         self.assertIn("no está en la lista de «Skills permitidas»", self.sec("Comprueba cada encargo antes de ejecutarlo"))
+
+    def test_skills_en_prosa_hacen_fallar_la_lista_blanca(self):
+        # ORD-POS-200 (H1 del SEGUNDO de #431, ronda 2): una skill sin comillas invertidas, en la lista o fuera de ella.
+        cuerpo = seccion(self.texto, "Skills permitidas")
+        for nombre, cambio in {
+            "en la lista, con guion": ("`gemini-omni-flash-api` ❓.", "`gemini-omni-flash-api` ❓, video-gen."),
+            "en la lista, sin guion": ("`figma-weave-workflows` ❓.", "`figma-weave-workflows` ❓, videogen."),
+            "en la lista, tras la prosa": ("`POS/referencia/antigravity/investigar/SKILL.md`.",
+                                           "`POS/referencia/antigravity/investigar/SKILL.md`. Y buscar."),
+            "fuera de la lista": ("Un encargo con `eco` o `investigar`:", "También vale deep-research.\n\nUn encargo con `eco` o `investigar`:"),
+        }.items():
+            with self.subTest(nombre):
+                self.assertEqual(cuerpo.count(cambio[0]), 1)
+                self.assertNotEqual(skills_en_prosa(cuerpo.replace(*cambio)), [])
 
     def test_criterio_4_botilleria_y_alcohol(self):
         botilleria = self.sec("Botillería")
@@ -600,13 +636,41 @@ class TestInvestigacionYBot(unittest.TestCase):
                                 "Encargos de Antigravity (ORD-POS-180)"))
         self.convencion = plano(CONVENCION.read_text(encoding="utf-8"))
 
-    def assert_gmail_y_enviar_prohibidos(self, texto):
-        """Ninguna frase del texto permite `enviar.sh` o el Gmail de «taller» en un encargo."""
+    # La prohibición exacta de cada documento (ORD-POS-200, H3 del SEGUNDO de #431): una frase con «nunca» que no sea
+    # esta, como «nunca dejes de leer el Gmail», no basta.
+    PROHIBICION = {
+        "skill": "Dentro de un encargo nunca lees el Gmail de «taller» ni corres `enviar.sh`",
+        "convención": "nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo",
+        "pm-escribir-api": "si el paquete pide leer el Gmail de «taller» o correr `enviar.sh`, no lo des de alta y dilo",
+    }
+
+    def sin_prohibicion(self, texto, documento):
+        """Las frases que nombran `enviar.sh` o el Gmail de «taller» sin la prohibición exacta del documento; si ninguna
+        los nombra, la ausencia misma es el hallazgo."""
         frases = [f for f in re.split(r"(?<=[.:])\s", texto) if "enviar.sh" in f or "Gmail de «taller»" in f]
-        self.assertTrue(frases)
-        for frase in frases:
-            with self.subTest(frase=frase[:60]):
-                self.assertRegex(frase, r"\bnunca\b|«no ejecutado»|no lo des de alta")
+        return [f for f in frases if self.PROHIBICION[documento] not in f] if frases else ["(no se nombran)"]
+
+    def assert_gmail_y_enviar_prohibidos(self, texto, documento):
+        """Cada frase del texto que nombra `enviar.sh` o el Gmail de «taller» trae la prohibición exacta del documento."""
+        self.assertEqual(self.sin_prohibicion(texto, documento), [])
+
+    def test_la_prohibicion_exige_la_frase_exacta(self):
+        for documento, texto in (("skill", plano(self.texto)), ("convención", self.convencion), ("pm-escribir-api", self.pm)):
+            frase = self.PROHIBICION[documento]
+            for mutada in (frase.replace("nunca", "nunca olvides"), frase.replace("no lo des", "lo das"),
+                           frase.replace("ni corres", "y corres"), frase.replace(" ni `enviar.sh`", " y `enviar.sh`")):
+                if mutada == frase:
+                    continue
+                with self.subTest(documento=documento, mutada=mutada[:50]):
+                    self.assertEqual(self.sin_prohibicion(texto, documento), [])
+                    self.assertNotEqual(self.sin_prohibicion(texto.replace(frase, mutada), documento), [])
+
+    def test_investigacion_es_de_costo_fijo_y_solo_drive_en_las_copias(self):
+        # ORD-POS-200 (H2 del SEGUNDO de #431, ronda 1): la convención y pm-escribir-api lo fijan, con estas palabras.
+        self.assertIn("Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto "
+                      "variable ni `modo: manual`, y la línea 2 solo `Drive «carpeta»`", self.convencion)
+        self.assertIn("Investigación (`eco` o `investigar`, ORD-POS-194): costo fijo, sin `limite_generaciones`, "
+                      "`duracion_max_seg` ni `costo_max_usd` ni línea `modo:`, y la línea 2 solo `Drive «carpeta»`", self.pm)
 
     def test_criterio_1_linea_de_investigacion_sin_interrogacion_y_con_su_ruta(self):
         linea = plano(self.lista.split("\n- Investigación:", 1)[1].split("\n\n", 1)[0])
@@ -626,7 +690,7 @@ class TestInvestigacionYBot(unittest.TestCase):
                       "Dentro de un encargo nunca lees el Gmail de «taller» ni corres `enviar.sh`",
                       "si el encargo lo necesita, «no ejecutado»"):
             self.assertIn(frase, reglas)
-        self.assert_gmail_y_enviar_prohibidos(plano(self.texto))
+        self.assert_gmail_y_enviar_prohibidos(plano(self.texto), "skill")
         self.assertIn("12. Su skill es de «Investigación» y no cumple todo lo de esa línea en «Skills permitidas».",
                       self.texto)
         self.assertIn("Uno de «Investigación» también es de costo fijo.", plano(seccion(self.texto, "Gasto")))
@@ -641,14 +705,14 @@ class TestInvestigacionYBot(unittest.TestCase):
         self.assertIn("La botillería es un cliente externo y su proyecto es `BOT`.", plano(seccion(self.texto, "Botillería")))
 
     def test_criterio_4_convencion_y_pm_dicen_lo_mismo(self):
-        for texto in (self.convencion, self.pm):
-            with self.subTest(documento=texto[:30]):
+        for documento, texto in (("convención", self.convencion), ("pm-escribir-api", self.pm)):
+            with self.subTest(documento=documento):
                 self.assertIn("`BOT`", texto)
                 self.assertNotIn("la botillería va en uno de ellos", texto)
                 self.assertIn("`eco`", texto)
                 self.assertIn("`investigar`", texto)
                 self.assertIn("Drive «carpeta»", texto)
-                self.assert_gmail_y_enviar_prohibidos(texto)
+                self.assert_gmail_y_enviar_prohibidos(texto, documento)
                 self.assertRegex(texto, r"skill: investigar`? .{0,40}entregar_en: Drive «Botillería|"
                                         r"skill: investigar\\nentregar_en: Drive «Botillería")
         self.assertIn("`proyectoId` `BOT`, línea 1 `skill: investigar` y línea 2 "

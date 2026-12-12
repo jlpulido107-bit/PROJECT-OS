@@ -18,12 +18,33 @@ echo '{"id":"POS-099"}' > "$salida"; printf '%s' "${CODIGO_FALSO:-201}"
 TAREA = {"proyectoId": "POS", "titulo": "Tarea de prueba", "tipo": "OPERATIVA", "prioridad": "P2", "criterioTerminado": "Listo"}
 # Encargo de Antigravity conforme a la convención (ORD-POS-180, docs/encargos-antigravity.md). Datos de ejemplo.
 INSTRUCCIONES = "skill: investigar\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar tres proveedores."
-# De costo variable (skill de «Medios»): con «modo: manual» y los tres topes.
+# De costo variable (skill de una categoría marcada «De costo variable»): con «modo: manual» y los tres topes.
 INSTRUCCIONES_VARIABLE = ("skill: image-generator\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
                           "modo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1")
 ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucciones": INSTRUCCIONES}
 # De costo fijo y fuera de «Investigación» (ORD-POS-198: la investigación no lleva topes ni «modo: manual»).
 INSTRUCCIONES_CANVA = "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts."
+
+
+DOC_SKILLS = ROOT / "docs" / "antigravity" / "skill-encargos.md"
+
+
+def categorias_del_documento(texto):
+    """{categoría: (nombres, de costo variable)} del primer bloque de viñetas de «Skills permitidas» (ORD-POS-200)."""
+    seccion = texto.split("\n## Skills permitidas\n", 1)[1].split("\n## ", 1)[0]
+    bloque = "\n- " + seccion.split("\n- ", 1)[1].split("\n\n", 1)[0]
+    categorias = {}
+    for renglon in bloque.split("\n- ")[1:]:
+        renglon = " ".join(renglon.split())
+        nombre, resto = renglon.split(":", 1)
+        categorias[nombre] = (re.findall(r"`([a-z0-9]+(?:[_-][a-z0-9]+)*)`", resto),
+                              bool(re.search(r"(?:^|\. )De costo variable:", resto.strip())))
+    return categorias
+
+
+def nombre_completo(nombre):
+    """Patrón que solo encuentra `nombre` entero: «eco» no aparece dentro de «ecosistema» ni de «eco-x»."""
+    return rf"(?<![A-Za-z0-9_-]){re.escape(nombre)}(?![A-Za-z0-9_-])"
 
 
 class TestPmAlta(unittest.TestCase):
@@ -418,17 +439,20 @@ class TestPmAlta(unittest.TestCase):
 
     def test_lista_blanca_se_lee_del_documento(self):
         # La lista vive en docs/antigravity/skill-encargos.md («Skills permitidas»); el script no la copia.
-        documento = (ROOT / "docs" / "antigravity" / "skill-encargos.md").read_text(encoding="utf-8")
-        seccion = documento.split("\n## Skills permitidas\n", 1)[1].split("\n## ", 1)[0]
-        lista = seccion.split("\n- ", 1)[1].split("\n\n", 1)[0]
-        nombres = re.findall(r"`([a-z0-9]+(?:[_-][a-z0-9]+)*)`", lista)
+        documento = DOC_SKILLS.read_text(encoding="utf-8")
+        # ORD-POS-200: los nombres de costo variable salen del documento (la marca «De costo variable:»), no de una lista
+        # escrita aquí, y se comparan enteros.
+        categorias = categorias_del_documento(documento)
+        nombres = [n for skills, _ in categorias.values() for n in skills]
+        variables = {n for skills, variable in categorias.values() if variable for n in skills}
         self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "image-generator"} <= set(nombres))
+        self.assertTrue(variables)
+        self.assertNotIn("investigar", variables)
         script = SCRIPT.read_text(encoding="utf-8")
         for nombre in nombres:
             with self.subTest(nombre):
-                self.assertNotIn(nombre, script)
-                medios = nombre in ("image-generator", "gemini-api-cli", "gemini-omni-flash-api")
-                resto = INSTRUCCIONES_VARIABLE.split("\n", 2)[2] if medios else "Objetivo: x"
+                self.assertNotRegex(script, nombre_completo(nombre))
+                resto = INSTRUCCIONES_VARIABLE.split("\n", 2)[2] if nombre in variables else "Objetivo: x"
                 datos = {**ENCARGO, "instrucciones": f"skill: {nombre}\nentregar_en: Drive «ECO»\n{resto}"}
                 self.assertEqual(self.ejecutar_json(datos).returncode, 0)
         # Con una copia del script y del documento, lo que cambia en el documento cambia lo que pasa.
@@ -449,6 +473,91 @@ class TestPmAlta(unittest.TestCase):
         r = self.ejecutar_json(ENCARGO, copia)
         self.assertEqual(r.returncode, 2)
         self.assertIn("no se pudo leer la lista blanca", r.stderr)
+        self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
+
+    def test_nombre_completo_no_casa_con_subcadenas(self):
+        self.assertRegex("skill: eco\n", nombre_completo("eco"))
+        for texto in ("ecosistema", "eco-x", "x-eco", "eco_2", "ECO"):
+            with self.subTest(texto):
+                self.assertNotRegex(texto, nombre_completo("eco"))
+
+    def test_ord_pos_200_rechaza_repeticiones(self):
+        # H1 del SEGUNDO de #435: «skill:» o «entregar_en:» repetidos, y un tope repetido con viñeta, sangría o mayúsculas.
+        una_skill = "instrucciones: una sola línea «skill:»; hay más de una"
+        un_destino = "instrucciones: una sola línea «entregar_en:»; hay más de una"
+        costo = "lleva una sola línea «costo_max_usd: <número"
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        casos = {
+            "skill repetida": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nskill: eco"}, una_skill),
+            "skill repetida con viñeta y mayúsculas": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n- SKILL: eco"}, una_skill),
+            "skill repetida con sangría": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n    Skill : investigar"}, una_skill),
+            "entregar_en repetido": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nentregar_en: Drive «ECO»"}, un_destino),
+            "entregar_en con viñeta": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n* Entregar_En: Canva «ECO»"}, un_destino),
+            "entregar_en tras U+200B": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\u200bentregar_en: Drive «ECO»"}, un_destino),
+            "costo con viñeta": (variable("\n- costo_max_usd: 500"), costo),
+            "costo con sangría": (variable("\n   costo_max_usd: 0.5"), costo),
+            "costo en mayúsculas": (variable("\nCOSTO_MAX_USD: 1"), costo),
+            "costo con viñeta •": (variable("\n• costo_max_usd: 1"), costo),
+            "límite con viñeta +": (variable("\n+ limite_generaciones: 9"), "una sola línea «limite_generaciones: <entero"),
+            "duración con viñeta *": (variable("\n* Duracion_Max_Seg: 5"), "una sola línea «duracion_max_seg: <entero"),
+            # Un tope con viñeta también hace de costo variable un encargo de Canva, y no cabe en uno de investigación.
+            "tope con viñeta en Canva": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n- costo_max_usd: 1"},
+                                         "un encargo de costo variable lleva la línea «modo: manual»"),
+            "tope con viñeta en investigación": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n- costo_max_usd: 1"},
+                                                 "una skill de «Investigación» es de costo fijo"),
+        }
+        for nombre, (datos, mensaje) in casos.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(mensaje, r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+        # Lo que cumple pasa igual, con el mismo cuerpo y un requestId: una línea de cada clave, y «skill» o
+        # «entregar_en» en prosa, sin dos puntos tras la clave, no cuentan.
+        for datos in ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: la skill entregar_en Drive es la de arriba."},
+                      variable(""), {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}):
+            with self.subTest(datos["instrucciones"][:40]):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+
+    def test_ord_pos_200_costo_variable_lo_marca_el_documento(self):
+        # H2 del SEGUNDO de #435: renombrar «Medios» no vuelve de costo fijo a sus skills; sin la marca, nada pasa.
+        documento = DOC_SKILLS.read_text(encoding="utf-8")
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("Medios", script)
+        copia = self.tmp / "copia"
+        (copia / "scripts").mkdir(parents=True)
+        (copia / "docs" / "antigravity").mkdir(parents=True)
+        (copia / "scripts" / "pm-alta.sh").write_text(script)
+        doc = copia / "docs" / "antigravity" / "skill-encargos.md"
+        sin_topes = {**ENCARGO, "instrucciones": "skill: image-generator\nentregar_en: Drive «ECO»\nObjetivo: x"}
+        con_topes = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
+        renombrado = documento.replace("\n- Medios: ", "\n- Generativos: ")
+        self.assertNotEqual(renombrado, documento)
+        doc.write_text(renombrado)
+        self.assertEqual(categorias_del_documento(renombrado)["Generativos"][1], True)
+        r = self.ejecutar_json(sin_topes, copia)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("un encargo de costo variable lleva la línea «modo: manual»", r.stderr)
+        self.assertEqual(self.ejecutar_json(con_topes, copia).returncode, 0)
+        # La marca, en otra categoría, cambia qué es de costo variable.
+        movido = documento.replace(" De costo variable: usan la API de\n  Gemini.", "").replace(
+            "`canva-template-autofill-setup` ❓.", "`canva-template-autofill-setup` ❓. De costo variable: prueba.")
+        self.assertNotIn("De costo variable: usan", movido)
+        doc.write_text(movido)
+        self.assertEqual(self.ejecutar_json(sin_topes, copia).returncode, 0)
+        r = self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("lleva la línea «modo: manual»", r.stderr)
+        # Sin ninguna marca, todo encargo se rechaza; una tarea que no es encargo pasa.
+        doc.write_text(documento.replace("De costo variable:", "Usan la API de Gemini:"))
+        r = self.ejecutar_json(ENCARGO, copia)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("qué categoría es «De costo variable»", r.stderr)
         self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
 
     def test_encargo_de_antigravity_informa_todas_las_faltas_a_la_vez(self):

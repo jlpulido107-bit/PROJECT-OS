@@ -95,7 +95,7 @@ https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/migracion-ordenes-c
 - **Fuera de alcance.** Lo que no se toca.
 - **Cómo probar.** Comandos exactos.
 - **Riesgo.** Clasifícalo con la
-  [política de revisión por riesgo (DEC-POS-003 y DEC-POS-008)](https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)
+  [política de revisión por riesgo (DEC-POS-003 y DEC-POS-008)](https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)
   y di qué revisión requiere:
   - `BAJO`: revisor Claude a ciegas con modelo distinto al que implementó. Si es solo documentación, no hay revisor
     automático.
@@ -104,7 +104,7 @@ https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/migracion-ordenes-c
   - `ALTO` (DEC-POS-014): código que cambie en tiempo de ejecución la autorización o los permisos de agentes, la
     escritura en la hoja o datos clínicos. Los cambios solo de documentación o skills sobre esos temas son `MEDIO`
     con doble revisor. Nunca reclasifiques un ALTO como `MEDIO`: propón la descomposición
-    ([carril ALTO](https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003)):
+    ([carril ALTO](https://github.com/jlpulido107-bit/PROJECT-OS/blob/main/docs/delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008)):
     1. la orden `MEDIO` con su mecanismo **inerte por defecto** (apagado mientras falte una bandera, variable o
        secreto que solo pone el propietario) y un criterio que pruebe que con la configuración actual nada cambia;
     2. el paso de activación del propietario con su script (comandos exactos, comprobación y cómo revertir), que

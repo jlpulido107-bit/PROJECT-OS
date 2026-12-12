@@ -26,7 +26,7 @@ Sistema de dirección y seguimiento de los proyectos del propietario (fuente: pe
 | 2026-10-13 | Página `/estado` desplegada (revisión `00002-58z`) | [Registro](estado-produccion-v1-7-2026-10-13.md) |
 | 2026-10-16 | DEC-POS-001: ChatGPT dirige y supervisa las entregas (sustituida en el reparto por DEC-POS-002) | [Delegación](delegacion-codex.md) |
 | 2026-10-16 | DEC-POS-002: Claude planea, implementa, revisa y corrige en sesiones separadas; ChatGPT es auditor externo | [`AGENTS.md`](../AGENTS.md) |
-| 2026-10-16 | DEC-POS-003: la revisión se gradúa por riesgo | [Política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003) |
+| 2026-10-16 | DEC-POS-003: la revisión se gradúa por riesgo | [Política](delegacion-codex.md#política-de-revisión-por-riesgo-dec-pos-003-vigente-con-dec-pos-008) |
 | 2026-10-16 | DEC-POS-004: persistencia de la supervisión (D1 a D3), decidida y no implementada | [Migración](migracion-supervision.md) |
 | 2026-10-16 | DEC-POS-005: el PM solo escribe en la hoja por la API del dashboard (tareas, decisiones PENDIENTE, órdenes BORRADOR) | Pestaña DECISIONES |
 | 2026-10-16 | DEC-POS-006: interina hasta O5b; el PM escribe con el conector de Sheets, con la skill `pm-escribir-hoja` y tras el «sí» del propietario | Pestaña DECISIONES |
