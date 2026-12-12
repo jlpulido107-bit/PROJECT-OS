@@ -420,6 +420,9 @@ parecen decir algo distinto, manda este texto, y sobre ambos, la decisión en DE
   se mezcla con otros proyectos, no lleva datos personales y no se comparte fuera. Gemini o Antigravity solo generan
   bocetos, investigación y borradores con prompts del Director: no publican, no escriben en hojas ni repos ni reciben
   datos personales o confidenciales; lo generado es boceto, no arte final.
+  - Enmienda: DEC-POS-054 (APROBADA; ORD-POS-191): a Antigravity solo se le pide trabajo por encargo, como tarea de
+    TAREAS con responsable «Antigravity», con la lista blanca y los topes de
+    [`skill-encargos.md`](antigravity/skill-encargos.md); ya no trabaja con prompts sueltos del Director.
 - Revisión sin «sí» por ronda, **DEC-POS-033 APROBADA** (enmienda de DEC-POS-011): lanzar PRIMERO, DELTA, SEGUNDO y
   corrector de una orden BAJO o MEDIO en PR_ABIERTO queda autorizado de forma permanente; el PM no pide «sí», siempre
   sobre el head actual y con máximo 2 rondas de corrección. El «sí» para aprobar y enviar también vale si el

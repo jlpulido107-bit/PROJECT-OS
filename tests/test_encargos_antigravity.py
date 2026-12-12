@@ -34,10 +34,11 @@ def plano(texto):
 
 
 def importes_en_dolares(texto):
-    """Cada importe en dólares, en cualquier notación: «US$ N», «$N», «N USD», «N dólares» (ORD-POS-193)."""
+    """Cada importe en dólares, en cualquier notación: «US$ N», «$N», «USD N», «N USD», «N dólares» o «dolares» y
+    «N dls» (ORD-POS-193 y 195)."""
     numero = r"(\d+(?:[.,]\d+)?)"
-    return [a or b for a, b in re.findall(rf"(?:US)?\$ ?{numero}|{numero} ?(?:USD|US\$|dólar(?:es)?)(?![\w])",
-                                          texto, re.I)]
+    return [a or b for a, b in re.findall(rf"(?:US\$|\$|(?<![\w])USD) ?{numero}"
+                                          rf"|{numero} ?(?:USD|US\$|d[oó]lar(?:es)?|dls)(?![\w])", texto, re.I)]
 
 
 def lista_blanca(texto):
@@ -389,7 +390,11 @@ class TestSkillEncargosDec054(unittest.TestCase):
     def test_importes_en_cualquier_notacion(self):
         for texto, esperado in (("US$ 20", ["20"]), ("US$20.5", ["20.5"]), ("$ 30", ["30"]), ("50 USD", ["50"]),
                                 ("50usd", ["50"]), ("30 dólares", ["30"]), ("1 dólar", ["1"]), ("2 USD$", ["2"]),
-                                ("`costo_max_usd: 1`", []), ("$(cmd) ${VAR}", [])):
+                                ("`costo_max_usd: 1`", []), ("$(cmd) ${VAR}", []),
+                                # ORD-POS-195: notaciones que el SEGUNDO de 193 vio pasar.
+                                ("USD 50", ["50"]), ("usd50", ["50"]), ("50 dolares", ["50"]), ("50 dólares", ["50"]),
+                                ("50 dls", ["50"]), ("50dls.", ["50"]), ("$50", ["50"]), ("costo_max_usd 5", []),
+                                ("50 dlsx", [])):
             with self.subTest(texto=texto):
                 self.assertEqual(importes_en_dolares(texto), esperado)
 

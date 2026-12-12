@@ -55,7 +55,38 @@ def docs_documents(docs):
     return documents
 
 
+def agent_documents(root):
+    """Instrucciones de agentes fuera de docs/ (ORD-POS-195): AGENTS.md, CLAUDE.md y .claude/skills/*/SKILL.md."""
+    documents = [root / name for name in ("AGENTS.md", "CLAUDE.md") if (root / name).is_file()]
+    return documents + sorted((root / ".claude" / "skills").glob("*/SKILL.md"))
+
+
 class TestDocsLinks(unittest.TestCase):
+    def test_agent_instruction_links(self):
+        documents = agent_documents(ROOT)
+        nombres = [doc.relative_to(ROOT).as_posix() for doc in documents]
+        for esperado in ("AGENTS.md", "CLAUDE.md", ".claude/skills/ejecutar-orden/SKILL.md"):
+            self.assertIn(esperado, nombres)
+        broken = [
+            f"{doc.relative_to(ROOT).as_posix()}:{line}: {destination}"
+            for doc in documents
+            for line, destination in broken_links(doc)
+        ]
+        self.assertEqual(broken, [], "Enlaces relativos rotos:\n" + "\n".join(broken))
+
+    def test_agent_documents_finds_root_files_and_skills(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".claude" / "skills" / "una").mkdir(parents=True)
+            (root / ".claude" / "skills" / "una" / "SKILL.md").write_text("[Roto](falta.md)\n", encoding="utf-8")
+            (root / ".claude" / "skills" / "una" / "otra.md").write_text("[Roto](falta.md)\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("[Bien](CLAUDE.md)\n[Roto](docs/falta.md)\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            documentos = agent_documents(root)
+            self.assertEqual([d.relative_to(root).as_posix() for d in documentos],
+                             ["AGENTS.md", "CLAUDE.md", ".claude/skills/una/SKILL.md"])
+            self.assertEqual([broken_links(d) for d in documentos], [[(2, "docs/falta.md")], [], [(1, "falta.md")]])
+
     def test_docs_links(self):
         documents = docs_documents(ROOT / "docs")
         self.assertTrue(documents, "No se encontraron documentos en docs/")
