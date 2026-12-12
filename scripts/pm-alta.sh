@@ -45,7 +45,12 @@ else
   # se lee de docs/antigravity/skill-encargos.md, sección «Skills permitidas» (su primera lista: «- Categoría: `skill`, …»),
   # nunca se copia aquí; si no se puede leer, queda vacía y todo encargo se rechaza. «Medios» es la categoría de costo
   # variable (usa la API de Gemini, sección «Gasto» de la skill).
+  # ORD-POS-198: también caracteres de formato invisibles (Unicode Cf, que la API no quita), un solo `modo: manual`,
+  # botillería con BOT y al revés, «Investigación» solo en Drive y de costo fijo, topes acotados y destino sin `/` ni
+  # `..`. El tope mensual se lee de la misma skill (primer «US$ <n>» de la sección «Gasto»); si no se puede leer, todo
+  # encargo de costo variable se rechaza.
   if [ "$tipo" = tareas ]; then
+    skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
     permitidas=$(jq -Rsc '
       split("\n")
       | (index(["## Skills permitidas"]) // error("sin sección")) as $s | .[$s+1:]
@@ -55,44 +60,84 @@ else
       | reduce .[] as $l ([]; if ($l | startswith("- ")) then . + [$l[2:]] else .[-1] += " " + ($l | ltrimstr("  ")) end)
       | map(capture("^(?<cat>[^:]+):(?<resto>.*)$")
           | {(.cat): [.resto | scan("`([a-z0-9]+(?:[_-][a-z0-9]+)*)`")[0]]}) | add // {}
-    ' "$(dirname "$0")/../docs/antigravity/skill-encargos.md" 2>/dev/null) || permitidas='{}'
-    fuera=$(jq -r --argjson lista "$permitidas" '
+    ' "$skill_doc" 2>/dev/null) || permitidas='{}'
+    tope_mes=$(jq -Rsc '(split("\n## Gasto\n")[1] // error("sin sección")) | split("\n## ")[0]
+      | [scan("US\\$ ([0-9]+(?:\\.[0-9]+)?)")[0]][0] // error("sin tope") | tonumber' "$skill_doc" 2>/dev/null) || tope_mes=null
+    fuera=$(jq -r --argjson lista "$permitidas" --argjson tope_mes "$tope_mes" '
       def limpio: gsub("\r\n?"; "\n") | gsub("\t"; " ")
         | explode | map(select(. == 10 or (. > 31 and (. < 127 or . > 159) and . != 8232 and . != 8233))) | implode
         | sub("\\A\\s+"; "");
+      def visible: gsub("\\p{Cf}"; "");
       def lineas($k): .[$k] | if type == "string" then limpio | split("\n") else [] end;
       lineas("instrucciones") as $i
       | [lineas("descripcion")[] | select(test("^\\s*origen\\s*:"; "i"))] as $o
-      | select((.responsable | type == "string" and (limpio | test("antigravity"; "i")))
-          or ($i[0:2] | any(test("^\\s*(skill|entregar_en)\\s*:"; "i"))))
+      | ($i[0] // "" | ltrimstr("skill: ")) as $skill
+      # Sin forma válida, $destino es null (capture no da nada y `first` de [] es null).
+      | ([$i[1] // "" | capture("^entregar_en: (?<sitio>Canva|Figma|Drive) «(?<ruta>[^«»]*[^«»\\s][^«»]*)»\\s*$")] | first) as $destino
+      | ($i[2:]) as $p
+      | ["limite_generaciones", "duracion_max_seg", "costo_max_usd"] as $topes
+      | ($p | any(test("^\\s*(limite_generaciones|duracion_max_seg|costo_max_usd)\\s*:"; "i"))) as $con_topes
+      | ($skill | IN($lista["Investigación"] // [] | .[])) as $investigacion
+      # Un carácter Cf no oculta un encargo: «Anti\u200bgravity» o «\u200bskill:» también son encargos.
+      | select((.responsable | type == "string" and (limpio | visible | test("antigravity"; "i")))
+          or ($i[0:2] | map(visible) | any(test("^\\s*(skill|entregar_en)\\s*:"; "i"))))
       | (if .responsable == "Antigravity" then empty else "responsable: debe ser exactamente «Antigravity»" end),
         (if (.proyectoId | IN("ECO", "DEV", "POS", "BOT")) then empty
           else "proyectoId: ECO, DEV, POS o BOT, en MAYÚSCULAS; nunca SIG" end),
+        (("responsable", "proyectoId", "instrucciones") as $k
+          | if (.[$k] | type == "string" and test("\\p{Cf}"))
+            then "\($k): lleva caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF); quítalos" else empty end),
         (("horasEstimadas", "fechaPlan") as $k
           | if .[$k] == null or .[$k] == "" then empty else "\($k): un encargo va sin horas ni fecha de plan" end),
         (if $lista == {} then "no se pudo leer la lista blanca de docs/antigravity/skill-encargos.md («Skills permitidas»)"
           else empty end),
         (if ($i[0] // "" | test("^skill: [a-z0-9]+([_-][a-z0-9]+)*$")) then
-          (if ($i[0][7:] | IN($lista[][])) then empty
-            else "instrucciones: la skill «\($i[0][7:])» no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)" end)
+          (if ($skill | IN($lista[][])) then empty
+            else "instrucciones: la skill «\($skill)» no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)" end)
           else "instrucciones: la línea 1 debe ser «skill: <nombre>» (minúsculas, números y guiones; sin ruta)" end),
         (if ($i[1] // "" | test("^entregar_en: \\S")) | not
           then "instrucciones: la línea 2 debe ser «entregar_en: <destino>»"
-          elif ($i[1] | test("^entregar_en: (Canva|Figma|Drive) «[^«»]*[^«»\\s][^«»]*»\\s*$")) then empty
-          else "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»" end),
-        # Costo variable: skill de «Medios» o alguno de los tres parámetros en la línea 3 o después.
-        ($i[2:] as $p | ["limite_generaciones", "duracion_max_seg", "costo_max_usd"] as $topes
-          | if ($i[0] // "" | ltrimstr("skill: ") | IN($lista.Medios // [] | .[]))
-              or ($p | any(test("^\\s*(limite_generaciones|duracion_max_seg|costo_max_usd)\\s*:"; "i")))
-            then (if ($p | any(test("^\\s*modo: manual\\s*$"))) then empty
-                  else "instrucciones: un encargo de costo variable lleva la línea «modo: manual»" end),
-                 ($topes[] as $k
-                  | [$p[] | select(test("^\\s*\($k)\\s*:"; "i"))] as $v
-                  | if ($v | length) == 1 and ($v[0] | test("^\\s*\($k): [0-9]+(\\.[0-9]+)?\\s*$"))
-                       and ($v[0] | capture(": (?<n>[0-9.]+)").n | tonumber > 0)
-                    then empty
-                    else "instrucciones: un encargo de costo variable lleva una sola línea «\($k): <número mayor que cero>»" end)
+          elif $destino == null then "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»"
+          elif ($destino.ruta | test("/|\\.\\."))
+          then "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
+          else empty end),
+        # Botillería: proyecto BOT y destino «Botillería…» van juntos (skill-encargos.md, sección «Botillería»).
+        (if $destino == null then empty
+          elif .proyectoId == "BOT" and ($destino.ruta | test("^Botiller(í|i\\x{301})a") | not)
+          then "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"
+          elif .proyectoId != "BOT" and ($destino.ruta | test("^\\s*botiller"; "i"))
+          then "proyectoId: un destino «Botillería…» es solo de BOT"
+          else empty end),
+        # «Investigación»: costo fijo, solo Drive y sin modo manual (skill-encargos.md, «Skills permitidas»).
+        (if $investigacion then
+          (if $destino != null and $destino.sitio != "Drive"
+            then "instrucciones: una skill de «Investigación» solo entrega en Drive «carpeta»" else empty end),
+          (if $con_topes then "instrucciones: una skill de «Investigación» es de costo fijo: sin limite_generaciones, duracion_max_seg ni costo_max_usd"
             else empty end),
+          (if ($p | any(test("^\\s*modo\\s*:"; "i")))
+            then "instrucciones: una skill de «Investigación» no lleva «modo: manual»" else empty end)
+          else empty end),
+        # Una sola línea «modo:», y solo «modo: manual».
+        (if $investigacion then empty
+          else [$p[] | select(test("^\\s*modo\\s*:"; "i"))] as $m
+            | if ($m | length) > 1 or ($m | any(test("^\\s*modo: manual\\s*$") | not))
+              then "instrucciones: a lo sumo una línea de modo, y solo «modo: manual»" else empty end end),
+        # Costo variable: skill de «Medios» o alguno de los tres parámetros en la línea 3 o después.
+        (if ($investigacion | not) and (($skill | IN($lista.Medios // [] | .[])) or $con_topes)
+          then (if ($p | any(test("^\\s*modo: manual\\s*$"))) then empty
+                else "instrucciones: un encargo de costo variable lleva la línea «modo: manual»" end),
+               (if $tope_mes == null then "no se pudo leer el tope mensual de docs/antigravity/skill-encargos.md («Gasto»)" else empty end),
+               ($topes[] as $k
+                | [$p[] | select(test("^\\s*\($k)\\s*:"; "i"))] as $v
+                | (if $k == "costo_max_usd" then "[0-9]+(\\.[0-9]+)?" else "[0-9]+" end) as $num
+                | if ($v | length) == 1 and ($v[0] | test("^\\s*\($k): \($num)\\s*$"))
+                     and ($v[0] | capture(": (?<n>[0-9.]+)").n | tonumber | . > 0
+                          and ($k != "costo_max_usd" or ($tope_mes != null and . <= $tope_mes)))
+                  then empty
+                  elif $k == "costo_max_usd"
+                  then "instrucciones: un encargo de costo variable lleva una sola línea «costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ \($tope_mes // "?")>»"
+                  else "instrucciones: un encargo de costo variable lleva una sola línea «\($k): <entero mayor que cero>»" end)
+          else empty end),
         (if ($o | length) > 1 or ($o | any(test("^Origen: \\S") | not)) then "descripcion: una sola línea «Origen: <entrega>»"
           else empty end)
     ' "$archivo")

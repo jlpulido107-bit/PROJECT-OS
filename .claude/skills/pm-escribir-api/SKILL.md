@@ -103,21 +103,26 @@ Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigrav
   [`skill-encargos.md`](../../../docs/antigravity/skill-encargos.md#skills-permitidas). Si no está, muéstraselo al
   propietario antes del «sí»: Antigravity la rechazaría.
 - Investigación (`eco` o `investigar`, ORD-POS-194): costo fijo, sin `limite_generaciones`, `duracion_max_seg` ni
-  `costo_max_usd`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: si el paquete pide
+  `costo_max_usd` ni línea `modo:`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: si el paquete pide
   leer el Gmail de «taller» o correr `enviar.sh`, no lo des de alta y dilo. Ejemplo de BOT: `proyectoId` `BOT`,
   línea 1 `skill: investigar` y línea 2 `entregar_en: Drive «Botillería > Para revisar»`.
 - Costo variable: si la skill es de «Medios» en esa lista o el encargo trae alguno de `limite_generaciones`,
-  `duracion_max_seg` o `costo_max_usd`, el alta trae los tres, con números mayores que cero, y la línea `modo: manual`.
-  Si falta algo, no lo des de alta y dilo. Tú no estimas el costo, no pones ni cambias el tope mensual y no tocas
+  `duracion_max_seg` o `costo_max_usd`, el alta trae los tres, con números mayores que cero, y la línea `modo: manual`
+  (ORD-POS-198: `limite_generaciones` y `duracion_max_seg`, enteros; `costo_max_usd`, no mayor que el tope mensual de
+  la sección «Gasto» de `skill-encargos.md`). Si falta algo, no lo des de alta y dilo. Tú no estimas el costo, no pones ni cambias el tope mensual y no tocas
   llaves: eso es de Antigravity y del propietario.
 - `descripcion`: si el encargo sale de una entrega de Antigravity, lleva una línea propia `Origen: <entrega>`. Si el
   paquete no dice de qué entrega sale, pregunta; no la inventes.
 - `scripts/pm-alta.sh` comprueba la forma (responsable, proyecto `ECO`, `DEV`, `POS` o `BOT`, horas, fecha de plan,
   las dos líneas, el destino `Canva «…»`, `Figma «…»` o `Drive «…»`, la skill en la lista blanca, que lee de
   `skill-encargos.md`, `modo: manual` y los tres topes mayores que cero si es de costo variable, y `Origen:` si viene;
-  ORD-POS-196) y, si algo falla, sale con 2 y la lista de faltas sin mandar nada. Corrige el JSON y vuelve a correrlo; si el
-  arreglo cambia lo que aprobó el propietario (otro proyecto, otra skill, otro destino, quitar horas), muéstraselo de
-  nuevo antes.
+  ORD-POS-196). Desde ORD-POS-198 rechaza también caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF)
+  en `responsable`, `proyectoId` e `instrucciones`; más de una línea `modo:` o un modo que no sea `manual`; `BOT` sin
+  destino «Botillería…» y un destino «Botillería…» fuera de `BOT`; investigación fuera de `Drive «…»`, con topes o con
+  `modo:`; topes fuera de rango; y `/`, `..` o una URL entre las comillas del destino (las subcarpetas van con « > »).
+  Si algo falla, sale con 2 y la lista de faltas sin mandar nada. Corrige el JSON y vuelve a correrlo; si el arreglo
+  cambia lo que aprobó el propietario (otro proyecto, otra skill, otro destino, quitar horas), muéstraselo de nuevo
+  antes.
 - Que los parámetros sean solo parámetros y que no falte `Origen:` lo revisas tú con el propietario antes del «sí»:
   después no puedes editar `responsable` ni `instrucciones` (403), y lo que salga mal lo corrige el propietario.
 - Un 422 `instrucciones-sin-columna` significa que no hay encargo: no quites las instrucciones; detente y dilo.
