@@ -317,6 +317,13 @@ class TestSkillEncargosDec054(unittest.TestCase):
                          "POS/referencia/antigravity/investigar/SKILL.md"]
         self.assertEqual([n for n, _ in nombres], esperadas + investigacion)
         self.assertEqual([n for n, marca in nombres if not marca], investigacion)
+        # Toda la sección, no solo el bloque de viñetas: sus nombres entre comillas invertidas forman un conjunto
+        # cerrado. Fuera de las skills solo caben las dos rutas y los literales de las reglas (el destino `Drive «…»` y
+        # `enviar.sh`); una skill añadida en otra viñeta, en un párrafo tras la lista o al final de la sección hace
+        # fallar la prueba (ORD-POS-194, H1 del SEGUNDO sobre e28c9d4).
+        no_skills = {"POS/referencia/antigravity/eco/SKILL.md", "POS/referencia/antigravity/investigar/SKILL.md",
+                     "Drive «…»", "enviar.sh"}
+        self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)), set(esperadas) | {"eco", "investigar"} | no_skills)
         # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
         self.assertEqual(re.findall(r"^- ([^\s:`]+):", cuerpo, re.M), ["Canva", "Figma", "Medios", "Investigación"])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
