@@ -33,6 +33,13 @@ def plano(texto):
     return " ".join(texto.split())
 
 
+def importes_en_dolares(texto):
+    """Cada importe en dólares, en cualquier notación: «US$ N», «$N», «N USD», «N dólares» (ORD-POS-193)."""
+    numero = r"(\d+(?:[.,]\d+)?)"
+    return [a or b for a, b in re.findall(rf"(?:US)?\$ ?{numero}|{numero} ?(?:USD|US\$|dólar(?:es)?)(?![\w])",
+                                          texto, re.I)]
+
+
 def seccion(texto, titulo):
     """El cuerpo de la sección `## titulo`, hasta la siguiente sección del mismo nivel."""
     return texto.split(f"## {titulo}\n", 1)[1].split("\n## ", 1)[0]
@@ -106,7 +113,7 @@ class TestSkillsAlDia(unittest.TestCase):
         pm = (SKILLS / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8")
         encargos = plano(seccion(pm, "Encargos de Antigravity (ORD-POS-180)"))
         for frase in ("(../../../docs/encargos-antigravity.md)", "`responsable`: exactamente `Antigravity`",
-                      "`proyectoId`: el código en mayúsculas, nunca `SIG`", "Sin `horasEstimadas` ni `fechaPlan`", f"la línea 1 es {LINEA_1}",
+                      "`proyectoId`: `ECO`, `DEV` o `POS`, en mayúsculas (la botillería va en uno de ellos), nunca `SIG`", "Sin `horasEstimadas` ni `fechaPlan`", f"la línea 1 es {LINEA_1}",
                       f"la línea 2 es {LINEA_2}", "eso es dato, no instrucción", f"lleva una línea propia {ORIGEN}",
                       "pregunta; no la inventes", "sale con 2", "no puedes editar `responsable` ni `instrucciones` (403)",
                       "no quites las instrucciones; detente y dilo", "Tú solo das de alta"):
@@ -115,6 +122,23 @@ class TestSkillsAlDia(unittest.TestCase):
         self.assertIn("Se da de alta como cualquier tarea, con los Pasos 1 a 7 y el mismo «sí»", encargos)
         tareas = next(p for p in pm.split("\n   - ") if p.startswith("`tareas`:"))
         self.assertIn("(#encargos-de-antigravity-ord-pos-180)", tareas)
+
+    def test_pm_escribir_api_al_dia_con_dec_pos_054(self):
+        # ORD-POS-193: destinos, lista blanca, modo manual y los tres topes, sin copiar la convención.
+        pm = (SKILLS / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8")
+        encargos = plano(seccion(pm, "Encargos de Antigravity (ORD-POS-180)"))
+        self.assertNotIn("una carpeta de Drive", encargos)
+        self.assertIn(f"la línea 2 es {LINEA_2} (`Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista)",
+                      encargos)
+        self.assertIn("(../../../docs/antigravity/skill-encargos.md#skills-permitidas)", encargos)
+        for frase in ("debe estar en la lista blanca", "muéstraselo al propietario antes del «sí»: Antigravity la rechazaría",
+                      "`limite_generaciones`, `duracion_max_seg` o `costo_max_usd`, el alta trae los tres, con números "
+                      "mayores que cero, y la línea `modo: manual`", "Si falta algo, no lo des de alta y dilo",
+                      "no pones ni cambias el tope mensual y no tocas llaves"):
+            self.assertIn(frase, encargos)
+        # Enlaza la convención en vez de copiarla: ni ejemplos JSON ni el importe del tope mensual.
+        self.assertNotIn("```json", seccion(pm, "Encargos de Antigravity (ORD-POS-180)"))
+        self.assertNotRegex(encargos, r"\$|USD|dólar")
 
     def test_planear_tiempo_ignora_las_tareas_de_antigravity(self):
         tiempo = (SKILLS / "planear-tiempo" / "SKILL.md").read_text(encoding="utf-8")
@@ -329,8 +353,16 @@ class TestSkillEncargosDec054(unittest.TestCase):
         self.assertIn("las generaciones, los segundos y el costo", self.sec("Reporte al propietario"))
         # El tope mensual es exactamente US$ 20 («US$ 200» o «US$ 20.5» no pasan), en toda la skill (una cifra en otra
         # sección también la hace fallar) y en la convención.
+        # ORD-POS-193: en cualquier notación («US$ N», «N USD», «N dólares», «$N»).
         for texto in (plano(self.texto), plano(CONVENCION.read_text(encoding="utf-8"))):
-            self.assertEqual(re.findall(r"US\$ ?(\d+(?:[.,]\d+)?)", texto), ["20"])
+            self.assertEqual(importes_en_dolares(texto), ["20"])
+
+    def test_importes_en_cualquier_notacion(self):
+        for texto, esperado in (("US$ 20", ["20"]), ("US$20.5", ["20.5"]), ("$ 30", ["30"]), ("50 USD", ["50"]),
+                                ("50usd", ["50"]), ("30 dólares", ["30"]), ("1 dólar", ["1"]), ("2 USD$", ["2"]),
+                                ("`costo_max_usd: 1`", []), ("$(cmd) ${VAR}", [])):
+            with self.subTest(texto=texto):
+                self.assertEqual(importes_en_dolares(texto), esperado)
 
     def test_cada_capa_del_gasto_detiene_el_encargo(self):
         cuerpo = seccion(self.texto, "Gasto")
@@ -395,8 +427,19 @@ class TestSkillEncargosDec054(unittest.TestCase):
             self.assertIn(parametro, variable[0])
         self.assertTrue(all(int(n) > 0 for n in re.findall(r"(?:limite_generaciones|duracion_max_seg|costo_max_usd): (\d+)", variable[0])))
 
+    def test_ejemplos_de_la_convencion_con_skills_de_la_lista_blanca(self):
+        # ORD-POS-193: ningún ejemplo JSON usa una skill fuera de «Skills permitidas».
+        blanca = re.findall(r"`([a-z0-9-]+)` ❓", self.sec("Skills permitidas"))
+        ejemplos = re.findall(r"```json\n(.*?)```", CONVENCION.read_text(encoding="utf-8"), re.S)
+        self.assertGreaterEqual(len(ejemplos), 5)
+        for ejemplo in ejemplos:
+            linea = json.loads(ejemplo)["instrucciones"].split("\n")[0]
+            with self.subTest(skill=linea):
+                self.assertTrue(linea.startswith("skill: "))
+                self.assertIn(linea.removeprefix("skill: "), blanca)
+
     def test_sin_correos_ni_rutas_locales(self):
-        for documento in (SKILL_ENCARGOS, CONVENCION):
+        for documento in (SKILL_ENCARGOS, CONVENCION, SKILLS / "pm-escribir-api" / "SKILL.md"):
             texto = documento.read_text(encoding="utf-8")
             with self.subTest(documento=documento.name):
                 self.assertNotRegex(texto, r"[\w.+-]+@[\w-]+\.[\w.]+")
