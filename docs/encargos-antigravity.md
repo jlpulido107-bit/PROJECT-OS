@@ -21,9 +21,9 @@ apagada por defecto.
 | `instrucciones`, línea 1 | `skill: <nombre>`, el nombre de una skill de Antigravity: minúsculas, números y guiones (medio o bajo), sin ruta ni extensión | Dice qué procedimiento sigue |
 | `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191). El separador de subcarpetas es «>», con un espacio a cada lado: `Drive «Marketing > Para revisar»` (ORD-POS-197) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
-| `instrucciones`, `modo: manual` | Una línea de parámetros. Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria | Solo corre en una corrida manual; uno de costo variable, solo si el propietario nombra su ID en la conversación (ORD-POS-197) |
-| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini: `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`, números mayores que cero | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de cada entrega) los revisa la skill |
-| `instrucciones`, investigación | Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto variable, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo | Investigar no gasta, no lee correo ni manda filas a RADAROS |
+| `instrucciones`, `modo: manual` | Una línea de parámetros, y una sola: ningún otro valor de `modo:` (ORD-POS-198). Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria; uno de investigación no la lleva | Solo corre en una corrida manual; uno de costo variable, solo si el propietario nombra su ID en la conversación (ORD-POS-197) |
+| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini: `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198) | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de cada entrega) los revisa la skill |
+| `instrucciones`, investigación | Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto variable ni `modo: manual`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo | Investigar no gasta, no lee correo ni manda filas a RADAROS |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una | Deja el rastro de dónde salió |
 
 Una **entrega** es lo que Antigravity deja en `entregar_en` al terminar un encargo. En `Origen:` va lo que la
@@ -153,6 +153,23 @@ rechaza lo que Antigravity no ejecutaría:
   `duracion_max_seg` o `costo_max_usd` en la línea 3 o después) y le falta la línea `modo: manual`, o alguno de los
   tres parámetros no está una sola vez como `<parámetro>: <número mayor que cero>`.
 
+Desde ORD-POS-198 ([issue #440](https://github.com/jlpulido107-bit/PROJECT-OS/issues/440)) rechaza además lo que la
+simulación del alta dejó pasar:
+
+- caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF) en `responsable`, `proyectoId` o
+  `instrucciones`: la API no los quita y pueden esconder una línea, como un segundo `costo_max_usd`. Al decidir si una
+  tarea es un encargo los ignora, así que tampoco esconden a Antigravity ni a `skill:`;
+- más de una línea `modo:`, o una con un valor que no sea `manual`;
+- un encargo de `BOT` cuyo destino no empieza por «Botillería», o un destino que empieza por «Botillería» (con
+  cualquier combinación de mayúsculas) en otro proyecto;
+- una skill de «Investigación» (`eco` o `investigar`, leídas de la lista blanca) con un destino que no es
+  `Drive «…»`, con alguno de los tres parámetros del gasto o con una línea `modo:`;
+- `limite_generaciones` o `duracion_max_seg` que no sean enteros mayores que cero, y un `costo_max_usd` que pase del
+  tope mensual. El tope no se copia en el script: lo lee del primer «US$ <n>» de la sección «Gasto» de
+  [`antigravity/skill-encargos.md`](antigravity/skill-encargos.md). Si no lo puede leer, rechaza todo
+  encargo de costo variable;
+- `/`, `..` o una URL (`://`) entre las comillas «» del destino: las subcarpetas van con « > ».
+
 Para leer lo mismo que quedará en la hoja, antes de contar las líneas limpia el texto como lo hace la API al guardar:
 `\r`, tabuladores, caracteres de control y espacios del principio. Y pide el proyecto ya en mayúsculas porque la API lo
 pasa a mayúsculas, y así `sig` no se cuela.
@@ -165,8 +182,8 @@ Límites conocidos:
   quien arma el paquete.
 - El script no sabe qué skills tiene Antigravity en «taller»: uno de la lista blanca que no exista ahí lo rechaza
   Antigravity.
-- El script no comprueba las reglas de la botillería ni las de investigación (`eco` e `investigar` solo en
-  `Drive «…»` y sin parámetros de gasto), ni que el destino exista: las comprueba la skill.
+- El script no sabe si el destino existe, ni si un encargo habla de la botillería en el título, la descripción o los
+  parámetros sin ser de `BOT`: los comprueba la skill.
 - Los encargos necesitan la columna `INSTRUCCIONES` de `TAREAS` ([migración](migracion-instrucciones.md)). Sin ella la
   API responde 422 `instrucciones-sin-columna` y no hay encargo. **Hipótesis:** no verifiqué si la hoja real ya la tiene.
 - La ruta de lectura de Antigravity (ORD-POS-185,

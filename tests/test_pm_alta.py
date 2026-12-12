@@ -22,6 +22,8 @@ INSTRUCCIONES = "skill: investigar\nentregar_en: Drive «ECO > Para revisar»\nO
 INSTRUCCIONES_VARIABLE = ("skill: image-generator\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
                           "modo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1")
 ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucciones": INSTRUCCIONES}
+# De costo fijo y fuera de «Investigación» (ORD-POS-198: la investigación no lleva topes ni «modo: manual»).
+INSTRUCCIONES_CANVA = "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts."
 
 
 class TestPmAlta(unittest.TestCase):
@@ -248,7 +250,9 @@ class TestPmAlta(unittest.TestCase):
         destino = "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»"
         lista = "no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)"
         manual = "instrucciones: un encargo de costo variable lleva la línea «modo: manual»"
-        tope = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <número mayor que cero>»"
+        tope = lambda k: (f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero mayor que cero>»"
+                          if k != "costo_max_usd" else "instrucciones: un encargo de costo variable lleva una sola línea "
+                          "«costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ 20>»")
         fuera = {
             "destino sin forma": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive"}, destino),
             "destino por correo": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: correo «a»"}, destino),
@@ -275,8 +279,8 @@ class TestPmAlta(unittest.TestCase):
             "tope con unidad": (con("costo_max_usd: 1", "costo_max_usd: 1 USD"), tope("costo_max_usd")),
             "tope repetido": (con("costo_max_usd: 1", "costo_max_usd: 1\ncosto_max_usd: 50"), tope("costo_max_usd")),
             # Un parámetro de gasto vuelve de costo variable a cualquier skill (sección «Gasto»).
-            "parámetro de gasto en una skill de costo fijo": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\ncosto_max_usd: 1"}, manual),
-            "parámetro de gasto con mayúsculas": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nCosto_Max_USD: 1"}, tope("costo_max_usd")),
+            "parámetro de gasto en una skill de costo fijo": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\ncosto_max_usd: 1"}, manual),
+            "parámetro de gasto con mayúsculas": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nCosto_Max_USD: 1"}, tope("costo_max_usd")),
         }
         self.assertEqual(self.ejecutar_json(variable).returncode, 0)
         for nombre, (datos, mensaje) in fuera.items():
@@ -296,8 +300,15 @@ class TestPmAlta(unittest.TestCase):
             "BOT": {**ENCARGO, "proyectoId": "BOT", "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería > Para revisar»"},
             "costo variable completo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE},
             "topes decimales y espacio final": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 0.5 ")},
-            "costo fijo con modo manual": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nmodo: manual"},
+            "costo fijo con modo manual": {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nmodo: manual"},
             "parámetro de gasto en prosa, en costo fijo": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: sin costo_max_usd que valga"},
+            # ORD-POS-198: lo que sigue cumpliendo pasa igual.
+            "costo en el tope mensual": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 20")},
+            "costo decimal bajo el tope": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 19.99")},
+            "subcarpetas con >": {**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO > 2026 > Para revisar»"},
+            "BOT en Canva": {**ENCARGO, "proyectoId": "BOT", "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»"},
+            "botillería en prosa, en ECO": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: nada de la botillería"},
+            "Cf en otro campo": {**ENCARGO, "titulo": "Tarea\u200b de prueba"},
         }
         for nombre, datos in pasan.items():
             with self.subTest(nombre):
@@ -307,6 +318,103 @@ class TestPmAlta(unittest.TestCase):
                 primero = self.enviado()
                 self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
                 self.assertEqual(self.enviado(), primero)  # mismo cuerpo y mismo requestId al repetir
+
+    def test_ord_pos_198_rechaza_lo_que_la_simulacion_dejo_pasar(self):
+        # ORD-POS-198: un caso por cada rechazo nuevo (issue #440). La skill ya los rechaza; el script, antes del alta.
+        variable = lambda vieja, nueva: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace(vieja, nueva)}
+        destino = lambda d, proyecto="ECO", skill="investigar": {**ENCARGO, "proyectoId": proyecto,
+                                                                 "instrucciones": f"skill: {skill}\nentregar_en: {d}"}
+        cf = "lleva caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF)"
+        modo = "instrucciones: a lo sumo una línea de modo, y solo «modo: manual»"
+        ruta = "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
+        bot = "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"
+        solo_bot = "proyectoId: un destino «Botillería…» es solo de BOT"
+        inv = "instrucciones: una skill de «Investigación»"
+        entero = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero mayor que cero>»"
+        costo = "«costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ 20>»"
+        fuera = {
+            # Criterio 1: Cf en responsable, proyectoId e instrucciones.
+            "tope oculto tras U+200B": (variable("costo_max_usd: 1", "costo_max_usd: 1\n\u200bcosto_max_usd: 500"), "instrucciones: " + cf),
+            "tope oculto tras U+FEFF": (variable("costo_max_usd: 1", "costo_max_usd: 1\n\ufeffcosto_max_usd: 500"), "instrucciones: " + cf),
+            "U+00AD en instrucciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES.replace("comparar", "com\u00adparar")}, "instrucciones: " + cf),
+            "U+200B en responsable": ({**ENCARGO, "responsable": "Anti\u200bgravity"}, "responsable: " + cf),
+            "U+FEFF al inicio del responsable": ({**ENCARGO, "responsable": "\ufeffAntigravity"}, "responsable: " + cf),
+            "U+200B en proyectoId": ({**ENCARGO, "proyectoId": "ECO\u200b"}, "proyectoId: " + cf),
+            "solo Cf delata el encargo": ({**TAREA, "responsable": "Anti\u2060gravity"}, "responsable: " + cf),
+            "skill tras U+200B, sin responsable": ({**TAREA, "instrucciones": "\u200bskill: investigar\nentregar_en: Drive «ECO»"},
+                                                   "instrucciones: " + cf),
+            # Criterio 2: una sola línea «modo:», y solo «modo: manual».
+            "manual y diario": (variable("modo: manual", "modo: manual\nmodo: diario"), modo),
+            "diario y manual": (variable("modo: manual", "modo: diario\nmodo: manual"), modo),
+            "dos veces manual": (variable("modo: manual", "modo: manual\nmodo: manual"), modo),
+            "modo diario en costo fijo": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nmodo: diario"}, modo),
+            "Modo con mayúsculas": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nModo: Manual"}, modo),
+            # Criterio 3: BOT ↔ «Botillería…».
+            "BOT con destino de ECO": (destino("Drive «ECO > Para revisar»", "BOT"), bot),
+            "BOT con Botillería en medio": (destino("Drive «Marketing > Botillería»", "BOT"), bot),
+            "ECO con destino de la botillería": (destino("Drive «Botillería > Para revisar»"), solo_bot),
+            "POS con botillería en minúsculas": (destino("Canva «botilleria»", "POS", "canva-instagram-post"), solo_bot),
+            # Criterio 4: «Investigación» solo en Drive, sin topes ni «modo: manual».
+            "eco con destino Canva": (destino("Canva «ECO»", skill="eco"), inv + " solo entrega en Drive «carpeta»"),
+            "investigar en Figma": (destino("Figma «ECO»"), inv + " solo entrega en Drive «carpeta»"),
+            "investigar con topes": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO»\nmodo: manual\n"
+                                     "limite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1"}, inv + " es de costo fijo"),
+            "eco con un tope": ({**ENCARGO, "instrucciones": "skill: eco\nentregar_en: Drive «ECO»\ncosto_max_usd: 1"}, inv + " es de costo fijo"),
+            "investigar con modo manual": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nmodo: manual"}, inv + " no lleva «modo: manual»"),
+            # Criterio 5: enteros mayores que cero y costo hasta el tope mensual.
+            "generaciones decimales": (variable("limite_generaciones: 8", "limite_generaciones: 0.5"), entero("limite_generaciones")),
+            "generaciones 8.0": (variable("limite_generaciones: 8", "limite_generaciones: 8.0"), entero("limite_generaciones")),
+            "duración decimal": (variable("duracion_max_seg: 30", "duracion_max_seg: 7.5"), entero("duracion_max_seg")),
+            "duración en cero": (variable("duracion_max_seg: 30", "duracion_max_seg: 0"), entero("duracion_max_seg")),
+            "costo de un millón": (variable("costo_max_usd: 1", "costo_max_usd: 1000000"), costo),
+            "costo apenas sobre el tope": (variable("costo_max_usd: 1", "costo_max_usd: 20.01"), costo),
+            # Criterio 6: ni URL, ni «..», ni «/» dentro de las comillas.
+            "URL entre las comillas": (destino("Drive «https://drive.example/x»"), ruta),
+            "esquema sin barra final": (destino("Drive «ECO > file://x»"), ruta),
+            "subir de carpeta": (destino("Drive «ECO > ..»"), ruta),
+            "puntos en el nombre": (destino("Drive «ECO..privado»"), ruta),
+            "barra como separador": (destino("Drive «ECO/Para revisar»"), ruta),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("no se envió:", r.stderr)
+                self.assertIn(mensaje, r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+
+    def test_ord_pos_198_tareas_que_no_son_encargos_no_cambian(self):
+        # Un Cf, un «modo:», un destino con barra o «botillería» fuera de un encargo no lo vuelven encargo.
+        tareas = {
+            "Cf en el responsable": {**TAREA, "responsable": "Propie\u200btario"},
+            "Cf en instrucciones": {**TAREA, "instrucciones": "\ufeff1. Revisar\nmodo: diario\nDrive «a/b» de la botillería"},
+            "BOT sin encargo": {**TAREA, "proyectoId": "BOT", "responsable": "Propietario"},
+        }
+        for nombre, datos in tareas.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual({k: v for k, v in self.enviado().items() if k != "requestId"}, datos)
+
+    def test_tope_mensual_se_lee_del_documento(self):
+        # El tope mensual vive en la sección «Gasto» de skill-encargos.md; sin él, todo encargo de costo variable se rechaza.
+        documento = (ROOT / "docs" / "antigravity" / "skill-encargos.md").read_text(encoding="utf-8")
+        self.assertIn("pasa de US$ 20", documento)
+        self.assertNotIn("20", re.findall(r"tope_mes[^\n]*", SCRIPT.read_text(encoding="utf-8"))[0])
+        copia = self.tmp / "copia"
+        (copia / "scripts").mkdir(parents=True)
+        (copia / "docs" / "antigravity").mkdir(parents=True)
+        (copia / "scripts" / "pm-alta.sh").write_text(SCRIPT.read_text(encoding="utf-8"))
+        doc = copia / "docs" / "antigravity" / "skill-encargos.md"
+        treinta = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 30")}
+        doc.write_text(documento.replace("pasa de US$ 20", "pasa de US$ 50"))
+        self.assertEqual(self.ejecutar_json(treinta, copia).returncode, 0)
+        doc.write_text(documento.replace("pasa de US$ 20", "pasa de veinte dólares"))
+        r = self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}, copia)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no se pudo leer el tope mensual", r.stderr)
+        self.assertEqual(self.ejecutar_json(ENCARGO, copia).returncode, 0)  # uno de costo fijo no lo necesita
 
     def test_lista_blanca_se_lee_del_documento(self):
         # La lista vive en docs/antigravity/skill-encargos.md («Skills permitidas»); el script no la copia.
