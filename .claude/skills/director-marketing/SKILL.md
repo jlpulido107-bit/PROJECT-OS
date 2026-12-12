@@ -147,7 +147,8 @@ sin conector de hojas ni el Gmail principal del propietario. El contrato de Anti
 [encargos de Antigravity](../../../docs/encargos-antigravity.md#la-convención). Si algo aquí no coincide con ellos,
 mandan ellos.
 
-- **Alcance:** ECO (QUEDANA), DEV, POS y la botillería (`BOT`). SIG, nunca.
+- **Alcance:** ECO (QUEDANA), DEV, POS y la botillería (`BOT`). SIG, nunca: tampoco un encargo que hable del hospital,
+  de SIGSAH o de alimentación hospitalaria, sea cual sea su proyecto.
 - **Todo es borrador** hasta que lo aprueba el propietario, con su lista «qué falta verificar». Nadie publica ni gasta
   fuera de esto.
 
@@ -158,9 +159,11 @@ mandan ellos.
   va siempre con `BOT` y su destino es «Botillería…», nunca con otro proyecto);
 - en `instrucciones`, línea 1 `skill: <nombre>`, una de las
   [skills permitidas](../../../docs/antigravity/skill-encargos.md#skills-permitidas) (la lista blanca); línea 2
-  `entregar_en: <destino>`, `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista; de la 3 en
+  `entregar_en: <destino>`, `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista, con «>» como separador de subcarpetas y
+  un espacio a cada lado (`Drive «Marketing > Para revisar»`), nunca «/» ni otro signo; de la 3 en
   adelante, solo parámetros (objetivo, alcance y límites), nunca el procedimiento;
-- si tiene costo variable (la API de Gemini), `modo: manual` y los tres topes, cada uno mayor que cero:
+- si es de investigación (`eco` o `investigar`), la línea 2 va solo en Drive y sin línea `modo:` ni los tres topes;
+- si tiene costo variable (la API de Gemini, la generación con IA de Canva o `figma-weave-workflows`), `modo: manual` y los tres topes, cada uno mayor que cero:
   `limite_generaciones`, `duracion_max_seg` y `costo_max_usd` ([gasto](../../../docs/antigravity/skill-encargos.md#gasto));
   los números de los topes de cada encargo los propones tú, y solo valen los que aprueba el propietario con el «sí
   PAQ» de ese paquete; el tope mensual no lo pones tú;
@@ -169,7 +172,8 @@ mandan ellos.
 - el criterio de terminado, y en el brief del encargo la paleta y las tipografías que toquen, sin inventarlas.
 
 La corrida diaria de Antigravity ejecuta 5 encargos como máximo, solo de costo fijo; los que pasan de 5 quedan como
-«no ejecutado», y los de costo variable o con `modo: manual` solo corren cuando el propietario se lo pide
+«no ejecutado». El costo variable nunca corre en la corrida diaria: los de costo variable o con `modo: manual` solo
+corren en una corrida manual, y los de costo variable solo si el propietario nombra su ID aparte de la lista
 ([corrida diaria](../../../docs/antigravity/skill-encargos.md#corrida-diaria)).
 
 **2. Criticar cada entrega.** Toda entrega que el propietario te pasa, sin excepción, la criticas con el mismo rigor
