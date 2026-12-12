@@ -461,6 +461,7 @@ parecen decir algo distinto, manda este texto, y sobre ambos, la decisión en DE
 - Estudio de Producción, **DEC-POS-054** (ORD-POS-191 y 192; rige si consta APROBADA en DECISIONES): POS ·
   Marketing hace la estrategia, el brief y la marca, prepara los encargos sin ID para POS · Ideas y critica el 100 % de
   las entregas; Antigravity produce en «taller» con su skill [`encargos`](antigravity/skill-encargos.md), sin conector
-  de hojas ni el Gmail principal del propietario. Alcance: ECO (QUEDANA), DEV, POS y la botillería, esta en carpetas
-  propias de Canva y Figma, sin datos personales y sin pasar nada suyo a los generadores; SIG, nunca. Todo es borrador
-  hasta que lo aprueba el propietario, con su «qué falta verificar»; nadie publica ni gasta fuera de esto.
+  de hojas ni el Gmail principal del propietario. Alcance: ECO (QUEDANA), DEV, POS y la botillería, esta en Canva,
+  Figma o Drive, siempre en su carpeta propia «Botillería …», sin datos personales y sin pasar nada suyo a los
+  generadores; SIG, nunca. Todo es borrador hasta que lo aprueba el propietario, con su «qué falta verificar»; nadie
+  publica ni gasta fuera de esto.
