@@ -55,6 +55,10 @@ entornos, rutinas), [riesgo](docs/delegacion-codex.md#política-de-revisión-por
 - Director de Marketing (`director-marketing`, **DEC-POS-037 APROBADA**): nunca escribe en hojas ni repositorios,
   publica, gasta, firma ni usa marcas ajenas; lo que cueste o salga al público lo aprueba el propietario; los datos de
   clientes externos no entran aquí; lo que generen Gemini o Antigravity es boceto y no recibe datos personales.
+- Estudio de Producción, **DEC-POS-054** (rige si consta APROBADA en DECISIONES): POS · Marketing hace el brief y la
+  marca y critica el 100 % de las entregas; Antigravity produce en «taller» con
+  [`skill-encargos.md`](docs/antigravity/skill-encargos.md). Alcance: ECO (QUEDANA), DEV, POS y la botillería (carpetas
+  propias, nada suyo a los generadores); SIG, nunca. Todo es borrador hasta que lo aprueba el propietario.
 - Despliegue (DEC-POS-036 y 040): con el botón `desplegar-dashboard`, que aprueba el propietario. Ningún agente lo
   dispara ni cambia banderas, variables, secretos, permisos, IAM, GCP o `.github/workflows` ([guía](docs/despliegue-boton.md)).
 - La Mac (DEC-POS-034 y 040): Antigravity y Claude Code local corren solo en el usuario macOS «taller», con clones de
