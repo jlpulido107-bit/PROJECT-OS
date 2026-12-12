@@ -6,6 +6,13 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Órdenes fusionadas
 
+### 2026-12-04 a 2026-12-11 (fechas de fusión, hora de Mérida)
+
+- Supervisión: 190 [#422](https://github.com/jlpulido107-bit/PROJECT-OS/pull/422) (`FAMILIA_IMPLEMENTADOR` = `opus`, el 2026-12-04; POS-076) y [#420](https://github.com/jlpulido107-bit/PROJECT-OS/pull/420) (estado tras 188 y 189).
+- Estudio de Producción (DEC-POS-054, POS-077), el 2026-12-11 por la noche: 191 [#424](https://github.com/jlpulido107-bit/PROJECT-OS/pull/424) (contrato de encargos: destinos Canva, Figma y Drive, lista blanca, copia nueva, botillería y tres topes de gasto; dos rondas de corrección, CONFORME de DELTA y SEGUNDO sobre `dc23b75`), 192 [#426](https://github.com/jlpulido107-bit/PROJECT-OS/pull/426) (Director de Marketing con el Estudio, QUEDANA y resumen en `AGENTS.md` y operación; dos rondas, CONFORME sobre `26a215b`) y 193 [#428](https://github.com/jlpulido107-bit/PROJECT-OS/pull/428) (`pm-escribir-api` al día; CONFORME de PRIMERO y SEGUNDO sobre `12cc509`).
+- Estado en la hoja: ORD-POS-190 CERRADA (ORDENES_CODEX, 2026-12-12); 191 y 192 CERRADA según el propietario en POS · Ideas; POS-075 y POS-076 COMPLETADO (TAREAS, 2026-12-12).
+- Sin despliegue en el periodo: el último del botón sigue siendo `00071-pfn` con `a3ccabf` (2026-12-01).
+
 ### 2026-11-26 a 2026-12-03 (fechas de fusión, hora de Mérida)
 
 - Documentos y agentes: 175 [#387](https://github.com/jlpulido107-bit/PROJECT-OS/pull/387) (estado e historial al 25-nov), 188 [#419](https://github.com/jlpulido107-bit/PROJECT-OS/pull/419) (`AGENTS.md` en 70 líneas; el texto completo de cada decisión pasa a operación; guía de `CLAUDE_CODE_SUBAGENT_*`) y 189 [#418](https://github.com/jlpulido107-bit/PROJECT-OS/pull/418) (barandales como hook `PreToolUse` y `blockWritesOutsideWorkingDirectories`; dos rondas de corrección, CONFORME de DELTA y SEGUNDO sobre `f0efed2`). Las dos últimas, el 2026-12-03, de POS-075 (PAQ-2026-12-03-01).
