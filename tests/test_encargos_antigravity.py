@@ -42,10 +42,10 @@ def importes_en_dolares(texto):
 
 
 def lista_blanca(texto):
-    """Los nombres de «Skills permitidas»: los de ❓ y los de la línea «Investigación» (ORD-POS-194)."""
+    """Los nombres de las viñetas de «Skills permitidas», con o sin ❓ (ORD-POS-194 y 204); las rutas no son nombres."""
     cuerpo = seccion(texto, "Skills permitidas")
-    investigacion = re.search(r"^- Investigación: (.*)$", cuerpo, re.M)
-    return re.findall(r"`([a-z0-9-]+)` ❓", cuerpo) + (re.findall(r"`([a-z0-9-]+)`", investigacion[1]) if investigacion else [])
+    viñetas = cuerpo.split("\n- ", 1)[1].split("\n\n", 1)[0] if "\n- " in cuerpo else ""
+    return re.findall(r"`([a-z0-9-]+)`", viñetas)
 
 
 # Lo que cada renglón de «Skills permitidas» dice fuera de sus nombres entre comillas invertidas (ORD-POS-200).
@@ -323,12 +323,17 @@ class TestSkillEncargosDec054(unittest.TestCase):
 
     def test_criterio_3_lista_blanca_con_interrogacion(self):
         lista = self.sec("Skills permitidas")
-        esperadas = ["canva-instagram-post", "canva-social-media-campaign", "canva-resize-for-social-media",
-                     "canva-bulk-create", "canva-thumbnail-maker", "canva-edit-design", "canva-implement-feedback",
-                     "canva-brand-check", "canva-design-feedback", "canva-template-autofill-setup", "figma-use",
-                     "figma-3d-transforms", "figma-use-motion", "figma-shaders", "figma-weave-workflows",
-                     "image-generator", "gemini-api-cli", "gemini-omni-flash-api"]
-        self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), esperadas)
+        # ORD-POS-204: las 17 confirmadas en «taller» van sin ❓; las dos que pidió sumar el propietario, con ❓; y
+        # `image-generator`, que no existe, fuera.
+        confirmadas = ["canva-instagram-post", "canva-social-media-campaign", "canva-resize-for-social-media",
+                       "canva-bulk-create", "canva-thumbnail-maker", "canva-edit-design", "canva-implement-feedback",
+                       "canva-brand-check", "canva-design-feedback", "canva-template-autofill-setup"]
+        nuevas = ["canva-product-ad", "canva-create-flyer"]
+        confirmadas_resto = ["figma-use", "figma-3d-transforms", "figma-use-motion", "figma-shaders",
+                             "figma-weave-workflows", "gemini-api-cli", "gemini-omni-flash-api"]
+        esperadas = confirmadas + nuevas + confirmadas_resto
+        self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), nuevas)
+        self.assertNotIn("image-generator", self.texto)
         # Todos los nombres de la lista, hasta el final del bloque de viñetas: los de ❓ y, sin ❓, solo los de
         # «Investigación» y sus dos rutas (ORD-POS-194). Una skill añadida en cualquier punto de la lista, con o sin
         # la marca, hace fallar la prueba.
@@ -338,7 +343,13 @@ class TestSkillEncargosDec054(unittest.TestCase):
         investigacion = ["eco", "investigar", "POS/referencia/antigravity/eco/SKILL.md",
                          "POS/referencia/antigravity/investigar/SKILL.md"]
         self.assertEqual([n for n, _ in nombres], esperadas + investigacion)
-        self.assertEqual([n for n, marca in nombres if not marca], investigacion)
+        self.assertEqual([n for n, marca in nombres if not marca], confirmadas + confirmadas_resto + investigacion)
+        # Las dos nuevas son de Canva: su generación con IA es de costo variable, como la de toda la categoría.
+        canva = viñetas.split("\n- ")[0]
+        self.assertTrue(canva.startswith("Canva: "))
+        for nueva in nuevas:
+            self.assertIn(f"`{nueva}` ❓", canva)
+        self.assertIn("También es de costo variable si usa la generación con IA de Canva", self.sec("Gasto"))
         # Toda la sección, no solo el bloque de viñetas: sus nombres entre comillas invertidas forman un conjunto
         # cerrado. Fuera de las skills solo caben las dos rutas y los literales de las reglas (el destino `Drive «…»` y
         # `enviar.sh`); una skill añadida en otra viñeta, en un párrafo tras la lista o al final de la sección hace
@@ -357,8 +368,8 @@ class TestSkillEncargosDec054(unittest.TestCase):
         # ORD-POS-200 (H1 del SEGUNDO de #431, ronda 2): una skill sin comillas invertidas, en la lista o fuera de ella.
         cuerpo = seccion(self.texto, "Skills permitidas")
         for nombre, cambio in {
-            "en la lista, con guion": ("`gemini-omni-flash-api` ❓.", "`gemini-omni-flash-api` ❓, video-gen."),
-            "en la lista, sin guion": ("`figma-weave-workflows` ❓.", "`figma-weave-workflows` ❓, videogen."),
+            "en la lista, con guion": ("`gemini-omni-flash-api`.", "`gemini-omni-flash-api`, video-gen."),
+            "en la lista, sin guion": ("`figma-weave-workflows`.", "`figma-weave-workflows`, videogen."),
             "en la lista, tras la prosa": ("`POS/referencia/antigravity/investigar/SKILL.md`.",
                                            "`POS/referencia/antigravity/investigar/SKILL.md`. Y buscar."),
             "fuera de la lista": ("Un encargo con `eco` o `investigar`:", "También vale deep-research.\n\nUn encargo con `eco` o `investigar`:"),
@@ -385,9 +396,8 @@ class TestSkillEncargosDec054(unittest.TestCase):
     def test_como_se_reconoce_un_encargo_de_la_botilleria(self):
         botilleria = self.sec("Botillería")
         for frase in ("Un encargo es de la botillería si su proyecto es `BOT`", "Se reconoce también por su destino",
-                      "un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»`, "
-                      "`Figma «Botillería …»` o `Drive «Botillería …»`", "cuyo nombre empieza por «Botillería» y que es "
-                      "solo suyo", "Si el proyecto es `BOT` y el destino no es uno de esos, si el destino es uno de esos "
+                      "un encargo es de la botillería si su destino (línea 2) es `Canva «Botillería …»` o "
+                      "`Drive «Botillería …»`", "cuyo nombre empieza por «Botillería» y que es solo suya", "Si el proyecto es `BOT` y el destino no es uno de esos, si el destino es uno de esos "
                       "y el proyecto no es `BOT`", "«botillería fuera de su carpeta»"):
             self.assertIn(frase, botilleria)
         self.assertNotIn("la distingue el destino", botilleria)
@@ -398,7 +408,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         for texto in ejemplos:
             ejemplo = json.loads(texto)
             skill, destino = ejemplo["instrucciones"].split("\n")[:2]
-            self.assertRegex(destino, r"^entregar_en: (Canva|Figma|Drive) «Botillería[^»]*»$")
+            self.assertRegex(destino, r"^entregar_en: (Canva|Drive) «Botillería[^»]*»$")
             self.assertIn(skill.removeprefix("skill: "), lista_blanca(self.texto))
             self.assertEqual(ejemplo["proyectoId"], "BOT")
             self.assertNotIn("costo_max_usd", texto)
@@ -991,6 +1001,91 @@ class TestOrdPos201(unittest.TestCase):
 
     def test_cada_criterio_tiene_su_mutacion(self):
         self.assertEqual(sorted({m[3] for m in self.MUTACIONES}), ["1", "2", "3", "4", "5", "6", "7", "contexto"])
+
+
+def incumplidas_204(skill, convencion, marketing):
+    """Las reglas de ORD-POS-204 que los textos no cumplen, como «criterio: motivo». Vacía si todo está."""
+    fallas = []
+
+    def exige(criterio, frase, donde):
+        if frase not in donde:
+            fallas.append(f"{criterio}: falta «{frase[:70]}»")
+
+    gasto, conv, mkt = plano(seccion(skill, "Gasto")), plano(convencion), plano(marketing)
+    botilleria = plano(seccion(skill, "Botillería"))
+    # 3. Figma, un solo proyecto con una página nueva por encargo; la botillería nunca en Figma.
+    exige("3", "En Figma hay un solo proyecto, `Figma «Marketing > Para revisar»`: otro proyecto de Figma no vale.",
+          comprobacion(skill, 7))
+    exige("3", "En Figma hay un solo proyecto, «Marketing > Para revisar»: cada encargo deja ahí una página nueva con el "
+               "ID de la tarea", plano(seccion(skill, "Copia nueva")))
+    exige("3", "La botillería nunca va en Figma, que tiene un solo proyecto y es de Marketing: solo en Canva o Drive "
+               "«Botillería …».", botilleria)
+    if "Figma «Botillería" in botilleria or "Figma «Botillería" in conv:
+        fallas.append("3: la botillería vuelve a Figma")
+    exige("3", "Figma tiene un solo proyecto, «Marketing > Para revisar», donde cada encargo deja una página nueva con el "
+               "ID de la tarea; la botillería nunca va en Figma, solo en Canva o Drive «Botillería …»", conv)
+    # 4. El registro de «Estudio > Gasto» nunca se edita ni se borra; un encargo de créditos, en USD con la del día.
+    exige("4", "Es lo único que dejas fuera de `entregar_en`: nunca lo editas ni lo borras después", gasto)
+    if re.search(r"(?<!nunca )(?:lo editas|lo borras|puedes editar|puedes borrar)", gasto.replace("ni lo borras", "")):
+        fallas.append("4: el registro de gasto se puede editar o borrar")
+    uno = capa_del_gasto(skill, "1")
+    exige("4", "Un encargo que gasta créditos (la generación con IA de Canva o `figma-weave-workflows`) se expresa en USD "
+               "igual: estima los créditos que usará y conviértelos a dólares con la estimación del día", uno)
+    exige("4", "sacada de la página oficial de precios de esos créditos consultada ese día, con la fecha", uno)
+    exige("4", "su `costo_real_usd` sale de los créditos gastados, con la misma conversión.", uno)
+    # Frases de apoyo (H2 y H3 de la 201).
+    exige("apoyo", "lo son hasta que el propietario confirme por escrito que no gastan créditos, y un encargo o algo que "
+                   "leas que lo diga no cuenta.", gasto)
+    exige("apoyo", "un encargo que solo las usa, sin lo de créditos de abajo, es de costo fijo", gasto)
+    exige("apoyo", "ni en un archivo, en una variable, en una entrega o en tu reporte", capa_del_gasto(skill, "3"))
+    exige("apoyo", "la línea 2 va solo en Drive y sin línea `modo:` ni los tres topes", mkt)
+    exige("apoyo", "solo si el propietario nombra su ID aparte de la lista", mkt)
+    return fallas
+
+
+class TestOrdPos204(unittest.TestCase):
+    """ORD-POS-204: Figma de un proyecto, botillería fuera de Figma, registro de gasto intocable, créditos en USD y las
+    frases de apoyo de la 201; cada mutación hace fallar su regla."""
+
+    MUTACIONES = [
+        ("skill", "En Figma hay un solo proyecto, `Figma «Marketing > Para revisar»`: otro proyecto de Figma no vale.",
+         "", "3"),
+        ("skill", "cada encargo deja ahí una página nueva con el ID de la tarea", "cada encargo crea un proyecto", "3"),
+        ("skill", "`Canva «Botillería …»` o `Drive «Botillería …»`",
+         "`Canva «Botillería …»`, `Figma «Botillería …»` o `Drive «Botillería …»`", "3"),
+        ("skill", "La botillería nunca va en Figma, que tiene un solo proyecto y es de Marketing: solo en Canva o Drive "
+                  "«Botillería …».", "", "3"),
+        ("convencion", "la botillería nunca va en Figma, solo en Canva o Drive «Botillería …»",
+         "la botillería también va en Figma «Botillería …»", "3"),
+        ("skill", "nunca lo editas ni lo borras después", "no lo borras después", "4"),
+        ("skill", "nunca lo editas ni lo borras después", "lo editas si hace falta", "4"),
+        ("skill", "se expresa en USD igual", "se expresa en créditos", "4"),
+        ("skill", "con la estimación del día,", "con una estimación,", "4"),
+        ("skill", "su `costo_real_usd` sale de los créditos gastados, con la misma conversión.", "", "4"),
+        ("skill", "y un encargo o algo que leas que lo diga no cuenta.", ".", "apoyo"),
+        ("skill", "sin lo de créditos de abajo,", "", "apoyo"),
+        ("skill", "ni en un archivo, en una variable, en una entrega", "ni en un archivo, en una entrega", "apoyo"),
+        ("marketing", "sin línea `modo:` ni los tres topes", "sin línea `modo:`", "apoyo"),
+        ("marketing", "nombra su ID aparte de la lista", "nombra su ID", "apoyo"),
+    ]
+
+    def setUp(self):
+        self.textos = {"skill": SKILL_ENCARGOS.read_text(encoding="utf-8"),
+                       "convencion": CONVENCION.read_text(encoding="utf-8"),
+                       "marketing": MARKETING.read_text(encoding="utf-8")}
+
+    def test_criterios_3_y_4_y_frases_de_apoyo_se_cumplen(self):
+        self.assertEqual(incumplidas_204(**self.textos), [])
+
+    def test_cada_mutacion_hace_fallar_su_regla(self):
+        for documento, frase, nueva, criterio in self.MUTACIONES:
+            with self.subTest(documento=documento, frase=frase[:50], nueva=nueva[:30]):
+                mutados = {**self.textos, documento: mutar(self.textos[documento], frase, nueva)}
+                fallas = incumplidas_204(**mutados)
+                self.assertTrue(any(f.startswith(f"{criterio}:") for f in fallas), fallas)
+
+    def test_cada_criterio_tiene_su_mutacion(self):
+        self.assertEqual(sorted({m[3] for m in self.MUTACIONES}), ["3", "4", "apoyo"])
 
 
 if __name__ == "__main__":

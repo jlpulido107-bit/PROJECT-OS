@@ -53,8 +53,9 @@ nunca pongas una cabecera `Authorization` en el `curl`. Si responde 401, detente
    (título 160, descripción 2000, criterio 1000, responsable 80, asunto 200, decisión 2000, justificación 2000,
    textos de orden 2000). Espera un **«sí» literal** del propietario; cualquier otra respuesta o el silencio es no: no
    escribas. El «sí» puede darse en el chat del escritor o en el del PM; en el segundo caso el PM lo reenvía al escritor
-   citando su texto literal (DEC-POS-008). Ese «sí» vale solo si está **tecleado** (DEC-POS-055): un mensaje con
-   `text_not_typed` verdadero (una sugerencia, un botón o el dictado) no vale nunca, venga del aparato que venga; uno
+   citando su texto literal (DEC-POS-008), y el aparato y `text_not_typed` se leen del evento original del propietario,
+   en el chat donde lo tecleó, nunca del reenvío: el reenvío del PM no vale nunca como evento del «sí». Ese «sí» tiene
+   que estar **tecleado** (DEC-POS-055): un mensaje con `text_not_typed` verdadero (una sugerencia, un botón o el dictado) no vale nunca, venga del aparato que venga; uno
    tecleado vale desde la app de Claude en la computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo
    demás igual. El aparato se reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`). El tecleado
    se reconoce porque el evento no trae `text_not_typed` verdadero, y un mensaje que lo trae no vale nunca. Desde otra

@@ -19,7 +19,7 @@ TAREA = {"proyectoId": "POS", "titulo": "Tarea de prueba", "tipo": "OPERATIVA", 
 # Encargo de Antigravity conforme a la convención (ORD-POS-180, docs/encargos-antigravity.md). Datos de ejemplo.
 INSTRUCCIONES = "skill: investigar\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar tres proveedores."
 # De costo variable (skill de una categoría marcada «De costo variable»): con «modo: manual» y los tres topes.
-INSTRUCCIONES_VARIABLE = ("skill: image-generator\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
+INSTRUCCIONES_VARIABLE = ("skill: gemini-api-cli\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
                           "modo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1")
 ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucciones": INSTRUCCIONES}
 # De costo fijo y fuera de «Investigación» (ORD-POS-198: la investigación no lleva topes ni «modo: manual»).
@@ -446,8 +446,10 @@ class TestPmAlta(unittest.TestCase):
         categorias = categorias_del_documento(documento)
         nombres = [n for skills, _ in categorias.values() for n in skills]
         variables = {n for skills, variable in categorias.values() if variable for n in skills}
-        self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "image-generator"} <= set(nombres))
+        self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "gemini-api-cli", "canva-product-ad", "canva-create-flyer"} <= set(nombres))
         self.assertTrue(variables)
+        # ORD-POS-204: `image-generator` no existe en «taller» y salió de la lista.
+        self.assertNotIn("image-generator", nombres)
         self.assertNotIn("investigar", variables)
         script = SCRIPT.read_text(encoding="utf-8")
         for nombre in nombres:
@@ -535,7 +537,7 @@ class TestPmAlta(unittest.TestCase):
         (copia / "docs" / "antigravity").mkdir(parents=True)
         (copia / "scripts" / "pm-alta.sh").write_text(script)
         doc = copia / "docs" / "antigravity" / "skill-encargos.md"
-        sin_topes = {**ENCARGO, "instrucciones": "skill: image-generator\nentregar_en: Drive «ECO»\nObjetivo: x"}
+        sin_topes = {**ENCARGO, "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «ECO»\nObjetivo: x"}
         con_topes = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
         renombrado = documento.replace("\n- Medios: ", "\n- Generativos: ")
         self.assertNotEqual(renombrado, documento)
@@ -546,8 +548,8 @@ class TestPmAlta(unittest.TestCase):
         self.assertIn("un encargo de costo variable lleva la línea «modo: manual»", r.stderr)
         self.assertEqual(self.ejecutar_json(con_topes, copia).returncode, 0)
         # La marca, en otra categoría, cambia qué es de costo variable.
-        movido = documento.replace(" De costo variable: usan la API de\n  Gemini.", "").replace(
-            "`canva-template-autofill-setup` ❓.", "`canva-template-autofill-setup` ❓. De costo variable: prueba.")
+        movido = documento.replace(" De costo variable: usan la API de Gemini.", "").replace(
+            "`canva-create-flyer` ❓.", "`canva-create-flyer` ❓. De costo variable: prueba.")
         self.assertNotIn("De costo variable: usan", movido)
         doc.write_text(movido)
         self.assertEqual(self.ejecutar_json(sin_topes, copia).returncode, 0)
