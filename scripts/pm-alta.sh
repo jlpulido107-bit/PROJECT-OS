@@ -86,7 +86,10 @@ def esqueleto(t):
     return "".join(c for c in t if c in PERMITIDOS and not unicodedata.combining(c)).casefold()
 
 
-CLAVE_EN_TEXTO = re.compile(r"(?<![a-z0-9_])(" + "|".join(CLAVES) + r")\s*[:=]")
+# ORD-POS-202, corrección: «_» no protege la clave («_modo:», «__modo:__») y entre la clave y «:» o «=» caben adornos de
+# Markdown o comillas («**modo**:», «"modo":», «`modo`:», ««modo»:»), no letras ni dígitos.
+ADORNOS = r"[\s*_`'\"~«»)\]}>|]*"
+CLAVE_EN_TEXTO = re.compile(r"(?<![a-z0-9])(" + "|".join(CLAVES) + r")" + ADORNOS + r"[:=]")
 
 
 def nombra_clave(t):

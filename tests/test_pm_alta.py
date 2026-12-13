@@ -645,6 +645,57 @@ class TestPmAlta(unittest.TestCase):
                 self.assertRechazado(r, mensaje)
                 self.assertFalse((self.tmp / "tarea.enviado.json").exists())
 
+    def test_ord_pos_202_guion_bajo_y_adornos_no_ocultan_la_clave(self):
+        # Corrección de ORD-POS-202 (dictamen SEGUNDO sobre 511cb7a): H1, «_» ante la clave; H2, adornos entre la clave y
+        # «:» o «=». Se rechazan en instrucciones, titulo, descripcion y criterioTerminado.
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        canva = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + extra}
+        gramatica = "instrucciones: la línea {} no es «clave: valor»"
+        fuera = {
+            # H1
+            "_costo_max_usd como segundo tope": (variable("\n_costo_max_usd: 500"), gramatica.format(8)),
+            "_modo": (canva("\n_modo: diario"), gramatica.format(4)),
+            "__modo:__": (canva("\n__modo:__ diario"), gramatica.format(4)),
+            "_skill": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n_skill: eco"}, gramatica.format(4)),
+            "_entregar_en": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n_entregar_en: Canva «ECO»"}, gramatica.format(4)),
+            "titulo con _modo": ({**ENCARGO, "titulo": "Posts _modo: diario"}, "titulo: no nombra «modo»"),
+            "criterio con _costo_max_usd": ({**ENCARGO, "criterioTerminado": "Listo; _costo_max_usd: 500"},
+                                            "criterioTerminado: no nombra «costo_max_usd»"),
+            "segunda línea _Origen": ({**ENCARGO, "descripcion": "Origen: ENT-1\n_Origen: ENT-2"}, "descripcion: no nombra «origen»"),
+            # H2
+            "**modo**:": (canva("\n**modo**: diario"), gramatica.format(4)),
+            "\"modo\": \"diario\"": (canva('\n"modo": "diario"'), gramatica.format(4)),
+            "*modo*:": (canva("\n*modo*: diario"), gramatica.format(4)),
+            "`modo`:": (canva("\n`modo`: diario"), gramatica.format(4)),
+            "_modo_ =": (canva("\n_modo_ = diario"), gramatica.format(4)),
+            "«modo»:": (canva("\n«modo»: diario"), gramatica.format(4)),
+            "**costo_max_usd**: como segundo tope": (variable("\n**costo_max_usd**: 500"), gramatica.format(8)),
+            "'skill':": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n'skill': eco"}, gramatica.format(4)),
+            "titulo con **modo**:": ({**ENCARGO, "titulo": "Posts **modo**: diario"}, "titulo: no nombra «modo»"),
+            "titulo con \"skill\":": ({**ENCARGO, "titulo": 'Posts "skill": "eco"'}, "titulo: no nombra «skill»"),
+            "criterio con `costo_max_usd`:": ({**ENCARGO, "criterioTerminado": "Listo; `costo_max_usd`: 500"},
+                                              "criterioTerminado: no nombra «costo_max_usd»"),
+            "descripción con *modo*:": ({**ENCARGO, "descripcion": "Origen: ENT-1\n*modo*: diario"}, "descripcion: no nombra «modo»"),
+            "segunda línea **Origen**:": ({**ENCARGO, "descripcion": "Origen: ENT-1\n**Origen**: ENT-2"},
+                                          "descripcion: no nombra «origen»"),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertRechazado(r, mensaje)
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+        # Palabras con la clave dentro y adornos sin separador siguen pasando, con el mismo cuerpo.
+        pasan = {
+            "clave seguida de letras": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSkills: las de la lista.\nEl **modo** lo fija el PM."},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+
     def test_ord_pos_202_lo_valido_pasa_igual(self):
         # Criterio 7: lo que cumple se envía con el mismo cuerpo y un requestId, y --repetir lo reenvía igual.
         pasan = {

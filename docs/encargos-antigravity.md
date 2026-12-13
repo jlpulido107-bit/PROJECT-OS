@@ -188,7 +188,8 @@ por uno: un encargo solo pasa si cumple una gramática estricta.
 - Desde la línea 3, cada línea de `instrucciones` es una de dos: `clave: valor`, con `modo`, `limite_generaciones`,
   `duracion_max_seg` o `costo_max_usd` en minúsculas y «:» ASCII, o texto libre que no nombra, en ninguna parte, una
   clave conocida (esas cuatro, `skill`, `entregar_en` y `origen`) seguida de «:», «=» o «：». Una viñeta `>` o `1.`
-  ante una clave la vuelve texto libre con clave, y se rechaza.
+  ante una clave la vuelve texto libre con clave, y se rechaza. Tampoco la ocultan un `_` delante (`_modo:`) ni
+  adornos entre la clave y el separador (`**modo**:`, `"modo":`, `` `modo`: ``).
 - `titulo` y `criterioTerminado` tampoco nombran una clave conocida, y `descripcion` solo en una línea `Origen:`.
 - `--repetir` comprueba el `.enviado.json` igual que un alta nueva, y que traiga un `requestId` UUID, antes de
   reenviarlo sin cambios.
