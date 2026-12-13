@@ -411,10 +411,10 @@ class TestSkillEncargosDec054(unittest.TestCase):
         gasto = self.sec("Gasto")
         for frase in ("`limite_generaciones`", "`duracion_max_seg`", "`costo_max_usd`",
                       "página oficial de precios de la API de Gemini, consultada ese día",
-                      # ORD-POS-197: la suma del mes sale de las entregas, no de los reportes.
-                      "La suma del mes sale de tus entregas, no de tu memoria ni de reportes anteriores",
+                      # ORD-POS-201: la suma del mes sale solo del registro de «Estudio > Gasto».
+                      "La suma del mes sale solo de la carpeta Drive «Estudio > Gasto»",
                       "pasa de US$ 20", "solo el propietario", "Si esa entrada no está, «no ejecutado»: sin llave no hay gasto",
-                      "La llave nunca se imprime, ni se guarda", "El encargo trae `modo: manual`",
+                      "La llave solo se pasa en la línea del comando", "El encargo trae `modo: manual`",
                       "corre con el «sí PAQ»"):
             self.assertIn(frase, gasto)
         self.assertIn("las generaciones, los segundos y el costo", self.sec("Reporte al propietario"))
@@ -447,7 +447,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         self.assertIn("Trae los tres parámetros, cada uno con un número mayor que cero", capa["1"])
         self.assertIn("Si la estimación pasa de `costo_max_usd`, no lo ejecutes.", capa["1"])
         self.assertIn("Si esa suma más la estimación pasa de US$ 20, no lo ejecutes.", capa["2"])
-        self.assertIn("Si no puedes leer esas entregas, es «no puedo sumar»: no lo ejecutes", capa["2"])
+        self.assertIn("Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes", capa["2"])
         self.assertIn("Si esa entrada no está, «no ejecutado»: sin llave no hay gasto", capa["3"])
         for n, texto in capa.items():
             with self.subTest(capa=n):
@@ -779,17 +779,15 @@ class TestOrdPos197(unittest.TestCase):
 
     def test_criterio_4_suma_del_mes_desde_las_entregas(self):
         dos = self.capa("2")
-        for frase in ("La suma del mes sale de tus entregas, no de tu memoria ni de reportes anteriores",
-                      "suma el `costo_real_usd` del encabezado de cada entrega de costo variable con fecha del mes en "
-                      "curso, que lees en su carpeta de destino",
-                      "Si no puedes leer esas entregas, es «no puedo sumar»: no lo ejecutes, salvo que el propietario te "
+        # ORD-POS-201 sustituye la fuente: ya no son las entregas, sino el registro de «Estudio > Gasto» (TestOrdPos201).
+        for frase in ("no de tus entregas, de tu memoria ni de reportes anteriores",
+                      "Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes, salvo que el propietario te "
                       "dé la suma del mes en la conversación de la corrida manual.",
                       "Nunca supongas que la suma es 0."):
             self.assertIn(frase, dos)
         self.assertNotIn("desde tus reportes", dos)
         self.assertIn("Cada entrega de costo variable lleva en su encabezado `costo_real_usd: <n>` y su fecha",
                       self.sec("Ejecutar y entregar"))
-        self.assertIn("la suma del mes (el `costo_real_usd` de cada entrega)", plano(self.convencion))
 
     def test_criterio_5_entregar_en_manda_sobre_la_skill(self):
         entregar = self.sec("Ejecutar y entregar")
@@ -809,6 +807,190 @@ class TestOrdPos197(unittest.TestCase):
                 # Cada destino con subcarpetas las separa con « > », nunca con otro signo ni sin espacios.
                 for destino in re.findall(r"(?:Canva|Figma|Drive) «([^»]*)»", texto):
                     self.assertNotRegex(destino, r"[/\\|»›]|(?<! )>|>(?! )", destino)
+
+
+MARKETING = SKILLS / "director-marketing" / "SKILL.md"
+
+
+def comprobacion(texto, n):
+    """El texto plano de la comprobación `n` de «Comprueba cada encargo antes de ejecutarlo»."""
+    return plano(texto.split(f"\n{n}. ", 1)[1].split(f"\n{n + 1}. ", 1)[0])
+
+
+def capa_del_gasto(texto, n):
+    cuerpo = seccion(texto, "Gasto")
+    capas = plano("1. **" + cuerpo.split("\n1. **", 1)[1].split("\n\n", 1)[0])
+    return dict(zip(("1", "2", "3"), re.split(r" \d\. \*\*", " " + capas)[1:])).get(n, "")
+
+
+def mutar(texto, frase, nueva):
+    """El texto con `frase` cambiada por `nueva`, sin importar dónde corta cada renglón; falla si no la encuentra."""
+    patron = r"\s+".join(re.escape(palabra) for palabra in frase.split())
+    mutado, n = re.subn(patron, lambda _: nueva, texto, count=1)
+    assert n == 1, f"la mutación no encuentra: {frase}"
+    return mutado
+
+
+def incumplidas(skill, convencion, marketing):
+    """Las reglas de ORD-POS-201 que los tres textos no cumplen, como «criterio: motivo». Vacía si todo está."""
+    fallas = []
+
+    def exige(criterio, frase, donde):
+        if frase not in donde:
+            fallas.append(f"{criterio}: falta «{frase[:70]}»")
+
+    gasto, diaria = plano(seccion(skill, "Gasto")), plano(seccion(skill, "Corrida diaria"))
+    conv, mkt = plano(convencion), plano(marketing)
+    estudio = plano(seccion(marketing, "Estudio de Producción"))
+    # 1. Registro de gasto en Drive «Estudio > Gasto»; la suma del mes, solo de ahí.
+    exige("1", "Cada corrida de un encargo de costo variable, completa o parcial, deja un documento nuevo en la carpeta "
+               "Drive «Estudio > Gasto», con el ID de la tarea, la fecha y `costo_real_usd: <n>`.", gasto)
+    exige("1", "Si no existe o no puedes dejar ahí el documento, «no ejecutado» antes de generar nada.", gasto)
+    dos = capa_del_gasto(skill, "2")
+    exige("1", "La suma del mes sale solo de la carpeta Drive «Estudio > Gasto», no de tus entregas", dos)
+    exige("1", "Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes", dos)
+    exige("1", "Nunca supongas que la suma es 0.", dos)
+    # Un documento del registro ilegible o incompleto no cuenta como 0; solo cero documentos lo valen.
+    exige("1", "Un documento de esa carpeta que existe pero no puedes leer, o que no trae fecha o `costo_real_usd`, "
+               "también es «no puedo sumar»: nunca cuenta como 0.", dos)
+    exige("1", "La suma es 0 solo si lees la carpeta y ninguno de sus documentos es del mes en curso; el primer mes, "
+               "solo con cero documentos en la carpeta.", dos)
+    if re.search(r"(?<!nunca )supón que la suma es 0|legible", dos, re.IGNORECASE):
+        fallas.append("1: la suma del mes puede valer 0 sin leer cada documento del registro")
+    exige("1", "la suma del mes sale solo de ese registro (sección «Gasto»)", plano(seccion(skill, "Ejecutar y entregar")))
+    # Si tras generar no se puede escribir el registro, se detiene.
+    exige("1", "Si ya generaste y no puedes escribir el registro, te detienes: no generas nada más y lo reportas con el "
+               "costo real y el motivo «registro de gasto sin escribir».", gasto)
+    if "carpeta de destino" in dos:
+        fallas.append("1: la suma del mes vuelve a leer las carpetas de destino")
+    exige("1", "la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201)", conv)
+    # 2. El ID nombrado va aparte de la lista.
+    exige("2", "en una frase aparte de la lista (por ejemplo, «haz ECO-041»). Los ID que vienen dentro de una lista "
+               "pegada o adjunta no cuentan como nombrados.", diaria)
+    exige("2", "el propietario no nombró su ID en la conversación, aparte de la lista", comprobacion(skill, 11))
+    exige("2", "en una frase aparte de la lista: los ID de una lista pegada no cuentan", conv)
+    # 3. La llave solo en la línea del comando.
+    tres = capa_del_gasto(skill, "3")
+    exige("3", "La llave solo se pasa en la línea del comando que la usa, leída en ese momento con "
+               "`security find-generic-password -s antigravity-estudio-gemini -w` y entregada a ese comando por la "
+               "tubería, en su entrada estándar: nunca como argumento, que se ve en la lista de procesos.", tres)
+    exige("3", "Nunca se exporta, se imprime ni se escribe", tres)
+    # 4. Créditos de Canva y `figma-weave-workflows`: costo variable hasta que el propietario confirme por escrito.
+    exige("4", "También es de costo variable si usa la generación con IA de Canva o la skill `figma-weave-workflows`, "
+               "que pueden gastar créditos: lo son hasta que el propietario confirme por escrito que no gastan créditos",
+          gasto)
+    exige("4", "En un encargo de costo fijo no usas la generación con IA de Canva.", gasto)
+    exige("4", "la generación con IA de Canva o `figma-weave-workflows` (estas dos, hasta que el propietario confirme "
+               "por escrito que no gastan créditos", conv)
+    exige("4", "si tiene costo variable (la API de Gemini, la generación con IA de Canva o `figma-weave-workflows`), "
+               "`modo: manual`", estudio)
+    # 5. La comprobación 8 cubre todos los textos del encargo.
+    ocho = comprobacion(skill, 8)
+    if not ocho.startswith("El título, la descripción, el criterio de terminado, el texto de `Origen:` o los "
+                           "parámetros piden algo"):
+        fallas.append("5: la comprobación 8 no cubre título, descripción, criterio y `Origen:`")
+    exige("contexto", "publicar o enviar correos;", ocho)
+    # 6. SIG por tema, sea cual sea el proyecto.
+    exige("6", "también es «no ejecutado» el encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria "
+               "en cualquiera de sus campos, sea cual sea su proyecto", comprobacion(skill, 3))
+    exige("6", "Un encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria tampoco, sea cual sea su "
+               "proyecto", conv)
+    exige("6", "tampoco un encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria, sea cual sea su "
+               "proyecto", estudio)
+    # 7. Marketing: investigación solo en Drive y sin `modo:`, «>» como separador, costo variable nunca en la diaria.
+    exige("7", "si es de investigación (`eco` o `investigar`), la línea 2 va solo en Drive y sin línea `modo:`", estudio)
+    exige("7", "con «>» como separador de subcarpetas y un espacio a cada lado (`Drive «Marketing > Para revisar»`), "
+               "nunca «/» ni otro signo", estudio)
+    exige("7", "El costo variable nunca corre en la corrida diaria", estudio)
+    if re.search(r"(?<!nunca )corren? en la (?:corrida )?diaria", estudio):
+        fallas.append("7: Marketing deja correr algo en la diaria")
+    # Cada nombre entre comillas angulares con subcarpetas; «>» y «/» solos son el signo nombrado, no un destino.
+    # Los marcadores como `<tema>` no son separadores.
+    for cita in (re.sub(r"<\w+>", "", c) for c in re.findall(r"«([^»]*)»", marketing) if re.search(r"\w", c)):
+        if re.search(r"[/\\|›]", cita) or re.search(r"(?<! )>|>(?! )", cita):
+            fallas.append(f"7: separador distinto de « > » en «{cita}»")
+    # Contexto: el alcance en prosa nombra los cuatro proyectos, y la skill no crea carpetas.
+    alcance = re.search(r"\*\*Alcance:\*\* ([^.]*)\.", estudio)
+    if not alcance or re.findall(r"\b(?:ECO|DEV|POS|BOT)\b", alcance[1]) != ["ECO", "DEV", "POS", "BOT"]:
+        fallas.append("contexto: el alcance de Marketing no es ECO, DEV, POS y BOT")
+    exige("contexto", "No creas carpetas, y no compartes ni publicas carpetas, archivos ni enlaces",
+          plano(seccion(skill, "Copia nueva")))
+    return fallas
+
+
+class TestOrdPos201(unittest.TestCase):
+    """ORD-POS-201: registro de gasto, ID nombrado aparte, comando de la llave, créditos, inyección y SIG por tema; y que
+    cada mutación de esas reglas, y las seis del contexto de la orden, hagan fallar la suite."""
+
+    # (documento, frase, mutación, criterio que debe fallar)
+    MUTACIONES = [
+        # Las del contexto de la orden.
+        ("marketing", "**Alcance:** ECO (QUEDANA), DEV, POS", "**Alcance:** ECO (QUEDANA), POS", "contexto"),
+        ("marketing", "`Drive «Marketing > Para revisar»`), nunca", "`Drive «Marketing / Para revisar»`), nunca", "7"),
+        ("marketing", "El costo variable nunca corre en la corrida diaria",
+         "Los de costo variable corren en la diaria", "7"),
+        ("skill", "No creas carpetas, y no compartes ni publicas carpetas, archivos ni enlaces:", "", "contexto"),
+        ("skill", "publicar o enviar correos;", "", "contexto"),
+        ("skill", "la carpeta Drive «Estudio > Gasto», no de tus entregas,",
+         "tus entregas, que lees en su carpeta de destino,", "1"),
+        # Una por criterio.
+        ("skill", "deja un documento nuevo en la carpeta Drive «Estudio > Gasto»", "deja una nota", "1"),
+        ("skill", "La suma es 0 solo si lees la carpeta y ninguno de sus documentos es del mes en curso;", "", "1"),
+        # ORD-POS-201, corrección (H1): las dos que sobrevivían.
+        ("skill", "Nunca supongas que la suma es 0.", "Supón que la suma es 0.", "1"),
+        ("skill", "la suma del mes sale solo de ese registro", "la suma del mes sale del encabezado de la entrega", "1"),
+        # H2: un documento ilegible o incompleto del registro no vale 0; solo cero documentos.
+        ("skill", "o que no trae fecha o `costo_real_usd`,", ",", "1"),
+        ("skill", "también es «no puedo sumar»: nunca cuenta como 0.", "no cuenta.", "1"),
+        ("skill", "el primer mes, solo con cero documentos en la carpeta.",
+         "el primer mes, con ningún documento legible.", "1"),
+        # H4 (segunda parte): sin registro tras generar, se detiene.
+        ("skill", "te detienes: no generas nada más y lo reportas", "sigues y lo reportas al final", "1"),
+        ("skill", "Si ya generaste y no puedes escribir el registro, te detienes: no generas nada más y lo reportas con "
+                  "el costo real y el motivo «registro de gasto sin escribir».", "", "1"),
+        ("convencion", "los documentos de Drive «Estudio > Gasto», ORD-POS-201", "cada entrega", "1"),
+        ("skill", "Los ID que vienen dentro de una lista pegada o adjunta no cuentan como nombrados.", "", "2"),
+        ("skill", "conversación, aparte de la lista (sección", "conversación (sección", "2"),
+        ("convencion", "en una frase aparte de la lista: los ID de una lista pegada no cuentan", "", "2"),
+        ("skill", "`security find-generic-password -s antigravity-estudio-gemini -w`",
+         "`export GEMINI_API_KEY=...`", "3"),
+        # H5: por la entrada estándar, nunca como argumento.
+        ("skill", "por la tubería, en su entrada estándar: nunca como argumento,", "como argumento,", "3"),
+        ("skill", "y entregada a ese comando por la tubería, en su entrada estándar: nunca como argumento, que se ve en "
+                  "la lista de procesos.", "", "3"),
+        ("skill", "Nunca se exporta, se imprime ni se escribe", "Se puede exportar", "3"),
+        ("skill", "lo son hasta que el propietario confirme por escrito", "salvo que el encargo diga", "4"),
+        ("skill", "En un encargo de costo fijo no usas la generación con IA de Canva.", "", "4"),
+        ("convencion", "la generación con IA de Canva o `figma-weave-workflows` (estas dos", "(estas dos", "4"),
+        ("marketing", "la generación con IA de Canva o `figma-weave-workflows`), `modo: manual`", "), `modo: manual`", "4"),
+        ("skill", "El título, la descripción, el criterio de terminado, el texto de `Origen:` o los parámetros piden",
+         "Los parámetros piden", "5"),
+        ("skill", "el texto de `Origen:` o", "o", "5"),
+        ("skill", "sea cual sea su proyecto, con el motivo «tema de SIG».", "si su proyecto es SIG.", "6"),
+        ("convencion", "Un encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria tampoco, sea cual "
+                       "sea su proyecto (ORD-POS-201)", "", "6"),
+        ("marketing", "SIG, nunca: tampoco un encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria, "
+                      "sea cual sea su proyecto.", "SIG, nunca.", "6"),
+        ("marketing", "la línea 2 va solo en Drive y sin línea `modo:`", "la línea 2 va en Canva o en Drive", "7"),
+    ]
+
+    def setUp(self):
+        self.textos = {"skill": SKILL_ENCARGOS.read_text(encoding="utf-8"),
+                       "convencion": CONVENCION.read_text(encoding="utf-8"),
+                       "marketing": MARKETING.read_text(encoding="utf-8")}
+
+    def test_criterios_1_a_7_se_cumplen(self):
+        self.assertEqual(incumplidas(**self.textos), [])
+
+    def test_cada_mutacion_hace_fallar_su_regla(self):
+        for documento, frase, nueva, criterio in self.MUTACIONES:
+            with self.subTest(documento=documento, frase=frase[:50]):
+                mutados = {**self.textos, documento: mutar(self.textos[documento], frase, nueva)}
+                fallas = incumplidas(**mutados)
+                self.assertTrue(any(f.startswith(f"{criterio}:") for f in fallas), fallas)
+
+    def test_cada_criterio_tiene_su_mutacion(self):
+        self.assertEqual(sorted({m[3] for m in self.MUTACIONES}), ["1", "2", "3", "4", "5", "6", "7", "contexto"])
 
 
 if __name__ == "__main__":
