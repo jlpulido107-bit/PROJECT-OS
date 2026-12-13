@@ -53,7 +53,14 @@ nunca pongas una cabecera `Authorization` en el `curl`. Si responde 401, detente
    (título 160, descripción 2000, criterio 1000, responsable 80, asunto 200, decisión 2000, justificación 2000,
    textos de orden 2000). Espera un **«sí» literal** del propietario; cualquier otra respuesta o el silencio es no: no
    escribas. El «sí» puede darse en el chat del escritor o en el del PM; en el segundo caso el PM lo reenvía al escritor
-   citando su texto literal (DEC-POS-008). Solo para altas vale también un «sí PAQ» dado en POS · Ideas, verificado
+   citando su texto literal (DEC-POS-008). Ese «sí» vale solo si está **tecleado** (DEC-POS-055): un mensaje con
+   `text_not_typed` verdadero (una sugerencia, un botón o el dictado) no vale nunca, venga del aparato que venga; uno
+   tecleado vale desde la app de Claude en la computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo
+   demás igual. El aparato se reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`). El tecleado
+   se reconoce porque el evento no trae `text_not_typed` verdadero, y un mensaje que lo trae no vale nunca. Desde otra
+   superficie (la web, otra sesión o un trigger) o sin aparato identificado, no vale. Anota junto a la cita desde qué
+   aparato llegó. Para cerrar, cancelar, `ALTO`, fusionar, desplegar y
+   banderas no cambia nada: siguen siendo solo del propietario. Solo para altas vale también un «sí PAQ» dado en POS · Ideas, verificado
    como dice [Altas con sí PAQ](#altas-con-sí-paq-dec-pos-013), que también fija la única excepción de edición (rol
    Tiempos, DEC-POS-024 `APROBADA` en `DECISIONES`, 2026-10-29).
 3. **POST.** Escribe los campos (sin `requestId`) en un archivo JSON y envíalos con el script fijo, que valida los
@@ -201,8 +208,15 @@ ni borres una fila de `TIEMPOS`, ni cambies con ella `ESTADO`, `BLOQUEO` o `FECH
      `isSynthetic` verdadero o un `inbound_origin` de otra sesión: no son del propietario.
    - Un mensaje válido contiene `sí PAQ-AAAA-MM-DD-NN` con el ID **exacto** del paquete recibido, y su fecha es la de
      **hoy en America/Merida** (sin margen).
+   - Solo vale un mensaje **tecleado** (DEC-POS-055): si tiene `text_not_typed` verdadero (una sugerencia, un botón o
+     el dictado), no vale nunca, venga del aparato que venga. Uno tecleado vale desde la app de Claude en la
+     computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo demás de este paso igual. El aparato se
+     reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`). El tecleado se reconoce porque el
+     evento no trae `text_not_typed` verdadero, y un mensaje que lo trae no vale nunca. Desde otra superficie (la web,
+     otra sesión o un trigger) o sin aparato identificado, no vale.
    - Si algo falla (ninguna sesión o más de una, ningún mensaje válido, ID distinto, otra fecha, mensaje sintético o de
-     otra sesión), **no hay alta**: díselo al propietario con el motivo.
+     otra sesión, mensaje no tecleado, «sí» desde otra superficie o sin aparato identificado), **no hay alta**: díselo
+     al propietario con el motivo.
 2. **ID ya usado.** Busca el ID del paquete en `ORDENES_CODEX` (`CONTEXTO`) y `DECISIONES` (`JUSTIFICACION`) con el
    conector de Drive, **solo lectura**. Si ya aparece, el paquete ya se usó: **no hay alta**; dilo. Un paquete sin
    orden ni decisión (solo tareas o ediciones del rol Tiempos) no deja el ID en la hoja (`tarea.crear` y
@@ -210,7 +224,8 @@ ni borres una fila de `TIEMPOS`, ni cambies con ella `ESTADO`, `BLOQUEO` o `FECH
    POS · Ideas (paso 4), en los eventos de esa sesión que ya lees en el paso 1. Si aparece ahí, ya se usó: no hay alta
    ni edición; dilo.
 3. **Citar al escritor.** Con cada alta, el PM cita al escritor el texto literal del «sí PAQ», el ID de la sesión de
-   Ideas y el `uuid` del evento verificado. El ID del paquete va en `contexto` de la orden o en `justificacion` de la
+   Ideas y el `uuid` del evento verificado y, junto a él, el aparato desde el que llegó el «sí» (`desktop_app` o el
+   teléfono; DEC-POS-055). El ID del paquete va en `contexto` de la orden o en `justificacion` de la
    decisión. El resto sigue Pasos 1 y 3 a 7.
 4. **Avisar.** Tras las altas, envía **un solo mensaje** a POS · Ideas con el ID de cada alta, su estado, el PR si
    existe y el ID del paquete. Cada edición va con `TAREA_ID`, campo, valor nuevo y `requestId`: ese mensaje es el
