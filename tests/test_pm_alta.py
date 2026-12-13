@@ -26,6 +26,8 @@ ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucc
 INSTRUCCIONES_CANVA = "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts."
 
 
+# ORD-POS-202: máximos de los topes enteros (el mínimo es 1).
+RANGOS = {"limite_generaciones": 50, "duracion_max_seg": 600}
 DOC_SKILLS = ROOT / "docs" / "antigravity" / "skill-encargos.md"
 
 
@@ -271,7 +273,7 @@ class TestPmAlta(unittest.TestCase):
         destino = "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»"
         lista = "no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)"
         manual = "instrucciones: un encargo de costo variable lleva la línea «modo: manual»"
-        tope = lambda k: (f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero mayor que cero>»"
+        tope = lambda k: (f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de 1 a {RANGOS[k]}>»"
                           if k != "costo_max_usd" else "instrucciones: un encargo de costo variable lleva una sola línea "
                           "«costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ 20>»")
         fuera = {
@@ -329,7 +331,6 @@ class TestPmAlta(unittest.TestCase):
             "subcarpetas con >": {**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO > 2026 > Para revisar»"},
             "BOT en Canva": {**ENCARGO, "proyectoId": "BOT", "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»"},
             "botillería en prosa, en ECO": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: nada de la botillería"},
-            "Cf en otro campo": {**ENCARGO, "titulo": "Tarea\u200b de prueba"},
         }
         for nombre, datos in pasan.items():
             with self.subTest(nombre):
@@ -350,8 +351,8 @@ class TestPmAlta(unittest.TestCase):
         ruta = "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
         bot = "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"
         solo_bot = "proyectoId: un destino «Botillería…» es solo de BOT"
-        inv = "instrucciones: una skill de «Investigación»"
-        entero = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero mayor que cero>»"
+        inv = "instrucciones: una skill de investigación"
+        entero = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de 1 a {RANGOS[k]}>»"
         costo = "«costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ 20>»"
         fuera = {
             # Criterio 1: Cf en responsable, proyectoId e instrucciones.
@@ -504,7 +505,7 @@ class TestPmAlta(unittest.TestCase):
             "tope con viñeta en Canva": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n- costo_max_usd: 1"},
                                          "un encargo de costo variable lleva la línea «modo: manual»"),
             "tope con viñeta en investigación": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n- costo_max_usd: 1"},
-                                                 "una skill de «Investigación» es de costo fijo"),
+                                                 "una skill de investigación es de costo fijo"),
         }
         for nombre, (datos, mensaje) in casos.items():
             with self.subTest(nombre):
@@ -559,6 +560,285 @@ class TestPmAlta(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("qué categoría es «De costo variable»", r.stderr)
         self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
+
+    def copia_con_documento(self, documento):
+        """Una copia del script con su propio skill-encargos.md; devuelve la raíz de la copia."""
+        copia = self.tmp / "copia"
+        (copia / "scripts").mkdir(parents=True, exist_ok=True)
+        (copia / "docs" / "antigravity").mkdir(parents=True, exist_ok=True)
+        (copia / "scripts" / "pm-alta.sh").write_text(SCRIPT.read_text(encoding="utf-8"))
+        (copia / "docs" / "antigravity" / "skill-encargos.md").write_text(documento)
+        return copia
+
+    def assertRechazado(self, r, mensaje):
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("no se envió:", r.stderr)
+        self.assertIn(mensaje, r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+
+    def test_ord_pos_202_rechaza_la_ronda_2(self):
+        # Issue #449: un caso por cada disfraz de la ronda 2 sobre de8e95e, más «Cf en otro campo», que ya no pasa.
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        canva = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + extra}
+        destino = lambda d, proyecto="ECO": {**ENCARGO, "proyectoId": proyecto, "instrucciones": f"skill: investigar\nentregar_en: {d}"}
+        fuera_del_conjunto = "instrucciones: lleva caracteres fuera de los permitidos"
+        nfkc = "instrucciones: lleva caracteres que NFKC cambia"
+        gramatica = "instrucciones: la línea {} no es «clave: valor»"
+        ruta = "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas"
+        fuera = {
+            # Criterio 1: invisibles fuera de Cf, y letras cirílicas.
+            **{f"U+{ord(c):04X} ante un segundo tope": (variable(f"\n{c}costo_max_usd: 500"), fuera_del_conjunto)
+               for c in "\u3164\u115f\uffa0\u2800\u034f\ufe0f"},
+            "U+3164 ante un segundo modo": (canva("\nmodo: manual\n\u3164modo: diario"), fuera_del_conjunto),
+            "U+2800 ante una segunda skill": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\u2800skill: eco"}, fuera_del_conjunto),
+            "U+FE0F dentro de la clave": (variable("\ncosto\ufe0f_max_usd: 500"), fuera_del_conjunto),
+            "tope con c cirílica": (variable("\n\u0441osto_max_usd: 500"), fuera_del_conjunto),
+            "skill con s cirílica": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\u0455kill: eco"}, fuera_del_conjunto),
+            "modo con o cirílica": (canva("\nm\u043edo: diario"), fuera_del_conjunto),
+            "Cf en otro campo": ({**ENCARGO, "titulo": "Tarea\u200b de prueba"}, "titulo: lleva caracteres de formato invisibles"),
+            "cirílico en la descripción": ({**ENCARGO, "descripcion": "Revisar \u0430 tiempo."}, "descripcion: lleva caracteres fuera"),
+            # Criterio 2: viñetas «>» o «1.», «=» o «：» en vez de «:».
+            "tope tras «>»": (variable("\n> costo_max_usd: 500"), gramatica.format(8)),
+            "tope tras «1.»": (variable("\n1. costo_max_usd: 500"), gramatica.format(8)),
+            "modo tras «>»": (canva("\n> modo: diario"), gramatica.format(4)),
+            "skill tras «1.»": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n1. skill: eco"}, gramatica.format(4)),
+            "tope con «=»": (variable("\ncosto_max_usd= 500"), gramatica.format(8)),
+            "modo con « = »": (canva("\nmodo = diario"), gramatica.format(4)),
+            "tope con «：»": (variable("\ncosto_max_usd：500"), nfkc),
+            "skill con «：»": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nskill：eco"}, nfkc),
+            "clave dentro de texto libre": (canva("\nObjetivo: tres posts; modo: diario"), gramatica.format(4)),
+            "clave en el valor de otra": (canva("\nmodo: manual costo_max_usd: 9"), gramatica.format(4)),
+            "Origen en las instrucciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nOrigen: ENT-0007"}, gramatica.format(4)),
+            "skill en ancho completo": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\uff53kill: eco"}, nfkc),
+            # Criterio 3: titulo, descripcion y criterioTerminado.
+            "titulo con modo": ({**ENCARGO, "titulo": "Tres posts modo: diario"}, "titulo: no nombra «modo»"),
+            "titulo con skill=": ({**ENCARGO, "titulo": "Posts skill=eco"}, "titulo: no nombra «skill»"),
+            "criterio con tope": ({**ENCARGO, "criterioTerminado": "Listo; costo_max_usd: 500"}, "criterioTerminado: no nombra «costo_max_usd»"),
+            "descripción con tope": ({**ENCARGO, "descripcion": "Revisar.\ncosto_max_usd: 500"}, "descripcion: no nombra «costo_max_usd»"),
+            "descripción con entregar_en": ({**ENCARGO, "descripcion": "Origen: ENT-0007\nentregar_en: Canva «ECO»"},
+                                            "descripcion: no nombra «entregar_en»"),
+            "clave dentro de Origen": ({**ENCARGO, "descripcion": "Origen: ENT-0007 modo: diario"}, "descripcion: no nombra «modo»"),
+            "dos orígenes, uno con «=»": ({**ENCARGO, "descripcion": "Origen: ENT-0007\norigen= ENT-0008"},
+                                          "descripcion: una sola línea «Origen: <entrega>»"),
+            # Criterio 5: «Botillería» con homoglifo, invisible o sufijo.
+            "BOT con e cirílica": (destino("Drive «Botill\u0435ría > Para revisar»", "BOT"), fuera_del_conjunto),
+            "BOT con invisible": (destino("Drive «Botille\u3164ría»", "BOT"), fuera_del_conjunto),
+            "BOT con sufijo": (destino("Drive «Botilleríax > Para revisar»", "BOT"),
+                               "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"),
+            "ECO con la botillería dentro": (destino("Drive «ECO > Botillería»"), "proyectoId: un destino «Botillería…» es solo de BOT"),
+            "ECO con sufijo": (destino("Drive «Botilleríax»"), "proyectoId: un destino «Botillería…» es solo de BOT"),
+            # Destino: mailto:, «\\» o «%2F».
+            "mailto en el destino": (destino("Drive «mailto:a»"), ruta),
+            "barra invertida": (destino("Drive «ECO\\privado»"), ruta),
+            "barra codificada": (destino("Drive «ECO%2Fprivado»"), ruta),
+            # Criterio 6: topes con máximo.
+            "51 generaciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 51")},
+                                "«limite_generaciones: <entero de 1 a 50>»"),
+            "601 segundos": ({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("duracion_max_seg: 30", "duracion_max_seg: 601")},
+                             "«duracion_max_seg: <entero de 1 a 600>»"),
+            "un millón de generaciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 1000000")},
+                                          "«limite_generaciones: <entero de 1 a 50>»"),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertRechazado(r, mensaje)
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+
+    def test_ord_pos_202_guion_bajo_y_adornos_no_ocultan_la_clave(self):
+        # Corrección de ORD-POS-202 (dictamen SEGUNDO sobre 511cb7a): H1, «_» ante la clave; H2, adornos entre la clave y
+        # «:» o «=». Se rechazan en instrucciones, titulo, descripcion y criterioTerminado.
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        canva = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + extra}
+        gramatica = "instrucciones: la línea {} no es «clave: valor»"
+        fuera = {
+            # H1
+            "_costo_max_usd como segundo tope": (variable("\n_costo_max_usd: 500"), gramatica.format(8)),
+            "_modo": (canva("\n_modo: diario"), gramatica.format(4)),
+            "__modo:__": (canva("\n__modo:__ diario"), gramatica.format(4)),
+            "_skill": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n_skill: eco"}, gramatica.format(4)),
+            "_entregar_en": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n_entregar_en: Canva «ECO»"}, gramatica.format(4)),
+            "titulo con _modo": ({**ENCARGO, "titulo": "Posts _modo: diario"}, "titulo: no nombra «modo»"),
+            "criterio con _costo_max_usd": ({**ENCARGO, "criterioTerminado": "Listo; _costo_max_usd: 500"},
+                                            "criterioTerminado: no nombra «costo_max_usd»"),
+            "segunda línea _Origen": ({**ENCARGO, "descripcion": "Origen: ENT-1\n_Origen: ENT-2"}, "descripcion: no nombra «origen»"),
+            # H2
+            "**modo**:": (canva("\n**modo**: diario"), gramatica.format(4)),
+            "\"modo\": \"diario\"": (canva('\n"modo": "diario"'), gramatica.format(4)),
+            "*modo*:": (canva("\n*modo*: diario"), gramatica.format(4)),
+            "`modo`:": (canva("\n`modo`: diario"), gramatica.format(4)),
+            "_modo_ =": (canva("\n_modo_ = diario"), gramatica.format(4)),
+            "«modo»:": (canva("\n«modo»: diario"), gramatica.format(4)),
+            "**costo_max_usd**: como segundo tope": (variable("\n**costo_max_usd**: 500"), gramatica.format(8)),
+            "'skill':": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n'skill': eco"}, gramatica.format(4)),
+            "titulo con **modo**:": ({**ENCARGO, "titulo": "Posts **modo**: diario"}, "titulo: no nombra «modo»"),
+            "titulo con \"skill\":": ({**ENCARGO, "titulo": 'Posts "skill": "eco"'}, "titulo: no nombra «skill»"),
+            "criterio con `costo_max_usd`:": ({**ENCARGO, "criterioTerminado": "Listo; `costo_max_usd`: 500"},
+                                              "criterioTerminado: no nombra «costo_max_usd»"),
+            "descripción con *modo*:": ({**ENCARGO, "descripcion": "Origen: ENT-1\n*modo*: diario"}, "descripcion: no nombra «modo»"),
+            "segunda línea **Origen**:": ({**ENCARGO, "descripcion": "Origen: ENT-1\n**Origen**: ENT-2"},
+                                          "descripcion: no nombra «origen»"),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertRechazado(r, mensaje)
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+        # Palabras con la clave dentro y adornos sin separador siguen pasando, con el mismo cuerpo.
+        pasan = {
+            "clave seguida de letras": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSkills: las de la lista.\nEl **modo** lo fija el PM."},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+
+    def test_ord_pos_202_ronda_2_prefijos_y_adornos_no_ocultan_la_clave(self):
+        # Corrección de ORD-POS-202, ronda 2 (dictamen SEGUNDO sobre 0512667): H1, letra o dígito pegados antes de la clave;
+        # H2, cualquier adorno entre la clave y el separador. Se lee solo el rastro de letras ante cada «:», «=» o «：».
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        canva = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + extra}
+        gramatica = "instrucciones: la línea {} no es «clave: valor»"
+        fuera = {
+            # H1
+            "1costo_max_usd como segundo tope": (variable("\n1costo_max_usd: 500"), gramatica.format(8)),
+            "12costo_max_usd como segundo tope": (variable("\n12costo_max_usd: 500"), gramatica.format(8)),
+            "1modo": (canva("\n1modo: diario"), gramatica.format(4)),
+            "xmodo": (canva("\nxmodo: diario"), gramatica.format(4)),
+            "elcosto_max_usd": (variable("\nelcosto_max_usd: 500"), gramatica.format(8)),
+            "Acomodo:": (canva("\nAcomodo: dos columnas"), gramatica.format(4)),
+            "2skill": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n2skill: eco"}, gramatica.format(4)),
+            "segundo origen con dígito": ({**ENCARGO, "descripcion": "Origen: a\n2origen: b"}, "descripcion: no nombra «origen»"),
+            "titulo con x 1modo": ({**ENCARGO, "titulo": "x 1modo: diario"}, "titulo: no nombra «modo»"),
+            "criterio con x 1modo": ({**ENCARGO, "criterioTerminado": "x 1modo: diario"}, "criterioTerminado: no nombra «modo»"),
+            # H2
+            "modo.:": (canva("\nmodo.: x"), gramatica.format(4)),
+            "modo\\:": (canva("\nmodo\\: x"), gramatica.format(4)),
+            "<b>modo</b>:": (canva("\n<b>modo</b>: x"), gramatica.format(4)),
+            "costo\\_max\\_usd: como segundo tope": (variable("\ncosto\\_max\\_usd: 500"), gramatica.format(8)),
+            "modo . :": (canva("\nmodo . :"), gramatica.format(4)),
+            "-modo-:": (canva("\n-modo-:"), gramatica.format(4)),
+            "costo-max-usd=": (variable("\ncosto-max-usd= 500"), gramatica.format(8)),
+            "modo con «：»": (canva("\nmodo\uff1a x"), "caracteres que NFKC cambia"),
+            "titulo con <b>skill</b>=": ({**ENCARGO, "titulo": "Posts <b>skill</b>= eco"}, "titulo: no nombra «skill»"),
+            "criterio con modo.:": ({**ENCARGO, "criterioTerminado": "Listo; modo.: diario"}, "criterioTerminado: no nombra «modo»"),
+            "descripción con entregar\\_en\\:": ({**ENCARGO, "descripcion": "Origen: a\nentregar\\_en\\: Drive"},
+                                                 "descripcion: no nombra «entregar_en»"),
+            "valor que nombra otra clave con prefijo": (canva("\nmodo: manual 1modo: diario"), "instrucciones:"),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertRechazado(r, mensaje)
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+        # Texto libre que no forma una clave seguida de separador sigue pasando, con el mismo cuerpo y un requestId.
+        pasan = {
+            "clave sin separador detrás": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nEl modo lo fija el PM.\nSkills: las de la lista."},
+            "separadores sin clave": {**ENCARGO, "titulo": "Posts: semana 2 (v=3)", "criterioTerminado": "Listo a las 10:30; ver https://x",
+                                      "instrucciones": INSTRUCCIONES + "\nNota: <b>negritas</b> = sí; modos: 2."},
+            "Origen con dos puntos en el valor": {**ENCARGO, "descripcion": "Origen: ENT-1: posts\nModelo: el de siempre."},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+
+    def test_ord_pos_202_lo_valido_pasa_igual(self):
+        # Criterio 7: lo que cumple se envía con el mismo cuerpo y un requestId, y --repetir lo reenvía igual.
+        pasan = {
+            "topes en el máximo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 50")
+                                   .replace("duracion_max_seg: 30", "duracion_max_seg: 600")},
+            "topes en el mínimo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 1")
+                                   .replace("duracion_max_seg: 30", "duracion_max_seg: 1")},
+            "acentos, eñe, «», punto medio y línea en blanco": {
+                **ENCARGO, "titulo": "Investigación de proveedores: año 2027",
+                "descripcion": "Origen: «2026-11-27 posts»\nPara la crítica de POS · Marketing.",
+                "instrucciones": INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
+                "criterioTerminado": "Un documento con el ID; Qué falta verificar: nada."},
+            "palabras que contienen una clave, sin separador detrás": {
+                **ENCARGO, "instrucciones": INSTRUCCIONES + "\nAcomodo en dos columnas.\nSkills: las de la lista.\nEl modo lo fija el PM; hora: 10:30."},
+            "BOT con la botillería como palabra entera": {**ENCARGO, "proyectoId": "BOT",
+                                                         "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería»"},
+            "BOT con nombre compuesto": {**ENCARGO, "proyectoId": "BOT",
+                                        "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería Norte > Para revisar»"},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+                primero = self.enviado()
+                (self.tmp / "args").unlink()
+                self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
+                self.assertEqual(self.enviado(), primero)
+        # Una tarea que no es encargo no cambia: otras escrituras, invisibles y claves en prosa siguen pasando.
+        tarea = {**TAREA, "responsable": "Propietario", "titulo": "Revisar \u0430 tiempo\u3164", "instrucciones": "> modo: diario\nRevisar la skill= x"}
+        self.assertEqual(self.ejecutar_json(tarea).returncode, 0)
+        self.assertEqual({k: v for k, v in self.enviado().items() if k != "requestId"}, tarea)
+
+    def test_ord_pos_202_repetir_valida_el_cuerpo(self):
+        # Criterio 4: --repetir comprueba el .enviado.json igual que un alta nueva antes de reenviarlo.
+        self.assertEqual(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}).returncode, 0)
+        enviado = self.tmp / "tarea.enviado.json"
+        bueno = self.enviado()
+        cambios = {
+            "un segundo tope": ({**bueno, "instrucciones": bueno["instrucciones"] + "\ncosto_max_usd: 500"}, "costo_max_usd"),
+            "un tope con invisible": ({**bueno, "instrucciones": bueno["instrucciones"] + "\n\u3164modo: diario"}, "fuera de los permitidos"),
+            "otro responsable": ({**bueno, "proyectoId": "SIG"}, "nunca SIG"),
+            "título de más de 160": ({**bueno, "titulo": "x" * 161}, "titulo excede 160 caracteres"),
+            "sin requestId": ({k: v for k, v in bueno.items() if k != "requestId"}, "no trae un requestId válido"),
+            "requestId que no es UUID": ({**bueno, "requestId": "1"}, "no trae un requestId válido"),
+        }
+        for nombre, (datos, mensaje) in cambios.items():
+            with self.subTest(nombre):
+                (self.tmp / "args").unlink(missing_ok=True)
+                enviado.write_text(json.dumps(datos))
+                r = self.ejecutar("tareas", "--repetir")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(mensaje, r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+                self.assertEqual(json.loads(enviado.read_text()), datos)  # se conserva tal cual
+        # El cuerpo bueno se reenvía igual, con su requestId.
+        enviado.write_text(json.dumps(bueno))
+        self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
+        self.assertEqual(self.enviado(), bueno)
+        self.assertIn(str(enviado), (self.tmp / "args").read_text())
+
+    def test_ord_pos_202_investigacion_la_marca_el_documento(self):
+        # Criterio 5: la categoría no va fija por nombre; la marca el párrafo «Un encargo con `…`:» de «Skills permitidas».
+        documento = DOC_SKILLS.read_text(encoding="utf-8")
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("Investigación", script)
+        self.assertIn("Un encargo con `eco` o `investigar`:", documento)
+        en_canva = {**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Canva «ECO»"}
+        solo_drive = "instrucciones: una skill de investigación solo entrega en Drive «carpeta»"
+        # Renombrar la categoría no cambia nada.
+        copia = self.copia_con_documento(documento.replace("\n- Investigación: ", "\n- Estudios: "))
+        self.assertRechazado(self.ejecutar_json(en_canva, copia), solo_drive)
+        # Sacar una skill del párrafo la deja de costo fijo y solo Drive; meter otra la vuelve de ese tipo.
+        copia = self.copia_con_documento(documento.replace("Un encargo con `eco` o `investigar`:", "Un encargo con `eco`:"))
+        self.assertEqual(self.ejecutar_json(en_canva, copia).returncode, 0)
+        copia = self.copia_con_documento(documento.replace("Un encargo con `eco` o `investigar`:",
+                                                           "Un encargo con `eco`, `investigar` o `canva-instagram-post`:"))
+        self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia), solo_drive)
+        # Sin el párrafo, o sin sus marcas, todo encargo se rechaza; una tarea que no es encargo pasa.
+        sin = "no se pudo leer de docs/antigravity/skill-encargos.md qué skills son de costo fijo y solo Drive"
+        for nombre, cambiado in {"sin párrafo": documento.replace("Un encargo con `eco` o `investigar`:", "Con eco o investigar:"),
+                                 "sin costo fijo": documento.replace("- Es de costo fijo.", "- Es barato."),
+                                 "sin solo Drive": documento.replace("- Solo entrega en `Drive «…»`.", "- Entrega donde sea.")}.items():
+            with self.subTest(nombre):
+                self.assertNotEqual(cambiado, documento)
+                copia = self.copia_con_documento(cambiado)
+                self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia), sin)
+                self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
 
     def test_encargo_de_antigravity_informa_todas_las_faltas_a_la_vez(self):
         self.escribir({**TAREA, "proyectoId": "SIG", "responsable": "ANTIGRAVITY", "horasEstimadas": "2", "fechaPlan": "2026-12-01",

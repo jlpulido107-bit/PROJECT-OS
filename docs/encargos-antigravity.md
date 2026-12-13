@@ -177,6 +177,29 @@ Desde ORD-POS-200 ([issue #442](https://github.com/jlpulido107-bit/PROJECT-OS/is
 - todo encargo si ningún renglón de la lista blanca dice «De costo variable:». Es esa marca, y no el nombre «Medios»,
   la que hace de costo variable a las skills de una categoría: si la categoría se renombra, sigue siéndolo.
 
+Desde ORD-POS-202 ([issue #449](https://github.com/jlpulido107-bit/PROJECT-OS/issues/449)) no persigue disfraces uno
+por uno: un encargo solo pasa si cumple una gramática estricta.
+
+- Todo su texto pasa a NFKC antes de comprobarlo. Cualquier carácter fuera de este conjunto lo rechaza: letras
+  latinas, con o sin acento (las de Latin-1 que son una letra más un acento), dígitos, espacio, puntuación ASCII, «»,
+  el punto medio «·» de «POS · Marketing» y el salto de línea. Así caen los invisibles que no son Cf (U+3164, U+2800,
+  U+034F, U+FE0F…), las letras cirílicas y signos como «¿» o «—». También rechaza lo que NFKC cambia, como «：» o
+  letras de ancho completo, porque se enviaría distinto de como se comprobó.
+- Desde la línea 3, cada línea de `instrucciones` es una de dos: `clave: valor`, con `modo`, `limite_generaciones`,
+  `duracion_max_seg` o `costo_max_usd` en minúsculas y «:» ASCII, o texto libre que no nombra, en ninguna parte, una
+  clave conocida (esas cuatro, `skill`, `entregar_en` y `origen`) seguida de «:», «=» o «：». Una viñeta `>` o `1.`
+  ante una clave la vuelve texto libre con clave, y se rechaza. Tampoco la ocultan un `_` delante (`_modo:`) ni
+  adornos entre la clave y el separador (`**modo**:`, `"modo":`, `` `modo`: ``).
+- `titulo` y `criterioTerminado` tampoco nombran una clave conocida, y `descripcion` solo en una línea `Origen:`.
+- `--repetir` comprueba el `.enviado.json` igual que un alta nueva, y que traiga un `requestId` UUID, antes de
+  reenviarlo sin cambios.
+- «Botillería» se reconoce como palabra entera: un encargo de `BOT` entrega en un destino que empieza por esa palabra
+  sola, y en otro proyecto no cabe en ninguna parte del destino. El destino tampoco lleva «\», «:», «%», «@» ni «<».
+- Las skills de costo fijo y solo Drive no van fijas por el nombre de su categoría: son las que nombra el párrafo
+  ``Un encargo con `…`:`` de «Skills permitidas», si sus viñetas dicen «Es de costo fijo» y «Solo entrega en
+  `Drive». Si no lo puede leer, rechaza todo encargo.
+- `limite_generaciones` va de 1 a 50 y `duracion_max_seg` de 1 a 600.
+
 Para leer lo mismo que quedará en la hoja, antes de contar las líneas limpia el texto como lo hace la API al guardar:
 `\r`, tabuladores, caracteres de control y espacios del principio. Y pide el proyecto ya en mayúsculas porque la API lo
 pasa a mayúsculas, y así `sig` no se cuela.

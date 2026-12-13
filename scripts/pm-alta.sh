@@ -23,151 +23,298 @@ esac
 
 [ -f "$archivo" ] || { echo "No existe el archivo: $archivo" >&2; exit 2; }
 enviado="${archivo%.enviado.json}"; enviado="${enviado%.json}.enviado.json"
+skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
+
+# Encargos de Antigravity (ORD-POS-180, docs/encargos-antigravity.md). Es encargo la tarea cuyo responsable contiene
+# «antigravity» o cuyas instrucciones traen «skill:» o «entregar_en:» al principio de sus dos primeras líneas, con
+# cualquier combinación de mayúsculas, viñetas o caracteres que no se ven. Se comprueba antes de enviar porque el PM no
+# puede editar después `responsable` ni `instrucciones` (403) y el servidor no conoce la convención.
+# Historia: ORD-POS-196 (DEC-POS-054: destino, proyecto, lista blanca y topes), 198 (Cf, un solo modo, botillería,
+# investigación solo en Drive, topes acotados) y 200 (repeticiones; el costo variable lo marca el documento).
+# ORD-POS-202: en vez de perseguir disfraces uno por uno, una gramática estricta:
+# - el texto se limpia como lo guarda la API (cleanText de web/src/lib/operations/sanitize.ts) y pasa a NFKC; cualquier
+#   carácter fuera del conjunto permitido rechaza el encargo, y también lo que NFKC cambia (ancho completo, «：»);
+# - desde la línea 3 de las instrucciones, cada línea es `clave: valor` con una clave conocida, en minúsculas y con «:»
+#   ASCII, o texto libre que no nombra ninguna clave conocida seguida de «:», «=» o «：»; lo mismo, sin excepción, en
+#   titulo y criterioTerminado, y en descripcion salvo una sola línea «Origen:»;
+# - «Botillería» se reconoce como palabra completa, y el destino no lleva «/», «\», «:», «%», «@» ni «..»;
+# - limite_generaciones va de 1 a 50 y duracion_max_seg de 1 a 600;
+# - la lista blanca, la marca «De costo variable:», las skills de costo fijo y solo Drive (el párrafo «Un encargo con
+#   `…`:» de «Skills permitidas») y el tope mensual (sección «Gasto») se leen de docs/antigravity/skill-encargos.md;
+#   nunca se copian aquí. Si no se pueden leer, todo encargo se rechaza;
+# - --repetir comprueba el .enviado.json igual que un alta nueva antes de reenviarlo.
+# El script solo rechaza: lo que cumple se envía tal cual, con el mismo cuerpo.
+validar() {  # $1: el cuerpo que se comprueba (el JSON nuevo o el .enviado.json que se repite)
+  local excedidos fuera
+  excedidos=$(jq -r --argjson l "$limites" '. as $b | $l | to_entries[]
+    | select(($b[.key] | type) == "string" and ($b[.key] | length) > .value) | "\(.key) excede \(.value) caracteres"' "$1")
+  [ -z "$excedidos" ] || { echo "$excedidos" >&2; exit 2; }
+  [ "$tipo" = tareas ] || return 0
+  fuera=$(python3 -I - "$1" "$skill_doc" <<'PY'
+import json, re, sys, unicodedata
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    datos = json.load(f)
+if not isinstance(datos, dict):
+    print("el JSON debe ser un objeto"); sys.exit()
+PARAMETROS = ("modo", "limite_generaciones", "duracion_max_seg", "costo_max_usd")
+TOPES = PARAMETROS[1:]
+CLAVES = ("skill", "entregar_en", "origen") + PARAMETROS
+RANGOS = {"limite_generaciones": (1, 50), "duracion_max_seg": (1, 600)}
+NOMBRE = r"[a-z0-9]+(?:[_-][a-z0-9]+)*"
+# Letras latinas con acento: las de Latin-1 que son una letra ASCII más un acento (á, é, ñ, ü…; no ø, ß ni ×).
+ACENTOS = {chr(c) for c in range(0xC0, 0x100) if re.fullmatch(r"[0-9A-F]{4} [0-9A-F]{4}", unicodedata.decomposition(chr(c)))
+           and chr(int(unicodedata.decomposition(chr(c))[:4], 16)).isascii()}
+# Punto medio: lo llevan los nombres de las sesiones («POS · Marketing») en los ejemplos válidos de la convención.
+PERMITIDOS = ACENTOS | {"\n", "«", "»", "·"} | {chr(c) for c in range(32, 127)}
+
+
+def limpio(t):
+    # Lo que guarda la API (cleanText multilínea): NFC, \r y tabuladores, sin controles ni separadores, sin espacios extremos.
+    t = unicodedata.normalize("NFC", t).replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
+    t = re.sub("[\x00-\x09\x0b-\x1f\x7f-\x9f  ]", "", t)
+    return re.sub("\n{3,}", "\n\n", t).strip()
+
+
+def nfkc(t):
+    return unicodedata.normalize("NFKC", limpio(t)) if isinstance(t, str) else ""
+
+
+def esqueleto(t):
+    # Para reconocer claves: NFKC, sin acentos, sin lo que no está permitido (invisibles, otras escrituras) y en minúsculas.
+    t = unicodedata.normalize("NFKD", nfkc(t))
+    return "".join(c for c in t if c in PERMITIDOS and not unicodedata.combining(c)).casefold()
+
+
+# ORD-POS-202, ronda 2: enfoque general en vez de una lista de adornos. Se lee solo el rastro de letras (minúsculas, sin
+# acentos) del texto tras NFKC; cada «:», «=» o «：» del texto nombra una clave si las letras que lo preceden terminan en
+# ella. Así no la protegen dígitos ni letras pegadas («1modo:», «xmodo:», «2origen:») ni adornos entre la clave y el
+# separador («modo.:», «modo\:», «-modo-:», «costo\_max\_usd:»). Las etiquetas HTML («<b>modo</b>:») se leen también
+# sin ellas. Rechaza también palabras que terminan en una clave («Acomodo:»); el texto libre sin separador tras la clave
+# sigue valiendo.
+LETRAS_CLAVE = {re.sub("[^a-z]", "", k): k for k in CLAVES}
+
+
+def nombra_clave(t):
+    s = esqueleto(t)
+    for variante in (s, re.sub(r"<[^<>\n]*>", "", s)):
+        letras = ""
+        for c in variante:
+            if c in ":=":
+                k = next((k for l, k in LETRAS_CLAVE.items() if letras.endswith(l)), None)
+                if k:
+                    return k
+            elif "a" <= c <= "z":
+                letras += c
+    return None
+
+
+def clave(linea, k, numeradas=True):
+    # Una línea de la clave k, con viñeta («-», «*», «+», «•», «>» y, si numeradas, «1.»), sangría, mayúsculas o invisibles.
+    vinetas = r"(?:[-*+>]\s*|\d+[.)]\s*)*" if numeradas else r"[-*+>\s]*"
+    return re.match(r"^\s*" + vinetas + "(?:" + k + r")\s*[:=]", esqueleto(linea)) is not None
+
+
+def lineas(k):
+    return nfkc(datos.get(k)).split("\n") if isinstance(datos.get(k), str) else []
+
+
+instr = lineas("instrucciones")
+responsable = datos.get("responsable")
+if not ((isinstance(responsable, str) and "antigravity" in esqueleto(responsable))
+        or any(clave(l, "skill|entregar_en", numeradas=False) for l in instr[:2])):
+    sys.exit()
+faltas = []
+falta = faltas.append
+
+# Criterio 1: NFKC y un conjunto de caracteres permitido, en todo el texto del encargo.
+for k, v in datos.items():
+    if k == "requestId" or not isinstance(v, str):
+        continue
+    if any(unicodedata.category(c) == "Cf" for c in v):
+        falta(f"{k}: lleva caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF); quítalos")
+    if nfkc(v) != unicodedata.normalize("NFC", limpio(v)):
+        falta(f"{k}: lleva caracteres que NFKC cambia (de ancho completo, «：», ligaduras o similares); escríbelos normales")
+    otros = sorted({c for c in nfkc(v) if c not in PERMITIDOS and unicodedata.category(c) != "Cf"})
+    if otros:
+        falta(f"{k}: lleva caracteres fuera de los permitidos ({', '.join(f'U+{ord(c):04X}' for c in otros[:5])}): solo "
+              "letras latinas, con o sin acento, dígitos, espacio, puntuación ASCII, «», « > », «·» y salto de línea")
+
+if responsable != "Antigravity":
+    falta("responsable: debe ser exactamente «Antigravity»")
+if datos.get("proyectoId") not in ("ECO", "DEV", "POS", "BOT"):
+    falta("proyectoId: ECO, DEV, POS o BOT, en MAYÚSCULAS; nunca SIG")
+for k in ("horasEstimadas", "fechaPlan"):
+    if datos.get(k) not in (None, ""):
+        falta(f"{k}: un encargo va sin horas ni fecha de plan")
+
+# Lo que se lee del documento: lista blanca, marca «De costo variable:», skills de costo fijo y solo Drive, tope mensual.
+lista, variable, fijas, tope_mes = {}, [], None, None
+try:
+    with open(sys.argv[2], encoding="utf-8") as f:
+        documento = f.read()
+except OSError:
+    documento = ""
+renglones_doc = documento.split("\n")
+if "## Skills permitidas" in renglones_doc:
+    seccion = renglones_doc[renglones_doc.index("## Skills permitidas") + 1:]
+    seccion = seccion[:next((i for i, l in enumerate(seccion) if l.startswith("## ")), len(seccion))]
+    a = next((i for i, l in enumerate(seccion) if l.startswith("- ")), None)
+    if a is not None:
+        bloque = seccion[a:]
+        bloque = bloque[:next((i for i, l in enumerate(bloque) if not l.startswith(("- ", "  "))), len(bloque))]
+        renglones = []
+        for l in bloque:
+            if l.startswith("- "):
+                renglones.append(l[2:])
+            else:
+                renglones[-1] += " " + l[2:]
+        for r in renglones:
+            m = re.match(r"^([^:]+):(.*)$", r)
+            if m:
+                lista[m[1]] = re.findall(f"`({NOMBRE})`", m[2])
+                if re.search(r"(^|\. )De costo variable:", m[2]):
+                    variable += lista[m[1]]
+    # Las skills de costo fijo y solo Drive: las que nombra el párrafo «Un encargo con `a` o `b`:», si sus viñetas dicen
+    # «Es de costo fijo» y «Solo entrega en `Drive». Las marca el documento, no el nombre de su categoría.
+    for i, l in enumerate(seccion):
+        m = re.fullmatch(f"Un encargo con (`{NOMBRE}`(?:(?:, | o | y )`{NOMBRE}`)*):", l)
+        if m:
+            resto = seccion[i + 1:]
+            while resto and resto[0] == "":
+                resto = resto[1:]
+            vinetas = " ".join(resto[:next((j for j, x in enumerate(resto) if not x.startswith(("- ", "  "))), len(resto))])
+            if "Es de costo fijo" in vinetas and "Solo entrega en `Drive" in vinetas:
+                fijas = re.findall(f"`({NOMBRE})`", m[1])
+            break
+gasto = documento.split("\n## Gasto\n")
+if len(gasto) > 1:
+    m = re.search(r"US\$ ([0-9]+(?:\.[0-9]+)?)", gasto[1].split("\n## ")[0])
+    tope_mes = float(m[1]) if m else None
+
+if not variable:
+    falta("no se pudo leer de docs/antigravity/skill-encargos.md qué categoría es «De costo variable»")
+if fijas is None:
+    falta("no se pudo leer de docs/antigravity/skill-encargos.md qué skills son de costo fijo y solo Drive "
+          "(el párrafo «Un encargo con `…`:» de «Skills permitidas»)")
+fijas = fijas or []
+for k in ("skill", "entregar_en"):
+    if sum(clave(l, k) for l in instr) > 1:
+        falta(f"instrucciones: una sola línea «{k}:»; hay más de una")
+if not lista:
+    falta("no se pudo leer la lista blanca de docs/antigravity/skill-encargos.md («Skills permitidas»)")
+
+primera = instr[0] if instr else ""
+skill = primera[len("skill: "):] if primera.startswith("skill: ") else ""
+if re.fullmatch(f"skill: {NOMBRE}", primera):
+    if skill not in [n for v in lista.values() for n in v]:
+        falta(f"instrucciones: la skill «{skill}» no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)")
+else:
+    falta("instrucciones: la línea 1 debe ser «skill: <nombre>» (minúsculas, números y guiones; sin ruta)")
+
+segunda = instr[1] if len(instr) > 1 else ""
+destino = re.fullmatch(r"entregar_en: (Canva|Figma|Drive) «([^«»]*[^«»\s][^«»]*)»\s*", segunda)
+if not re.match(r"entregar_en: \S", segunda):
+    falta("instrucciones: la línea 2 debe ser «entregar_en: <destino>»")
+elif not destino:
+    falta("instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»")
+elif re.search(r"[/\\:%@<>]|\.\.", destino[2].replace(" > ", "")):
+    falta("instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
+          " (tampoco «\\», «:», «%», «@» ni «<», como en mailto: o %2F)")
+
+# Botillería: proyecto BOT y destino «Botillería…» van juntos (skill-encargos.md, sección «Botillería»). La palabra se
+# reconoce entera tras NFKC: «Botilleríax» no es la botillería, y en otro proyecto no cabe en ninguna parte del destino.
+if destino:
+    if datos.get("proyectoId") == "BOT" and not re.match(r"Botillería(?: |$)", destino[2]):
+        falta("instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»")
+    elif datos.get("proyectoId") != "BOT" and "botilleria" in esqueleto(destino[2]):
+        falta("proyectoId: un destino «Botillería…» es solo de BOT")
+
+parametros = instr[2:]
+con_topes = any(clave(l, "|".join(TOPES)) for l in parametros)
+modos = [l for l in parametros if clave(l, "modo")]
+if skill in fijas:
+    if destino and destino[1] != "Drive":
+        falta("instrucciones: una skill de investigación solo entrega en Drive «carpeta»")
+    if con_topes:
+        falta("instrucciones: una skill de investigación es de costo fijo: sin limite_generaciones, duracion_max_seg ni costo_max_usd")
+    if modos:
+        falta("instrucciones: una skill de investigación no lleva «modo: manual»")
+else:
+    if len(modos) > 1 or any(not re.fullmatch(r"\s*modo: manual\s*", l) for l in modos):
+        falta("instrucciones: a lo sumo una línea de modo, y solo «modo: manual»")
+    if skill in variable or con_topes:
+        if not any(re.fullmatch(r"\s*modo: manual\s*", l) for l in parametros):
+            falta("instrucciones: un encargo de costo variable lleva la línea «modo: manual»")
+        if tope_mes is None:
+            falta("no se pudo leer el tope mensual de docs/antigravity/skill-encargos.md («Gasto»)")
+        for k in TOPES:
+            v = [l for l in parametros if clave(l, k)]
+            numero = r"[0-9]+(\.[0-9]+)?" if k == "costo_max_usd" else "[0-9]+"
+            m = re.fullmatch(rf"\s*{k}: ({numero})\s*", v[0]) if len(v) == 1 else None
+            if k == "costo_max_usd":
+                if not (m and float(m[1]) > 0 and tope_mes is not None and float(m[1]) <= tope_mes):
+                    falta("instrucciones: un encargo de costo variable lleva una sola línea «costo_max_usd: <número mayor "
+                          f"que cero y no mayor que el tope mensual de US$ {'?' if tope_mes is None else f'{tope_mes:g}'}>»")
+            elif not (m and RANGOS[k][0] <= int(m[1]) <= RANGOS[k][1]):
+                falta(f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de {RANGOS[k][0]} a {RANGOS[k][1]}>»")
+
+# Criterio 2: desde la línea 3, `clave: valor` con una clave conocida en minúsculas y «:» ASCII, o texto libre sin claves.
+for n, l in enumerate(parametros, start=3):
+    m = re.fullmatch(f"({'|'.join(PARAMETROS)}): (\\S.*)", l)
+    if m and not nombra_clave(m[2]):
+        continue
+    if m or nombra_clave(l):
+        falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:») ni texto "
+              f"libre: nombra «{nombra_clave(m[2] if m else l)}» seguida de «:», «=» o «：»")
+
+# Criterio 3: titulo y criterioTerminado sin claves; descripcion, con una sola línea «Origen:» y ninguna otra clave.
+for k in ("titulo", "criterioTerminado"):
+    if nombra_clave(datos.get(k)):
+        falta(f"{k}: no nombra «{nombra_clave(datos.get(k))}» seguida de «:», «=» o «：»: las claves van solo en las instrucciones")
+descripcion = lineas("descripcion")
+origenes = [l for l in descripcion if clave(l, "origen")]
+if len(origenes) > 1 or any(not re.match(r"Origen: \S", l) for l in origenes):
+    falta("descripcion: una sola línea «Origen: <entrega>»")
+for l in descripcion:
+    resto = l[len("Origen: "):] if l in origenes and l.startswith("Origen: ") else l
+    if l not in origenes or resto != l:
+        if nombra_clave(resto):
+            falta(f"descripcion: no nombra «{nombra_clave(resto)}» seguida de «:», «=» o «：», salvo la línea «Origen:»")
+print("\n".join(dict.fromkeys(faltas)))
+PY
+) || fuera="no se pudo comprobar el encargo (falló python3)"
+  [ -z "$fuera" ] || {
+    echo "Encargo de Antigravity fuera de la convención (docs/encargos-antigravity.md); no se envió:" >&2
+    echo "$fuera" >&2
+    echo "Si no es un encargo, quita a Antigravity de responsable y «skill:» o «entregar_en:» del inicio de las instrucciones." >&2
+    exit 2
+  }
+}
 
 if [ "$repetir" = "--repetir" ]; then
   [ -f "$enviado" ] || { echo "No hay $enviado que repetir" >&2; exit 2; }
+  # ORD-POS-202: se comprueba igual que un alta nueva; solo se reenvía el mismo cuerpo, con su requestId.
+  jq -e '.requestId | type == "string" and test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")' \
+    "$enviado" > /dev/null || { echo "$enviado no trae un requestId válido: no se repite" >&2; exit 2; }
+  validar "$enviado"
   cuerpo=$enviado
 else
   [ ! -e "$enviado" ] || { echo "Ya existe $enviado: usa --repetir para reenviar el mismo cuerpo" >&2; exit 2; }
   if jq -e 'has("requestId")' "$archivo" > /dev/null; then
     echo "El JSON no debe traer requestId: el script lo genera" >&2; exit 2
   fi
-  excedidos=$(jq -r --argjson l "$limites" '. as $b | $l | to_entries[]
-    | select(($b[.key] | type) == "string" and ($b[.key] | length) > .value) | "\(.key) excede \(.value) caracteres"' "$archivo")
-  [ -z "$excedidos" ] || { echo "$excedidos" >&2; exit 2; }
-  # Encargos de Antigravity (ORD-POS-180, docs/encargos-antigravity.md). Es encargo la tarea cuyo responsable contiene
-  # «antigravity» o cuyas instrucciones traen «skill:» o «entregar_en:» en sus dos primeras líneas, con cualquier
-  # combinación de mayúsculas. Se comprueba antes de enviar porque el PM no puede editar después `responsable` ni
-  # `instrucciones` (403); el servidor no conoce la convención. `limpio` hace lo que la API al guardar (cleanText de
-  # web/src/lib/operations/sanitize.ts) en lo que cambia esas líneas: \r, tabuladores, caracteres de control y espacios
-  # del principio. Así el script cuenta las mismas líneas que quedarán en la hoja.
-  # ORD-POS-196 (DEC-POS-054): además, destino, proyecto, skill de la lista blanca y topes del costo variable. La lista
-  # se lee de docs/antigravity/skill-encargos.md, sección «Skills permitidas» (su primera lista: «- Categoría: `skill`, …»),
-  # nunca se copia aquí; si no se puede leer, queda vacía y todo encargo se rechaza.
-  # ORD-POS-198: también caracteres de formato invisibles (Unicode Cf, que la API no quita), un solo `modo: manual`,
-  # botillería con BOT y al revés, «Investigación» solo en Drive y de costo fijo, topes acotados y destino sin `/` ni
-  # `..`. El tope mensual se lee de la misma skill (primer «US$ <n>» de la sección «Gasto»); si no se puede leer, todo
-  # encargo de costo variable se rechaza.
-  # ORD-POS-200: el costo variable lo marca el documento, no el nombre de la categoría: es de costo variable la skill de
-  # una categoría cuyo renglón dice «De costo variable:» (al principio o tras un punto); si ninguno lo dice, todo
-  # encargo se rechaza. Además, una sola línea «skill:» y una sola «entregar_en:», y un tope repetido se cuenta aunque
-  # lleve viñeta, sangría o mayúsculas.
-  if [ "$tipo" = tareas ]; then
-    skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
-    permitidas=$(jq -Rsc '
-      split("\n")
-      | (index(["## Skills permitidas"]) // error("sin sección")) as $s | .[$s+1:]
-      | (map(startswith("## ")) | index(true)) as $f | .[:$f]
-      | (map(startswith("- ")) | index(true) // error("sin lista")) as $a | .[$a:]
-      | (map(startswith("- ") or startswith("  ") | not) | index(true)) as $z | .[:$z]
-      | reduce .[] as $l ([]; if ($l | startswith("- ")) then . + [$l[2:]] else .[-1] += " " + ($l | ltrimstr("  ")) end)
-      | map(capture("^(?<cat>[^:]+):(?<resto>.*)$")
-          | {cat, variable: (.resto | test("(^|\\. )De costo variable:")), skills: [.resto | scan("`([a-z0-9]+(?:[_-][a-z0-9]+)*)`")[0]]})
-      | {lista: (map({(.cat): .skills}) | add // {}), variable: [.[] | select(.variable) | .skills[]]}
-    ' "$skill_doc" 2>/dev/null) || permitidas='{"lista":{},"variable":[]}'
-    tope_mes=$(jq -Rsc '(split("\n## Gasto\n")[1] // error("sin sección")) | split("\n## ")[0]
-      | [scan("US\\$ ([0-9]+(?:\\.[0-9]+)?)")[0]][0] // error("sin tope") | tonumber' "$skill_doc" 2>/dev/null) || tope_mes=null
-    fuera=$(jq -r --argjson lista "$(jq -c .lista <<< "$permitidas")" --argjson variable "$(jq -c .variable <<< "$permitidas")" \
-      --argjson tope_mes "$tope_mes" '
-      def limpio: gsub("\r\n?"; "\n") | gsub("\t"; " ")
-        | explode | map(select(. == 10 or (. > 31 and (. < 127 or . > 159) and . != 8232 and . != 8233))) | implode
-        | sub("\\A\\s+"; "");
-      def visible: gsub("\\p{Cf}"; "");
-      def lineas($k): .[$k] | if type == "string" then limpio | split("\n") else [] end;
-      # Una línea de la clave $k, con o sin viñeta («-», «*», «+», «•»), sangría o mayúsculas, sin caracteres Cf.
-      def clave($k): visible | test("^\\s*([-*+\u2022]\\s*)?(\($k))\\s*:"; "i");
-      lineas("instrucciones") as $i
-      | [lineas("descripcion")[] | select(test("^\\s*origen\\s*:"; "i"))] as $o
-      | ($i[0] // "" | ltrimstr("skill: ")) as $skill
-      # Sin forma válida, $destino es null (capture no da nada y `first` de [] es null).
-      | ([$i[1] // "" | capture("^entregar_en: (?<sitio>Canva|Figma|Drive) «(?<ruta>[^«»]*[^«»\\s][^«»]*)»\\s*$")] | first) as $destino
-      | ($i[2:]) as $p
-      | ["limite_generaciones", "duracion_max_seg", "costo_max_usd"] as $topes
-      | ($p | any(clave("limite_generaciones|duracion_max_seg|costo_max_usd"))) as $con_topes
-      | ($skill | IN($lista["Investigación"] // [] | .[])) as $investigacion
-      # Un carácter Cf no oculta un encargo: «Anti\u200bgravity» o «\u200bskill:» también son encargos.
-      | select((.responsable | type == "string" and (limpio | visible | test("antigravity"; "i")))
-          or ($i[0:2] | map(visible) | any(test("^\\s*(skill|entregar_en)\\s*:"; "i"))))
-      | (if .responsable == "Antigravity" then empty else "responsable: debe ser exactamente «Antigravity»" end),
-        (if (.proyectoId | IN("ECO", "DEV", "POS", "BOT")) then empty
-          else "proyectoId: ECO, DEV, POS o BOT, en MAYÚSCULAS; nunca SIG" end),
-        (("responsable", "proyectoId", "instrucciones") as $k
-          | if (.[$k] | type == "string" and test("\\p{Cf}"))
-            then "\($k): lleva caracteres de formato invisibles (Unicode Cf, como U+200B o U+FEFF); quítalos" else empty end),
-        (("horasEstimadas", "fechaPlan") as $k
-          | if .[$k] == null or .[$k] == "" then empty else "\($k): un encargo va sin horas ni fecha de plan" end),
-        (if $variable == [] then "no se pudo leer de docs/antigravity/skill-encargos.md qué categoría es «De costo variable»"
-          else empty end),
-        (("skill", "entregar_en") as $k
-          | if ([$i[] | select(clave($k))] | length) > 1
-            then "instrucciones: una sola línea «\($k):»; hay más de una" else empty end),
-        (if $lista == {} then "no se pudo leer la lista blanca de docs/antigravity/skill-encargos.md («Skills permitidas»)"
-          else empty end),
-        (if ($i[0] // "" | test("^skill: [a-z0-9]+([_-][a-z0-9]+)*$")) then
-          (if ($skill | IN($lista[][])) then empty
-            else "instrucciones: la skill «\($skill)» no está en la lista blanca (docs/antigravity/skill-encargos.md, «Skills permitidas»)" end)
-          else "instrucciones: la línea 1 debe ser «skill: <nombre>» (minúsculas, números y guiones; sin ruta)" end),
-        (if ($i[1] // "" | test("^entregar_en: \\S")) | not
-          then "instrucciones: la línea 2 debe ser «entregar_en: <destino>»"
-          elif $destino == null then "instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»"
-          elif ($destino.ruta | test("/|\\.\\."))
-          then "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
-          else empty end),
-        # Botillería: proyecto BOT y destino «Botillería…» van juntos (skill-encargos.md, sección «Botillería»).
-        (if $destino == null then empty
-          elif .proyectoId == "BOT" and ($destino.ruta | test("^Botiller(í|i\\x{301})a") | not)
-          then "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"
-          elif .proyectoId != "BOT" and ($destino.ruta | test("^\\s*botiller"; "i"))
-          then "proyectoId: un destino «Botillería…» es solo de BOT"
-          else empty end),
-        # «Investigación»: costo fijo, solo Drive y sin modo manual (skill-encargos.md, «Skills permitidas»).
-        (if $investigacion then
-          (if $destino != null and $destino.sitio != "Drive"
-            then "instrucciones: una skill de «Investigación» solo entrega en Drive «carpeta»" else empty end),
-          (if $con_topes then "instrucciones: una skill de «Investigación» es de costo fijo: sin limite_generaciones, duracion_max_seg ni costo_max_usd"
-            else empty end),
-          (if ($p | any(test("^\\s*modo\\s*:"; "i")))
-            then "instrucciones: una skill de «Investigación» no lleva «modo: manual»" else empty end)
-          else empty end),
-        # Una sola línea «modo:», y solo «modo: manual».
-        (if $investigacion then empty
-          else [$p[] | select(test("^\\s*modo\\s*:"; "i"))] as $m
-            | if ($m | length) > 1 or ($m | any(test("^\\s*modo: manual\\s*$") | not))
-              then "instrucciones: a lo sumo una línea de modo, y solo «modo: manual»" else empty end end),
-        # Costo variable: skill de una categoría marcada «De costo variable» o alguno de los tres parámetros en la línea 3
-        # o después.
-        (if ($investigacion | not) and (($skill | IN($variable[])) or $con_topes)
-          then (if ($p | any(test("^\\s*modo: manual\\s*$"))) then empty
-                else "instrucciones: un encargo de costo variable lleva la línea «modo: manual»" end),
-               (if $tope_mes == null then "no se pudo leer el tope mensual de docs/antigravity/skill-encargos.md («Gasto»)" else empty end),
-               ($topes[] as $k
-                | [$p[] | select(clave($k))] as $v
-                | (if $k == "costo_max_usd" then "[0-9]+(\\.[0-9]+)?" else "[0-9]+" end) as $num
-                | if ($v | length) == 1 and ($v[0] | test("^\\s*\($k): \($num)\\s*$"))
-                     and ($v[0] | capture(": (?<n>[0-9.]+)").n | tonumber | . > 0
-                          and ($k != "costo_max_usd" or ($tope_mes != null and . <= $tope_mes)))
-                  then empty
-                  elif $k == "costo_max_usd"
-                  then "instrucciones: un encargo de costo variable lleva una sola línea «costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ \($tope_mes // "?")>»"
-                  else "instrucciones: un encargo de costo variable lleva una sola línea «\($k): <entero mayor que cero>»" end)
-          else empty end),
-        (if ($o | length) > 1 or ($o | any(test("^Origen: \\S") | not)) then "descripcion: una sola línea «Origen: <entrega>»"
-          else empty end)
-    ' "$archivo")
-    [ -z "$fuera" ] || {
-      echo "Encargo de Antigravity fuera de la convención (docs/encargos-antigravity.md); no se envió:" >&2
-      echo "$fuera" >&2
-      echo "Si no es un encargo, quita a Antigravity de responsable y «skill:» o «entregar_en:» del inicio de las instrucciones." >&2
-      exit 2
-    }
-  fi
+  validar "$archivo"
   requestId=$(python3 -c 'import uuid; print(uuid.uuid4())')
   jq --arg r "$requestId" '. + {requestId: $r}' "$archivo" > "$enviado"
-  bytes=$(wc -c < "$enviado")
-  # Tope del cuerpo de la API (LIMITS.bodyBytes, 16 KiB).
-  [ "$bytes" -le 16384 ] || { rm -f "$enviado"; echo "El cuerpo ocupa $bytes bytes: excede 16 KiB (16384); no se envió" >&2; exit 2; }
   cuerpo=$enviado
 fi
+bytes=$(wc -c < "$cuerpo")
+# Tope del cuerpo de la API (LIMITS.bodyBytes, 16 KiB).
+[ "$bytes" -le 16384 ] || {
+  [ "$repetir" = "--repetir" ] || rm -f "$enviado"
+  echo "El cuerpo ocupa $bytes bytes: excede 16 KiB (16384); no se envió" >&2; exit 2
+}
 
 echo "requestId=$(jq -r .requestId "$cuerpo") cuerpo=$cuerpo"
 respuesta=$(mktemp); trap 'rm -f "$respuesta"' EXIT
