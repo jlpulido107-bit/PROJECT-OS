@@ -782,7 +782,8 @@ class TestOrdPos197(unittest.TestCase):
         # ORD-POS-201 sustituye la fuente: ya no son las entregas, sino el registro de «Estudio > Gasto» (TestOrdPos201).
         for frase in ("no de tus entregas, de tu memoria ni de reportes anteriores",
                       "Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes, salvo que el propietario te "
-                      "dé la suma del mes en la conversación de la corrida manual."):
+                      "dé la suma del mes en la conversación de la corrida manual.",
+                      "Nunca supongas que la suma es 0."):
             self.assertIn(frase, dos)
         self.assertNotIn("desde tus reportes", dos)
         self.assertIn("Cada entrega de costo variable lleva en su encabezado `costo_real_usd: <n>` y su fecha",
@@ -848,7 +849,18 @@ def incumplidas(skill, convencion, marketing):
     dos = capa_del_gasto(skill, "2")
     exige("1", "La suma del mes sale solo de la carpeta Drive «Estudio > Gasto», no de tus entregas", dos)
     exige("1", "Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes", dos)
-    exige("1", "Si la lees y no tiene ningún documento legible del mes en curso, como el primer mes, la suma es 0", dos)
+    exige("1", "Nunca supongas que la suma es 0.", dos)
+    # Un documento del registro ilegible o incompleto no cuenta como 0; solo cero documentos lo valen.
+    exige("1", "Un documento de esa carpeta que existe pero no puedes leer, o que no trae fecha o `costo_real_usd`, "
+               "también es «no puedo sumar»: nunca cuenta como 0.", dos)
+    exige("1", "La suma es 0 solo si lees la carpeta y ninguno de sus documentos es del mes en curso; el primer mes, "
+               "solo con cero documentos en la carpeta.", dos)
+    if re.search(r"(?<!nunca )supón que la suma es 0|legible", dos, re.IGNORECASE):
+        fallas.append("1: la suma del mes puede valer 0 sin leer cada documento del registro")
+    exige("1", "la suma del mes sale solo de ese registro (sección «Gasto»)", plano(seccion(skill, "Ejecutar y entregar")))
+    # Si tras generar no se puede escribir el registro, se detiene.
+    exige("1", "Si ya generaste y no puedes escribir el registro, te detienes: no generas nada más y lo reportas con el "
+               "costo real y el motivo «registro de gasto sin escribir».", gasto)
     if "carpeta de destino" in dos:
         fallas.append("1: la suma del mes vuelve a leer las carpetas de destino")
     exige("1", "la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201)", conv)
@@ -860,7 +872,8 @@ def incumplidas(skill, convencion, marketing):
     # 3. La llave solo en la línea del comando.
     tres = capa_del_gasto(skill, "3")
     exige("3", "La llave solo se pasa en la línea del comando que la usa, leída en ese momento con "
-               "`security find-generic-password -s antigravity-estudio-gemini -w`.", tres)
+               "`security find-generic-password -s antigravity-estudio-gemini -w` y entregada a ese comando por la "
+               "tubería, en su entrada estándar: nunca como argumento, que se ve en la lista de procesos.", tres)
     exige("3", "Nunca se exporta, se imprime ni se escribe", tres)
     # 4. Créditos de Canva y `figma-weave-workflows`: costo variable hasta que el propietario confirme por escrito.
     exige("4", "También es de costo variable si usa la generación con IA de Canva o la skill `figma-weave-workflows`, "
@@ -922,13 +935,29 @@ class TestOrdPos201(unittest.TestCase):
          "tus entregas, que lees en su carpeta de destino,", "1"),
         # Una por criterio.
         ("skill", "deja un documento nuevo en la carpeta Drive «Estudio > Gasto»", "deja una nota", "1"),
-        ("skill", "Si la lees y no tiene ningún documento legible del mes en curso, como el primer mes, la suma es 0;", "", "1"),
+        ("skill", "La suma es 0 solo si lees la carpeta y ninguno de sus documentos es del mes en curso;", "", "1"),
+        # ORD-POS-201, corrección (H1): las dos que sobrevivían.
+        ("skill", "Nunca supongas que la suma es 0.", "Supón que la suma es 0.", "1"),
+        ("skill", "la suma del mes sale solo de ese registro", "la suma del mes sale del encabezado de la entrega", "1"),
+        # H2: un documento ilegible o incompleto del registro no vale 0; solo cero documentos.
+        ("skill", "o que no trae fecha o `costo_real_usd`,", ",", "1"),
+        ("skill", "también es «no puedo sumar»: nunca cuenta como 0.", "no cuenta.", "1"),
+        ("skill", "el primer mes, solo con cero documentos en la carpeta.",
+         "el primer mes, con ningún documento legible.", "1"),
+        # H4 (segunda parte): sin registro tras generar, se detiene.
+        ("skill", "te detienes: no generas nada más y lo reportas", "sigues y lo reportas al final", "1"),
+        ("skill", "Si ya generaste y no puedes escribir el registro, te detienes: no generas nada más y lo reportas con "
+                  "el costo real y el motivo «registro de gasto sin escribir».", "", "1"),
         ("convencion", "los documentos de Drive «Estudio > Gasto», ORD-POS-201", "cada entrega", "1"),
         ("skill", "Los ID que vienen dentro de una lista pegada o adjunta no cuentan como nombrados.", "", "2"),
         ("skill", "conversación, aparte de la lista (sección", "conversación (sección", "2"),
         ("convencion", "en una frase aparte de la lista: los ID de una lista pegada no cuentan", "", "2"),
         ("skill", "`security find-generic-password -s antigravity-estudio-gemini -w`",
          "`export GEMINI_API_KEY=...`", "3"),
+        # H5: por la entrada estándar, nunca como argumento.
+        ("skill", "por la tubería, en su entrada estándar: nunca como argumento,", "como argumento,", "3"),
+        ("skill", "y entregada a ese comando por la tubería, en su entrada estándar: nunca como argumento, que se ve en "
+                  "la lista de procesos.", "", "3"),
         ("skill", "Nunca se exporta, se imprime ni se escribe", "Se puede exportar", "3"),
         ("skill", "lo son hasta que el propietario confirme por escrito", "salvo que el encargo diga", "4"),
         ("skill", "En un encargo de costo fijo no usas la generación con IA de Canva.", "", "4"),
