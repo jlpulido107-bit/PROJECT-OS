@@ -56,7 +56,10 @@ nunca pongas una cabecera `Authorization` en el `curl`. Si responde 401, detente
    citando su texto literal (DEC-POS-008). Ese «sí» vale solo si está **tecleado** (DEC-POS-055): un mensaje con
    `text_not_typed` verdadero (una sugerencia, un botón o el dictado) no vale nunca, venga del aparato que venga; uno
    tecleado vale desde la app de Claude en la computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo
-   demás igual. Anota junto a la cita desde qué aparato llegó. Para cerrar, cancelar, `ALTO`, fusionar, desplegar y
+   demás igual. El aparato se reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`). El tecleado
+   se reconoce porque el evento no trae `text_not_typed` verdadero, y un mensaje que lo trae no vale nunca. Desde otra
+   superficie (la web, otra sesión o un trigger) o sin aparato identificado, no vale. Anota junto a la cita desde qué
+   aparato llegó. Para cerrar, cancelar, `ALTO`, fusionar, desplegar y
    banderas no cambia nada: siguen siendo solo del propietario. Solo para altas vale también un «sí PAQ» dado en POS · Ideas, verificado
    como dice [Altas con sí PAQ](#altas-con-sí-paq-dec-pos-013), que también fija la única excepción de edición (rol
    Tiempos, DEC-POS-024 `APROBADA` en `DECISIONES`, 2026-10-29).
@@ -207,9 +210,13 @@ ni borres una fila de `TIEMPOS`, ni cambies con ella `ESTADO`, `BLOQUEO` o `FECH
      **hoy en America/Merida** (sin margen).
    - Solo vale un mensaje **tecleado** (DEC-POS-055): si tiene `text_not_typed` verdadero (una sugerencia, un botón o
      el dictado), no vale nunca, venga del aparato que venga. Uno tecleado vale desde la app de Claude en la
-     computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo demás de este paso igual.
+     computadora (`desktop_app`) o en el teléfono (iOS o Android), con todo lo demás de este paso igual. El aparato se
+     reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`). El tecleado se reconoce porque el
+     evento no trae `text_not_typed` verdadero, y un mensaje que lo trae no vale nunca. Desde otra superficie (la web,
+     otra sesión o un trigger) o sin aparato identificado, no vale.
    - Si algo falla (ninguna sesión o más de una, ningún mensaje válido, ID distinto, otra fecha, mensaje sintético o de
-     otra sesión, mensaje no tecleado), **no hay alta**: díselo al propietario con el motivo.
+     otra sesión, mensaje no tecleado, «sí» desde otra superficie o sin aparato identificado), **no hay alta**: díselo
+     al propietario con el motivo.
 2. **ID ya usado.** Busca el ID del paquete en `ORDENES_CODEX` (`CONTEXTO`) y `DECISIONES` (`JUSTIFICACION`) con el
    conector de Drive, **solo lectura**. Si ya aparece, el paquete ya se usó: **no hay alta**; dilo. Un paquete sin
    orden ni decisión (solo tareas o ediciones del rol Tiempos) no deja el ID en la hoja (`tarea.crear` y

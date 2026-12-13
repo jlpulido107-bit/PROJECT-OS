@@ -27,12 +27,20 @@ class TestSiTecleado(unittest.TestCase):
     def comprobar_regla(self, texto):
         self.assertIn("DEC-POS-055", texto)
         # (2) El no tecleado no vale nunca, venga del aparato que venga.
-        self.assertRegex(texto, r"`text_not_typed` verdadero \(una sugerencia, un botón o el dictado\),? no vale nunca")
-        self.assertIn("venga del aparato que venga", texto)
-        # (1) Solo vale tecleado, desde la computadora o el teléfono, con todo lo demás igual.
+        # La frase se ancla hasta su cierre («;» o «.»): nada puede colarse entre «venga» y el final.
+        self.assertRegex(texto, r"`text_not_typed` verdadero \(una sugerencia, un botón o el dictado\),? no vale nunca, "
+                                r"venga del aparato que venga[;.]")
+        # (1) Solo vale tecleado, desde la computadora o el teléfono, con todo lo demás igual (y nada más).
         self.assertIn("**tecleado**", texto)
         self.assertRegex(texto, r"tecleado vale desde la app de Claude en la computadora \(`desktop_app`\) o en el "
-                                r"teléfono \(iOS o Android\), con todo lo demás")
+                                r"teléfono \(iOS o Android\), con todo lo demás (de este paso )?igual\.")
+        # Con qué dato del evento se reconocen el aparato y el tecleado.
+        self.assertIn("El aparato se reconoce por `client_platform` del evento (`desktop_app`, `ios` o `android`).", texto)
+        self.assertIn("El tecleado se reconoce porque el evento no trae `text_not_typed` verdadero, y un mensaje que lo "
+                      "trae no vale nunca.", texto)
+        # Desde otra superficie o sin aparato identificado no vale.
+        self.assertIn("Desde otra superficie (la web, otra sesión o un trigger) o sin aparato identificado, no vale.",
+                      texto)
 
     def test_paso2_de_pasos_limita_el_si_a_tecleado(self):
         self.comprobar_regla(self.paso2)
@@ -40,7 +48,8 @@ class TestSiTecleado(unittest.TestCase):
 
     def test_altas_con_si_paq_limitan_el_si_a_tecleado(self):
         self.comprobar_regla(self.paq1)
-        self.assertIn("mensaje no tecleado), **no hay alta**", self.paq1)
+        self.assertIn("mensaje no tecleado, «sí» desde otra superficie o sin aparato identificado), **no hay alta**",
+                      self.paq1)
 
     def test_paso3_anota_el_aparato_junto_al_uuid(self):
         self.assertIn("`uuid` del evento verificado y, junto a él, el aparato desde el que llegó el «sí» "
@@ -50,11 +59,30 @@ class TestSiTecleado(unittest.TestCase):
         self.assertIn("Para cerrar, cancelar, `ALTO`, fusionar, desplegar y banderas no cambia nada: siguen siendo "
                       "solo del propietario.", self.paso2)
 
+    def frases(self):
+        return re.split(r"(?<=[.;])\s", plano(self.texto))
+
     def test_ninguna_frase_da_por_valido_el_no_tecleado(self):
-        # Toda frase que nombre `text_not_typed` o el dictado debe negarle validez.
-        for frase in re.split(r"(?<=[.;])\s", plano(self.texto)):
+        # Toda frase que nombre `text_not_typed` o el dictado debe negarle validez, sin salvedades.
+        for frase in self.frases():
             if "text_not_typed" in frase or "dictado" in frase:
                 self.assertIn("no vale nunca", frase, frase)
+                for salvedad in ("salvo", "excepto", "menos", "sí vale", "también vale", "opcional"):
+                    self.assertNotIn(salvedad, frase.lower(), frase)
+
+    def test_la_regla_del_aparato_no_tiene_salvedades(self):
+        for frase in self.frases():
+            if "tecleado vale desde" in frase or "con todo lo demás" in frase:
+                for salvedad in ("salvo", "excepto", "a menos", "opcional", "también vale"):
+                    self.assertNotIn(salvedad, frase.lower(), frase)
+
+    def test_ninguna_frase_da_por_valida_otra_superficie(self):
+        # Toda frase que nombre la web, un trigger u otra superficie debe negarle validez.
+        for frase in self.frases():
+            if any(s in frase for s in ("la web", "trigger", "otra superficie", "sin aparato")):
+                self.assertTrue("no vale" in frase or "no hay alta" in frase, frase)
+                for salvedad in ("salvo", "excepto", "a menos", "también vale"):
+                    self.assertNotIn(salvedad, frase.lower(), frase)
 
 
 if __name__ == "__main__":
