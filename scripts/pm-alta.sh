@@ -86,15 +86,27 @@ def esqueleto(t):
     return "".join(c for c in t if c in PERMITIDOS and not unicodedata.combining(c)).casefold()
 
 
-# ORD-POS-202, corrección: «_» no protege la clave («_modo:», «__modo:__») y entre la clave y «:» o «=» caben adornos de
-# Markdown o comillas («**modo**:», «"modo":», «`modo`:», ««modo»:»), no letras ni dígitos.
-ADORNOS = r"[\s*_`'\"~«»)\]}>|]*"
-CLAVE_EN_TEXTO = re.compile(r"(?<![a-z0-9])(" + "|".join(CLAVES) + r")" + ADORNOS + r"[:=]")
+# ORD-POS-202, ronda 2: enfoque general en vez de una lista de adornos. Se lee solo el rastro de letras (minúsculas, sin
+# acentos) del texto tras NFKC; cada «:», «=» o «：» del texto nombra una clave si las letras que lo preceden terminan en
+# ella. Así no la protegen dígitos ni letras pegadas («1modo:», «xmodo:», «2origen:») ni adornos entre la clave y el
+# separador («modo.:», «modo\:», «-modo-:», «costo\_max\_usd:»). Las etiquetas HTML («<b>modo</b>:») se leen también
+# sin ellas. Rechaza también palabras que terminan en una clave («Acomodo:»); el texto libre sin separador tras la clave
+# sigue valiendo.
+LETRAS_CLAVE = {re.sub("[^a-z]", "", k): k for k in CLAVES}
 
 
 def nombra_clave(t):
-    m = CLAVE_EN_TEXTO.search(esqueleto(t))
-    return m.group(1) if m else None
+    s = esqueleto(t)
+    for variante in (s, re.sub(r"<[^<>\n]*>", "", s)):
+        letras = ""
+        for c in variante:
+            if c in ":=":
+                k = next((k for l, k in LETRAS_CLAVE.items() if letras.endswith(l)), None)
+                if k:
+                    return k
+            elif "a" <= c <= "z":
+                letras += c
+    return None
 
 
 def clave(linea, k, numeradas=True):

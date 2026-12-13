@@ -696,6 +696,59 @@ class TestPmAlta(unittest.TestCase):
                 self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
                 self.assertEqual(enviado, datos)
 
+    def test_ord_pos_202_ronda_2_prefijos_y_adornos_no_ocultan_la_clave(self):
+        # Corrección de ORD-POS-202, ronda 2 (dictamen SEGUNDO sobre 0512667): H1, letra o dígito pegados antes de la clave;
+        # H2, cualquier adorno entre la clave y el separador. Se lee solo el rastro de letras ante cada «:», «=» o «：».
+        variable = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE + extra}
+        canva = lambda extra: {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + extra}
+        gramatica = "instrucciones: la línea {} no es «clave: valor»"
+        fuera = {
+            # H1
+            "1costo_max_usd como segundo tope": (variable("\n1costo_max_usd: 500"), gramatica.format(8)),
+            "12costo_max_usd como segundo tope": (variable("\n12costo_max_usd: 500"), gramatica.format(8)),
+            "1modo": (canva("\n1modo: diario"), gramatica.format(4)),
+            "xmodo": (canva("\nxmodo: diario"), gramatica.format(4)),
+            "elcosto_max_usd": (variable("\nelcosto_max_usd: 500"), gramatica.format(8)),
+            "Acomodo:": (canva("\nAcomodo: dos columnas"), gramatica.format(4)),
+            "2skill": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n2skill: eco"}, gramatica.format(4)),
+            "segundo origen con dígito": ({**ENCARGO, "descripcion": "Origen: a\n2origen: b"}, "descripcion: no nombra «origen»"),
+            "titulo con x 1modo": ({**ENCARGO, "titulo": "x 1modo: diario"}, "titulo: no nombra «modo»"),
+            "criterio con x 1modo": ({**ENCARGO, "criterioTerminado": "x 1modo: diario"}, "criterioTerminado: no nombra «modo»"),
+            # H2
+            "modo.:": (canva("\nmodo.: x"), gramatica.format(4)),
+            "modo\\:": (canva("\nmodo\\: x"), gramatica.format(4)),
+            "<b>modo</b>:": (canva("\n<b>modo</b>: x"), gramatica.format(4)),
+            "costo\\_max\\_usd: como segundo tope": (variable("\ncosto\\_max\\_usd: 500"), gramatica.format(8)),
+            "modo . :": (canva("\nmodo . :"), gramatica.format(4)),
+            "-modo-:": (canva("\n-modo-:"), gramatica.format(4)),
+            "costo-max-usd=": (variable("\ncosto-max-usd= 500"), gramatica.format(8)),
+            "modo con «：»": (canva("\nmodo\uff1a x"), "caracteres que NFKC cambia"),
+            "titulo con <b>skill</b>=": ({**ENCARGO, "titulo": "Posts <b>skill</b>= eco"}, "titulo: no nombra «skill»"),
+            "criterio con modo.:": ({**ENCARGO, "criterioTerminado": "Listo; modo.: diario"}, "criterioTerminado: no nombra «modo»"),
+            "descripción con entregar\\_en\\:": ({**ENCARGO, "descripcion": "Origen: a\nentregar\\_en\\: Drive"},
+                                                 "descripcion: no nombra «entregar_en»"),
+            "valor que nombra otra clave con prefijo": (canva("\nmodo: manual 1modo: diario"), "instrucciones:"),
+        }
+        for nombre, (datos, mensaje) in fuera.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertRechazado(r, mensaje)
+                self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+        # Texto libre que no forma una clave seguida de separador sigue pasando, con el mismo cuerpo y un requestId.
+        pasan = {
+            "clave sin separador detrás": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nEl modo lo fija el PM.\nSkills: las de la lista."},
+            "separadores sin clave": {**ENCARGO, "titulo": "Posts: semana 2 (v=3)", "criterioTerminado": "Listo a las 10:30; ver https://x",
+                                      "instrucciones": INSTRUCCIONES + "\nNota: <b>negritas</b> = sí; modos: 2."},
+            "Origen con dos puntos en el valor": {**ENCARGO, "descripcion": "Origen: ENT-1: posts\nModelo: el de siempre."},
+        }
+        for nombre, datos in pasan.items():
+            with self.subTest(nombre):
+                r = self.ejecutar_json(datos)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                enviado = self.enviado()
+                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
+                self.assertEqual(enviado, datos)
+
     def test_ord_pos_202_lo_valido_pasa_igual(self):
         # Criterio 7: lo que cumple se envía con el mismo cuerpo y un requestId, y --repetir lo reenvía igual.
         pasan = {
@@ -708,7 +761,8 @@ class TestPmAlta(unittest.TestCase):
                 "descripcion": "Origen: «2026-11-27 posts»\nPara la crítica de POS · Marketing.",
                 "instrucciones": INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
                 "criterioTerminado": "Un documento con el ID; Qué falta verificar: nada."},
-            "palabras que contienen una clave": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nAcomodo: dos columnas\nSkills: las de la lista."},
+            "palabras que contienen una clave, sin separador detrás": {
+                **ENCARGO, "instrucciones": INSTRUCCIONES + "\nAcomodo en dos columnas.\nSkills: las de la lista.\nEl modo lo fija el PM; hora: 10:30."},
             "BOT con la botillería como palabra entera": {**ENCARGO, "proyectoId": "BOT",
                                                          "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería»"},
             "BOT con nombre compuesto": {**ENCARGO, "proyectoId": "BOT",
