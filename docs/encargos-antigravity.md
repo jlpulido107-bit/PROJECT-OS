@@ -19,7 +19,7 @@ apagada por defecto.
 | `proyectoId` | El código del proyecto, en mayúsculas; cualquiera menos `SIG`. Desde ORD-POS-194, la skill solo ejecuta `ECO`, `DEV`, `POS` y `BOT`; `BOT` es la botillería, que se reconoce también por su destino «Botillería …». Un encargo que hable del hospital, de SIGSAH o de alimentación hospitalaria tampoco, sea cual sea su proyecto (ORD-POS-201) | SIGSAH trata datos clínicos y nutricionales: su trabajo nunca va a Antigravity |
 | `horasEstimadas` y `fechaPlan` | Vacías. `fechaLimite` e `hitoId` sí pueden ir | No son horas del propietario ni entran en su plan |
 | `instrucciones`, línea 1 | `skill: <nombre>`, el nombre de una skill de Antigravity: minúsculas, números y guiones (medio o bajo), sin ruta ni extensión | Dice qué procedimiento sigue |
-| `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191). El separador de subcarpetas es «>», con un espacio a cada lado: `Drive «Marketing > Para revisar»` (ORD-POS-197) | Dice dónde buscar el resultado |
+| `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191). El separador de subcarpetas es «>», con un espacio a cada lado: `Drive «Marketing > Para revisar»` (ORD-POS-197). Figma tiene un solo proyecto, «Marketing > Para revisar», donde cada encargo deja una página nueva con el ID de la tarea; la botillería nunca va en Figma, solo en Canva o Drive «Botillería …» (ORD-POS-204) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
 | `instrucciones`, `modo: manual` | Una línea de parámetros, y una sola: ningún otro valor de `modo:` (ORD-POS-198). Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria; uno de investigación no la lleva | Solo corre en una corrida manual; uno de costo variable, solo si el propietario nombra su ID en la conversación, en una frase aparte de la lista: los ID de una lista pegada no cuentan (ORD-POS-197 y 201) |
 | `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini, la generación con IA de Canva o `figma-weave-workflows` (estas dos, hasta que el propietario confirme por escrito que no gastan créditos; ORD-POS-201): `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198) | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201) los revisa la skill |
@@ -61,7 +61,8 @@ Uno de costo fijo en Canva, que puede ir en la corrida diaria:
 }
 ```
 
-Uno en Figma que sale de una entrega anterior, así que Antigravity duplica esa entrega y edita solo la copia:
+Uno en Figma que sale de una entrega anterior, así que Antigravity duplica esa entrega y edita solo la copia, en una
+página nueva del único proyecto de Figma:
 
 ```json
 {
@@ -86,7 +87,7 @@ Uno de costo variable, que solo corre a mano y con los tres topes:
   "prioridad": "MEDIA",
   "responsable": "Antigravity",
   "descripcion": "Fondos abstractos; sin producto ni personas.",
-  "instrucciones": "skill: image-generator\nentregar_en: Drive «Marketing > Para revisar»\nObjetivo: cuatro fondos abstractos con la paleta del brief.\nmodo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1",
+  "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «Marketing > Para revisar»\nObjetivo: cuatro fondos abstractos con la paleta del brief.\nmodo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1",
   "criterioTerminado": "Cuatro imágenes nuevas, el costo estimado y el real en el reporte, y su «Qué falta verificar»."
 }
 ```
@@ -255,8 +256,12 @@ Los pasos, en orden:
 **Hipótesis** (no leí NOTAS; lo tomo del contexto que dio el PM el 2026-11-27): las skills de Antigravity están en
 `POS/referencia/antigravity/`, y la cola anterior es `POS/encargos/` con archivos `ENC-NNN`. Desde ORD-POS-191
 ([issue #423](https://github.com/jlpulido107-bit/PROJECT-OS/issues/423), DEC-POS-054) la comprobación 7 de la skill
-acepta Canva, Figma o Drive. **Hipótesis:** no confirmé en «taller» que exista ninguna de las skills de la lista
-blanca de Canva, Figma y medios; por eso cada uno lleva ❓ en la skill. `eco` e `investigar` van sin ❓: según la orden
+acepta Canva, Figma o Drive. Según la orden ORD-POS-204
+([issue #451](https://github.com/jlpulido107-bit/PROJECT-OS/issues/451)), el propietario confirmó en «taller» el
+2026-12-13 las 10 skills de Canva, las 5 de Figma, `gemini-api-cli` y `gemini-omni-flash-api`, que van sin ❓ en la
+skill; `image-generator` no existe y salió de la lista. `canva-product-ad` y `canva-create-flyer` las pidió sumar el
+propietario y llevan ❓ hasta que alguien confirme que existen en «taller»; su generación con IA es de costo variable,
+como la del resto de Canva. Su plan de Figma solo admite un proyecto. `eco` e `investigar` van sin ❓: según la orden
 ORD-POS-194 ([issue #429](https://github.com/jlpulido107-bit/PROJECT-OS/issues/429)) viven en NOTAS y con ellas se
 entregaron ECO-040, POS-073 y POS-074; no leí NOTAS para confirmarlo. Que esas skills no admitan escritura directa es de ORD-POS-179
 ([issue #395](https://github.com/jlpulido107-bit/PROJECT-OS/issues/395)). Que el PR lo pueda abrir una sesión de agente

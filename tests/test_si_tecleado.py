@@ -62,6 +62,24 @@ class TestSiTecleado(unittest.TestCase):
     def frases(self):
         return re.split(r"(?<=[.;])\s", plano(self.texto))
 
+    # Salvedades que se buscan como palabra entera (ORD-POS-204, H1 del PRIMERO de la 203).
+    SALVEDADES_PALABRA = re.compile(r"\b(?:pero|aunque|solo si)\b")
+
+    def assert_sin_salvedad_de_palabra(self, frase):
+        self.assertIsNone(self.SALVEDADES_PALABRA.search(frase.lower()), frase)
+
+    def test_el_reenvio_del_pm_se_lee_del_evento_original(self):
+        # ORD-POS-204 (H2 del PRIMERO de la 203): con el «sí» reenviado, el aparato y `text_not_typed` salen del evento
+        # original del propietario.
+        self.assertIn("el aparato y `text_not_typed` se leen del evento original del propietario, en el chat donde lo "
+                      "tecleó, nunca del reenvío: el reenvío del PM no vale nunca como evento del «sí».", self.paso2)
+
+    def test_las_salvedades_de_palabra_se_detectan(self):
+        for frase in ("no vale nunca, pero en el teléfono se acepta", "aunque sea dictado", "vale solo si es de día"):
+            with self.subTest(frase=frase):
+                self.assertIsNotNone(self.SALVEDADES_PALABRA.search(frase))
+        self.assertIsNone(self.SALVEDADES_PALABRA.search("operación de perol, soliste"))
+
     def test_ninguna_frase_da_por_valido_el_no_tecleado(self):
         # Toda frase que nombre `text_not_typed` o el dictado debe negarle validez, sin salvedades.
         for frase in self.frases():
@@ -69,12 +87,14 @@ class TestSiTecleado(unittest.TestCase):
                 self.assertIn("no vale nunca", frase, frase)
                 for salvedad in ("salvo", "excepto", "menos", "sí vale", "también vale", "opcional"):
                     self.assertNotIn(salvedad, frase.lower(), frase)
+                self.assert_sin_salvedad_de_palabra(frase)
 
     def test_la_regla_del_aparato_no_tiene_salvedades(self):
         for frase in self.frases():
             if "tecleado vale desde" in frase or "con todo lo demás" in frase:
                 for salvedad in ("salvo", "excepto", "a menos", "opcional", "también vale"):
                     self.assertNotIn(salvedad, frase.lower(), frase)
+                self.assert_sin_salvedad_de_palabra(frase)
 
     def test_ninguna_frase_da_por_valida_otra_superficie(self):
         # Toda frase que nombre la web, un trigger u otra superficie debe negarle validez.
@@ -83,6 +103,7 @@ class TestSiTecleado(unittest.TestCase):
                 self.assertTrue("no vale" in frase or "no hay alta" in frase, frase)
                 for salvedad in ("salvo", "excepto", "a menos", "también vale"):
                     self.assertNotIn(salvedad, frase.lower(), frase)
+                self.assert_sin_salvedad_de_palabra(frase)
 
 
 if __name__ == "__main__":
