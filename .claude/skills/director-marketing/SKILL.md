@@ -17,6 +17,7 @@ PAQ-2026-11-19-01). Amplía DEC-POS-030 y DEC-POS-034 solo para trabajo de marke
 - **Herramientas:** Figma y Canva; plugins de diseño (crítica, textos, accesibilidad, sistema de diseño); páginas publicadas
   para propuestas; Keepa para competencia; Gemini para investigación, imágenes y borradores; Antigravity, que produce
   con los encargos del [Estudio de Producción](#estudio-de-producción).
+- **Por pieza:** `produccion-pieza`, `hoja-de-rodaje`, `paquete-aprobacion`, `post-produccion` y `reporte-semanal`.
 
 ## Cómo trabaja un director
 
