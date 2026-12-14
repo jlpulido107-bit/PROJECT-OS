@@ -53,6 +53,8 @@ def incumplidas_205(skill, convencion):
     diaria = plano(seccion(skill, "Corrida diaria"))
     reporte = plano(seccion(skill, "Reporte al propietario"))
     permitidas = plano(seccion(skill, "Skills permitidas"))
+    registro = plano(gasto_crudo.split("**Registro de gasto.**", 1)[1].split("\n\n", 1)[0]) \
+        if "**Registro de gasto.**" in gasto_crudo else ""
 
     # Contexto: las cinco mutaciones que sobrevivían a la suite.
     exige("contexto", "Trae los tres parámetros, cada uno con un número mayor que cero: `limite_generaciones`, "
@@ -81,6 +83,18 @@ def incumplidas_205(skill, convencion):
     if re.search(r"(?<!No hay )escrituras? de prueba|documento de prueba|puedes dejar ahí", gasto):
         fallas.append("1: vuelve una escritura de prueba en «Estudio > Gasto»")
     exige("1", "Ningún destino que empiece por «Estudio» vale para un encargo", conv)
+    # Corrección (ronda 1): «Estudio» sin mayúsculas ni espacios delante; el rastro local que no depende de Drive; los
+    # reportes y el rastro no dan cifras; el «mayor o igual que 0» del registro.
+    exige("1", "sin distinguir mayúsculas de minúsculas ni contar los espacios que tenga delante", comprobacion(skill, 7))
+    exige("1", "Antes de reportarlo dejas un rastro que no depende de Drive: un archivo de texto nuevo en la carpeta "
+               "local `~/estudio-gasto-sin-registrar/` de «taller»", registro)
+    exige("1", "Nunca editas ni borras lo que hay en ella: lo borra el propietario cuando registra ese gasto.", registro)
+    exige("1", "la carpeta local `~/estudio-gasto-sin-registrar/` de «taller» existe y tiene algún archivo, o existe y "
+               "no puedes leerla", dos)
+    exige("1", "El primero no depende de Drive: lo miras antes de sumar, aunque Drive no responda.", dos)
+    exige("1", "Los reportes anteriores y la carpeta `~/estudio-gasto-sin-registrar/` no dan cifras para la suma: solo "
+               "dicen si queda en «no puedo sumar».", dos)
+    exige("1", "`costo_real_usd: <n>`, con un número mayor o igual que 0.", registro)
     exige("1", "solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0", conv)
 
     # 2. DEC-POS-056 (1) fotos propias y (2) IA de Canva; `figma-weave-workflows` marcada «De costo variable».
@@ -101,6 +115,8 @@ def incumplidas_205(skill, convencion):
         categorias = {}
     variables = [n for nombres, variable in categorias.values() if variable for n in nombres]
     fijas = [n for nombres, variable in categorias.values() if not variable for n in nombres]
+    if "confirme por escrito" in gasto:
+        fallas.append("2: vuelve la confirmación por escrito, que DEC-POS-056 sustituye")
     if "figma-weave-workflows" not in variables or "figma-weave-workflows" in fijas:
         fallas.append("2: `figma-weave-workflows` no está en un renglón «De costo variable» de «Skills permitidas»")
 
@@ -112,7 +128,13 @@ def incumplidas_205(skill, convencion):
                "«Motivos».", reporte)
     exige("3", "Cada «no ejecutado» lleva el motivo de la comprobación que falló, con este texto fijo y sin cambiarle "
                "nada.", plano(seccion(skill, "Comprueba cada encargo antes de ejecutarlo")))
+    exige("3", "salvo en la corrida diaria: ahí, si falla la 11, su motivo, «solo en corrida manual», va en lugar del "
+               "de la 10", plano(seccion(skill, "Comprueba cada encargo antes de ejecutarlo")))
     tabla, despues = motivos(skill)
+    fila_botilleria = plano(skill.split("| 10, botillería |", 1)[1].split("\n", 1)[0]) \
+        if "| 10, botillería |" in skill else ""
+    exige("3", "«botillería fuera de su carpeta» si falla lo del proyecto, el destino o el tema", fila_botilleria)
+    exige("3", "«botillería sin cumplir» si eso está bien y falla una de sus viñetas", fila_botilleria)
     if list(tabla) != FILAS_DE_MOTIVOS:
         fallas.append(f"3: las filas de «Motivos» no son una por comprobación: {list(tabla)}")
     if any(not m for m in tabla.values()):
@@ -145,6 +167,7 @@ def incumplidas_205(skill, convencion):
     exige("5", "si hay alcohol, lo de la sección «Alcohol»", plano(seccion(skill, "Ejecutar y entregar")))
     trece = plano(skill.split("\n13. ", 1)[1].split("\n\n", 1)[0]) if "\n13. " in skill else ""
     exige("5", "El texto de `Origen:` nombra el ID de una tarea de otro proyecto", trece)
+    exige("5", "un ID cuyo prefijo no es el proyecto del encargo", trece)
     exige("5", "si el encargo habla de la botillería en el título, la descripción, el criterio de terminado, el texto "
                "de `Origen:` o los parámetros y su destino no es uno de esos", botilleria)
     exige("5", "Si nombra el ID de una tarea, es del mismo proyecto que el encargo", conv)
@@ -179,7 +202,7 @@ class TestOrdPos205(unittest.TestCase):
         ("skill", ", y nunca toca las páginas de otro encargo.", ".", "contexto"),
         ("skill", "leer algo privado; cambiar una skill;", "", "contexto"),
         # 1. Gasto.
-        ("skill", "Ningún destino cuyo nombre empiece por «Estudio» vale para un encargo, en Canva, Figma o Drive:",
+        ("skill", "Ningún destino cuyo nombre empiece por «Estudio» vale para un encargo, en Canva, Figma o Drive,",
          "", "1"),
         ("skill", "Solo cuentan los registros con el formato que deja esta skill:", "Cuentan los registros:", "1"),
         ("skill", "con un número mayor o igual que 0. Un `costo_real_usd` negativo,", "con un número. Un", "1"),
@@ -194,6 +217,18 @@ class TestOrdPos205(unittest.TestCase):
         ("skill", "Desde entonces la suma del mes queda en «no puedo sumar» hasta que el propietario registre ese gasto "
                   "(capa 2).", "", "1"),
         ("convencion", "Ningún destino que empiece por «Estudio» vale para un encargo:", "", "1"),
+        # Corrección (ronda 1): SEGUNDO H1 y H4, PRIMERO H1 y las dos que sobrevivían (SEGUNDO H3).
+        ("skill", ", sin distinguir mayúsculas de minúsculas ni contar los espacios que tenga delante", "", "1"),
+        ("skill", "Antes de reportarlo dejas un rastro que no depende de Drive:", "", "1"),
+        ("skill", "Nunca editas ni borras lo que hay en ella: lo borra el propietario cuando registra ese gasto.",
+         "Lo borras cuando la corrida siguiente lo registra.", "1"),
+        ("skill", "la carpeta local `~/estudio-gasto-sin-registrar/` de «taller» existe y tiene algún archivo, o existe "
+                  "y no puedes leerla; o", "", "1"),
+        ("skill", "El primero no depende de Drive: lo miras antes de sumar, aunque Drive no responda.", "", "1"),
+        ("skill", "no dan cifras para la suma: solo dicen si queda en «no puedo sumar».",
+         "dan las cifras de los meses anteriores.", "1"),
+        ("skill", "`costo_real_usd: <n>`, con un número mayor o igual que 0. Con el reporte",
+         "`costo_real_usd: <n>`. Con el reporte", "1"),
         ("convencion", "solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0", "", "1"),
         # 2. DEC-POS-056 (1) y (2), y la marca de `figma-weave-workflows`.
         ("skill", "recorte, luz, color, tamaño y quitar el fondo, también con la herramienta de IA de Canva.",
@@ -209,6 +244,8 @@ class TestOrdPos205(unittest.TestCase):
                   "(DEC-POS-056).", "- Figma con IA: `figma-weave-workflows`. Genera imágenes o video con IA.", "2"),
         ("skill", "`figma-shaders`.\n- Figma con IA: `figma-weave-workflows`.",
          "`figma-shaders`, `figma-weave-workflows`.\n- Figma con IA: `figma-weave-workflows`.", "2"),
+        ("skill", "créditos: lo son por DEC-POS-056,",
+         "créditos: lo son hasta que el propietario confirme por escrito que no gastan créditos,", "2"),
         ("convencion", "Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de "
                        "costo variable,", "", "2"),
         # 3. Reporte y motivos fijos.
@@ -222,6 +259,11 @@ class TestOrdPos205(unittest.TestCase):
         ("skill", "| 5 | «instrucciones mal formadas» |", "| 5 | «faltan campos» |", "3"),
         ("skill", "con el motivo «tema de SIG».", "con el motivo «es de SIG».", "3"),
         ("skill", "con este texto fijo y sin cambiarle nada.", "con tus palabras.", "3"),
+        ("skill", ", salvo en la corrida diaria: ahí, si falla la 11, su motivo, «solo en corrida manual», va en lugar "
+                  "del de la 10, así que un encargo de costo variable en la diaria lleva siempre ese motivo.", ".", "3"),
+        ("skill", "«botillería fuera de su carpeta» si falla lo del proyecto, el destino o el tema (primer párrafo de "
+                  "su sección); «botillería sin cumplir» si eso está bien y falla una de sus viñetas",
+         "«botillería fuera de su carpeta» o «botillería sin cumplir»", "3"),
         # 4. La llave.
         ("skill", "security find-generic-password -s antigravity-estudio-gemini > /dev/null",
          "security find-generic-password -s antigravity-estudio-gemini -w > /dev/null", "4"),
@@ -238,6 +280,7 @@ class TestOrdPos205(unittest.TestCase):
         ("skill", "y, si hay alcohol, lo de la sección «Alcohol».", "y, si hay alcohol, lo de la sección «Botillería».",
          "5"),
         ("skill", "13. El texto de `Origen:` nombra el ID de una tarea de otro proyecto:", "13. Otra cosa:", "5"),
+        ("skill", "un ID cuyo prefijo no es el proyecto del encargo,", "un ID de `SIG`,", "5"),
         ("skill", "el título, la descripción, el criterio de terminado, el texto de `Origen:` o los parámetros y su "
                   "destino", "el título, la descripción o los parámetros y su destino", "5"),
         ("skill", "la descripción, el criterio de terminado, el texto de `Origen:` o los parámetros y su",
