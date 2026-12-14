@@ -192,6 +192,10 @@ por uno: un encargo solo pasa si cumple una gramática estricta.
   ante una clave la vuelve texto libre con clave, y se rechaza. Tampoco la ocultan un `_` delante (`_modo:`) ni
   adornos entre la clave y el separador (`**modo**:`, `"modo":`, `` `modo`: ``).
 - `titulo` y `criterioTerminado` tampoco nombran una clave conocida, y `descripcion` solo en una línea `Origen:`.
+- ORD-POS-210: desde la línea 3, tras quitar del inicio todo signo que no es letra ni dígito (y la numeración), una sola
+  palabra en minúsculas seguida de «:» o «=» debe ser una clave conocida; `Origen:` ve el ID de una tarea con o sin
+  separador (`BOT028`, `Ord. BOT-028`); y SIGSAH, SUSULA, ISSSTE y «hospital…» (no «hospitalidad») rechazan como
+  prefijo, también en las instrucciones.
 - `--repetir` comprueba el `.enviado.json` igual que un alta nueva, y que traiga un `requestId` UUID, antes de
   reenviarlo sin cambios.
 - «Botillería» se reconoce como palabra entera: un encargo de `BOT` entrega en un destino que empieza por esa palabra

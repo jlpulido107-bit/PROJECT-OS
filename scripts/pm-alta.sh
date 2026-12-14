@@ -304,12 +304,13 @@ else:
 # Criterio 2: desde la línea 3, `clave: valor` con una clave conocida en minúsculas y «:» ASCII, o texto libre sin claves.
 # ORD-POS-207: tampoco una línea de tabla («|») ni una que empiece por una palabra con guion bajo seguida de «:», «=» o
 # un número («costo_maximo_usd: 500»).
-# ORD-POS-210: antes se quitan la numeración («1.», «2)»), las viñetas y los adornos («*», «`», «_» y paréntesis en los
-# extremos de la palabra), y rechaza también una sola palabra en minúsculas, no reservada, seguida de «:» o «=»
-# («skills: gmail»). El número tras la palabra con guion bajo va separado por espacio: «foto_1.png es…» es texto libre.
-# Una URL («https://…») no es una clave.
-ADORNO_INICIAL = r"^(?:\s+|\d+[.)]|[-*+>·`_(\[])+"
-ADORNO_FINAL = r"[*`_)\]]*"
+# ORD-POS-210: rechaza también una sola palabra en minúsculas, no reservada, seguida de «:» o «=» («skills: gmail»).
+# Ronda 1 (regla general, no una lista de adornos): antes se quitan del inicio de la línea las etiquetas («<b>»), las
+# casillas («[ ]», «[x]»), la numeración («1.», «2)», «a)», «1 -») y todo signo que no es letra ni dígito (comillas, «#»,
+# «~~», llaves, viñetas…); tras la palabra, los mismos signos antes de «:» o «=». Una URL («https://…») no es una clave.
+# Una palabra con guion bajo y un número detrás, separado («costo_maximo_usd 500») o pegado («costo_maximo_usd500»),
+# también rechaza; «foto_1.png es…» es texto libre.
+INICIO = r"^(?:<[^<>\n]*>|\[[ xX]\]|(?:[0-9]+|[A-Za-z])[.)](?![A-Za-z0-9])|[0-9]+\s+-(?=\s)|[^A-Za-z0-9])+"
 
 
 def sin_acentos(t):
@@ -317,12 +318,15 @@ def sin_acentos(t):
 
 
 def clave_no_reservada(l):
-    t = re.sub(ADORNO_INICIAL, "", sin_acentos(l))
-    m = re.match(rf"([a-z0-9_-]*[a-z][a-z0-9_-]*?){ADORNO_FINAL}\s*[:=](?!//)", t)
+    t = re.sub(INICIO, "", re.sub(r"<[^<>\n]*>", "", sin_acentos(l)))
+    m = re.match(r"([a-z0-9_-]*[a-z][a-z0-9_-]*?)[^A-Za-z0-9\s]*\s*[:=](?!//)", t)
     if m and m[1] not in CLAVES:
         return True
-    m = re.match(rf"([a-z0-9]*_[a-z0-9_]*?){ADORNO_FINAL}(?:\s*[:=](?!//)|\s+[0-9])", t.casefold())
-    return m is not None and m[1] not in CLAVES
+    t = t.casefold()
+    m = re.match(r"([a-z0-9]*_[a-z0-9_]*?)[^a-z0-9\s]*(?:\s*[:=](?!//)|\s+[0-9])", t)
+    if m and m[1] not in CLAVES:
+        return True
+    return re.match(r"[a-z0-9]*_[a-z0-9_]*[a-z][0-9]+(?:\.[0-9]+)?(?![a-z0-9_]|\.[a-z0-9])", t) is not None
 
 
 for n, l in enumerate(parametros, start=3):
@@ -356,7 +360,9 @@ for l in descripcion:
 
 # ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
 # ORD-POS-210: con o sin separador («BOT028», «BOT 028», «BOT.028»); DEC-, ORD- y PAQ- no son tareas y se quitan antes.
-NO_TAREAS = r"(?<![a-z0-9])(?:dec|ord|paq)[\s._-]*(?:[a-z]+[\s._-]*)?[0-9]+(?:[\s._-]*[0-9]+)*"
+# Ronda 1: solo la forma de esos IDs, con «-» o «_» («DEC-POS-054», «PAQ-2026-12-12-05»), para que quitarlos no oculte
+# la tarea que sigue («Ord. BOT-028»).
+NO_TAREAS = r"(?<![a-z0-9])(?:dec|ord|paq)[-_](?:[a-z]+[-_])?[0-9]+(?:[-_][0-9]+)*(?![a-z0-9])"
 for l in origenes:
     prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
     ids = {p.upper() for p in re.findall(rf"(?<![a-z0-9])({prefijos})[\s._-]*[0-9]+", re.sub(NO_TAREAS, " ", esqueleto(l)))}
@@ -367,7 +373,8 @@ for l in origenes:
 # título, la descripción, el criterio de terminado ni el destino.
 # ORD-POS-210: «sigsah», «susula», «issste» y «hospital» como prefijo («SIGSAH2», «SUSULAV3», «hospitalario»); «sig»,
 # como palabra entera; también sin puntos («S.I.G.S.A.H.»), y en todas las líneas de las instrucciones.
-TEMAS_SIG = r"(?<![a-z0-9])(?:sig(?![a-z0-9])|sigsah|susula|issste|hospital|alimentacion\s+hospitalaria)"
+# Ronda 1: «hospitalidad» no es del hospital.
+TEMAS_SIG = r"(?<![a-z0-9])(?:sig(?![a-z0-9])|sigsah|susula|issste|hospital(?!idad)|alimentacion\s+hospitalaria)"
 for k, v in (("titulo", datos.get("titulo")), ("descripcion", datos.get("descripcion")),
              ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda),
              ("instrucciones", "\n".join(instr[:1] + instr[2:]))):

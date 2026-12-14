@@ -959,8 +959,8 @@ class TestPmAlta(unittest.TestCase):
             with self.subTest(proyecto=proyecto, campo="destino"):
                 carpeta = "Botillería > SUSULA" if proyecto == "BOT" else "SUSULA"
                 self.assertNoSeEnvia(self.con_destino(f"Drive «{carpeta}»", proyecto), f"destino: {mensaje}")
-        # Palabras que solo contienen esas letras no son temas de SIG («hospitalidad» sí lo es desde ORD-POS-210, criterio 5).
-        self.assertPasaIgual({**ENCARGO, "titulo": "Siguiente paso: hospedaje y signos", "criterioTerminado": "Asignado"})
+        # Palabras que solo contienen esas letras no son temas de SIG (ORD-POS-210, ronda 1: «hospitalidad» tampoco).
+        self.assertPasaIgual({**ENCARGO, "titulo": "Siguiente paso: hospitalidad y signos", "criterioTerminado": "Asignado"})
 
     def test_ord_pos_207_c7_claves_no_reservadas_y_tablas(self):
         mensaje = "empieza por una clave no reservada"
@@ -1058,7 +1058,7 @@ class TestPmAlta(unittest.TestCase):
 
     def test_ord_pos_210_c5_temas_de_sig_como_prefijo_y_en_instrucciones(self):
         mensaje = "habla de SIG"
-        for termino in ("SIGSAH2", "SUSULAV3", "S.I.G.S.A.H.", "hospitalario", "Hospitalidad", "issste2"):
+        for termino in ("SIGSAH2", "SUSULAV3", "S.I.G.S.A.H.", "hospitalario", "Hospitalización", "issste2"):
             for campo in ("titulo", "descripcion", "criterioTerminado"):
                 with self.subTest(termino=termino, campo=campo):
                     self.assertNoSeEnvia({**ENCARGO, campo: f"Algo de {termino} aquí"}, f"{campo}: {mensaje}")
@@ -1071,6 +1071,40 @@ class TestPmAlta(unittest.TestCase):
                         INSTRUCCIONES + f"\nPara el menú {termino}" + extra
                     self.assertNoSeEnvia({**ENCARGO, "instrucciones": instrucciones}, f"instrucciones: {mensaje}")
         self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSiguiente: signos, diseño y hospedaje."})
+
+    # ORD-POS-210, ronda 1 (dictámenes PRIMERO 7716582209 y SEGUNDO 7716811852 sobre ddd79b4).
+    def test_ord_pos_210_r1_regresiones(self):
+        # Rechazaban en la base y deben volver a rechazar. Mutación: quitar la regla del número pegado o volver a
+        # admitir «.» y espacio en NO_TAREAS.
+        self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\ncosto_maximo_usd500"},
+                             "empieza por una clave no reservada")
+        self.assertNoSeEnvia({**ENCARGO, "descripcion": "Origen: Ord. BOT-028"}, "(BOT)")
+        self.assertNoSeEnvia({**ENCARGO, "descripcion": "Origen: dec BOT 028"}, "(BOT)")
+        for linea in ("foto_1.png es la principal", "foto_1.png: la principal", "tope_3.pdf, el anexo"):
+            with self.subTest(linea):
+                self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea})
+        self.assertPasaIgual({**ENCARGO, "descripcion": "Origen: DEC-POS-054, ORD-POS-191 y PAQ-2026-12-12-05"})
+
+    def test_ord_pos_210_r1_regla_general_de_adornos(self):
+        # Mutación: quitar del inicio solo viñetas y numeración (la regla anterior) deja pasar estas líneas.
+        mensaje = "empieza por una clave no reservada"
+        for linea in ('"skills": gmail', "# skills: gmail", "a) skills: gmail", "- [ ] skills: gmail", "- [x] skills: gmail",
+                      "~~skills~~: gmail", "{skills}: gmail", "<b>skills</b>: gmail", "1 - skills: gmail", "'skills'= gmail",
+                      "¿skills: gmail?", "• skills: gmail", '"costo_maximo_usd": 500', "### B) skills: gmail"):
+            with self.subTest(linea):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, mensaje)
+        # Texto libre que sigue pasando: más de una palabra, mayúscula, URL, número u hora antes de «:».
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n# Notas del brief\n- [ ] Revisar los fondos\n"
+                                                         "a) Nota: sin personas\n\"Fondo blanco\": sí\n3 fotos: una por pieza\n"
+                                                         "10:30 llegar\nhttps://ejemplo.mx/guia"})
+
+    def test_ord_pos_210_r1_hospitalidad(self):
+        # Mutación: «hospital» sin la excepción vuelve a rechazar «hospitalidad».
+        for campo in ("titulo", "descripcion", "criterioTerminado"):
+            with self.subTest(campo):
+                self.assertPasaIgual({**ENCARGO, campo: "Guía de hospitalidad para la terraza"})
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nTono de hospitalidad."})
+        self.assertNoSeEnvia({**ENCARGO, "titulo": "Menú del hospital"}, "titulo: habla de SIG")
 
 
 if __name__ == "__main__":
