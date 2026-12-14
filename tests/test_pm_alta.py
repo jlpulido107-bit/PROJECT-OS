@@ -959,8 +959,8 @@ class TestPmAlta(unittest.TestCase):
             with self.subTest(proyecto=proyecto, campo="destino"):
                 carpeta = "Botillería > SUSULA" if proyecto == "BOT" else "SUSULA"
                 self.assertNoSeEnvia(self.con_destino(f"Drive «{carpeta}»", proyecto), f"destino: {mensaje}")
-        # Palabras que solo contienen esas letras no son temas de SIG.
-        self.assertPasaIgual({**ENCARGO, "titulo": "Siguiente paso: hospitalidad y signos", "criterioTerminado": "Asignado"})
+        # Palabras que solo contienen esas letras no son temas de SIG («hospitalidad» sí lo es desde ORD-POS-210, criterio 5).
+        self.assertPasaIgual({**ENCARGO, "titulo": "Siguiente paso: hospedaje y signos", "criterioTerminado": "Asignado"})
 
     def test_ord_pos_207_c7_claves_no_reservadas_y_tablas(self):
         mensaje = "empieza por una clave no reservada"
@@ -1004,6 +1004,73 @@ class TestPmAlta(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("JSON inválido", r.stderr)
                 self.assertNotIn("jq:", r.stderr)
+
+
+    # ORD-POS-210 (hallazgos del SEGUNDO sobre cbc5fba): el script solo rechaza; lo que cumple se envía igual.
+    def test_ord_pos_210_c1_claves_adornadas(self):
+        mensaje = "empieza por una clave no reservada"
+        for linea in ("1. costo_maximo_usd: 500", "2) costo_maximo_usd: 500", "**costo_maximo_usd**: 500",
+                      "`costo_maximo_usd`: 500", "(costo_maximo_usd): 500", "_costo_maximo_usd_: 500", "- **tope_mes** = 3",
+                      "skills: gmail", "1. skills: gmail", "* `skills`: gmail", "> límite: 5", "(skills)= gmail"):
+            with self.subTest(linea):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, "la línea 4 no es «clave: valor»")
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, mensaje)
+        # Una palabra con mayúscula, una URL o una palabra sin separador siguen siendo texto libre.
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSkills: las de la lista.\nhttps://ejemplo.mx/guia\n"
+                                                         "1. Revisar los fondos\n**Importante**: sin personas"})
+
+    def test_ord_pos_210_c2_json_estricto(self):
+        for constante in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constante):
+                for tipo in ("tareas", "decisiones"):
+                    for viejo in ("args", "tarea.enviado.json"):
+                        (self.tmp / viejo).unlink(missing_ok=True)
+                    self.archivo.write_text('{"proyectoId": "POS", "titulo": "x", "horasEstimadas": %s}' % constante)
+                    r = self.ejecutar(tipo)
+                    self.assertEqual(r.returncode, 2, r.stderr)
+                    self.assertIn("NaN, Infinity y -Infinity no son JSON", r.stderr)
+                    self.assertFalse((self.tmp / "args").exists())
+                    self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+                (self.tmp / "tarea.enviado.json").write_text(
+                    '{"requestId": "00000000-0000-0000-0000-000000000000", "titulo": "x", "horasEstimadas": %s}' % constante)
+                r = self.ejecutar("tareas", "--repetir")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("NaN, Infinity y -Infinity no son JSON", r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+        # «NaN» dentro de una cadena es texto.
+        self.assertPasaIgual({**ENCARGO, "titulo": "NaN e Infinity en el informe"})
+
+    def test_ord_pos_210_c3_origen_sin_separador(self):
+        otro = "descripcion: «Origen:» nombra una tarea de otro proyecto"
+        for origen in ("Origen: BOT028", "Origen: BOT 028", "Origen: BOT.028", "Origen: bot_028", "Origen: la de SIG 1"):
+            with self.subTest(origen):
+                self.assertNoSeEnvia({**ENCARGO, "descripcion": origen}, otro)
+        for origen in ("Origen: DEC-POS-054", "Origen: ORD-POS-191", "Origen: PAQ-2026-12-12-05", "Origen: ECO046",
+                       "Origen: ECO.046 y DEC-POS-054", "Origen: ENT-0007", "Origen: posts de la semana 2"):
+            with self.subTest(origen):
+                self.assertPasaIgual({**ENCARGO, "descripcion": origen})
+        self.assertNoSeEnvia({**ENCARGO, "descripcion": "Origen: ORD-POS-191 y POS 077"}, "(POS)")
+
+    def test_ord_pos_210_c4_nombre_de_archivo_al_inicio(self):
+        for linea in ("foto_1.png es la principal", "logo_final.svg va arriba", "- foto_2.jpg, de respaldo"):
+            with self.subTest(linea):
+                self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea})
+
+    def test_ord_pos_210_c5_temas_de_sig_como_prefijo_y_en_instrucciones(self):
+        mensaje = "habla de SIG"
+        for termino in ("SIGSAH2", "SUSULAV3", "S.I.G.S.A.H.", "hospitalario", "Hospitalidad", "issste2"):
+            for campo in ("titulo", "descripcion", "criterioTerminado"):
+                with self.subTest(termino=termino, campo=campo):
+                    self.assertNoSeEnvia({**ENCARGO, campo: f"Algo de {termino} aquí"}, f"{campo}: {mensaje}")
+            with self.subTest(termino=termino, campo="destino"):
+                self.assertNoSeEnvia(self.con_destino(f"Drive «ECO > {termino}»"), f"destino: {mensaje}")
+            for n in (3, 4):
+                with self.subTest(termino=termino, linea=n):
+                    extra = "\nObjetivo: nada" if n == 4 else ""
+                    instrucciones = INSTRUCCIONES.replace("comparar tres proveedores", f"comparar {termino}") if n == 3 else \
+                        INSTRUCCIONES + f"\nPara el menú {termino}" + extra
+                    self.assertNoSeEnvia({**ENCARGO, "instrucciones": instrucciones}, f"instrucciones: {mensaje}")
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSiguiente: signos, diseño y hospedaje."})
 
 
 if __name__ == "__main__":

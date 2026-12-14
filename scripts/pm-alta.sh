@@ -49,14 +49,23 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 # El script solo rechaza: lo que cumple se envía tal cual, con el mismo cuerpo.
 # ORD-POS-207: un JSON inválido (sintaxis, raíz que no es objeto, «\ud800» suelto) sale con el código 2 y un mensaje
 # propio, antes de que jq lo lea.
+# ORD-POS-210: NaN, Infinity y -Infinity no son JSON (json.load los acepta y jq los mandaría como null): código 2 y
+# mensaje propio.
 json_valido() {  # $1: el archivo
-  python3 -I - "$1" <<'PY' 2>/dev/null || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
+  local rc=0
+  python3 -I - "$1" <<'PY' 2>/dev/null || rc=$?
 import json, sys
+
+def constante(nombre):
+    sys.exit(3)
+
 with open(sys.argv[1], encoding="utf-8") as f:
-    datos = json.load(f)
+    datos = json.load(f, parse_constant=constante)
 assert isinstance(datos, dict)
 json.dumps(datos, ensure_ascii=False).encode("utf-8")  # falla con un sustituto suelto (\ud800)
 PY
+  [ "$rc" -ne 3 ] || { echo "JSON inválido en $1: NaN, Infinity y -Infinity no son JSON (jq los mandaría como null); no se envió" >&2; exit 2; }
+  [ "$rc" -eq 0 ] || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
 }
 
 validar() {  # $1: el cuerpo que se comprueba (el JSON nuevo o el .enviado.json que se repite)
@@ -295,6 +304,27 @@ else:
 # Criterio 2: desde la línea 3, `clave: valor` con una clave conocida en minúsculas y «:» ASCII, o texto libre sin claves.
 # ORD-POS-207: tampoco una línea de tabla («|») ni una que empiece por una palabra con guion bajo seguida de «:», «=» o
 # un número («costo_maximo_usd: 500»).
+# ORD-POS-210: antes se quitan la numeración («1.», «2)»), las viñetas y los adornos («*», «`», «_» y paréntesis en los
+# extremos de la palabra), y rechaza también una sola palabra en minúsculas, no reservada, seguida de «:» o «=»
+# («skills: gmail»). El número tras la palabra con guion bajo va separado por espacio: «foto_1.png es…» es texto libre.
+# Una URL («https://…») no es una clave.
+ADORNO_INICIAL = r"^(?:\s+|\d+[.)]|[-*+>·`_(\[])+"
+ADORNO_FINAL = r"[*`_)\]]*"
+
+
+def sin_acentos(t):
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+def clave_no_reservada(l):
+    t = re.sub(ADORNO_INICIAL, "", sin_acentos(l))
+    m = re.match(rf"([a-z0-9_-]*[a-z][a-z0-9_-]*?){ADORNO_FINAL}\s*[:=](?!//)", t)
+    if m and m[1] not in CLAVES:
+        return True
+    m = re.match(rf"([a-z0-9]*_[a-z0-9_]*?){ADORNO_FINAL}(?:\s*[:=](?!//)|\s+[0-9])", t.casefold())
+    return m is not None and m[1] not in CLAVES
+
+
 for n, l in enumerate(parametros, start=3):
     if "|" in l:
         falta(f"instrucciones: la línea {n} lleva «|»: los parámetros no van en tabla, sino como «clave: valor»")
@@ -302,8 +332,7 @@ for n, l in enumerate(parametros, start=3):
     m = re.fullmatch(f"({'|'.join(PARAMETROS)}): (\\S.*)", l)
     if m and not nombra_clave(m[2]):
         continue
-    e = esqueleto(l)
-    if re.match(r"^[\s\-*+>]*[a-z0-9]*_[a-z0-9_]*\s*[:=0-9]", e):
+    if clave_no_reservada(l):
         falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:»): "
               "empieza por una clave no reservada")
         continue
@@ -326,18 +355,23 @@ for l in descripcion:
             falta(f"descripcion: no nombra «{nombra_clave(resto)}» seguida de «:», «=» o «：», salvo la línea «Origen:»")
 
 # ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
+# ORD-POS-210: con o sin separador («BOT028», «BOT 028», «BOT.028»); DEC-, ORD- y PAQ- no son tareas y se quitan antes.
+NO_TAREAS = r"(?<![a-z0-9])(?:dec|ord|paq)[\s._-]*(?:[a-z]+[\s._-]*)?[0-9]+(?:[\s._-]*[0-9]+)*"
 for l in origenes:
     prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
-    ids = {p.upper() for p in re.findall(rf"(?<![a-z0-9])({prefijos})\s*[-_]\s*[0-9]+", esqueleto(l))}
+    ids = {p.upper() for p in re.findall(rf"(?<![a-z0-9])({prefijos})[\s._-]*[0-9]+", re.sub(NO_TAREAS, " ", esqueleto(l)))}
     if ids - {datos.get("proyectoId")}:
         falta(f"descripcion: «Origen:» nombra una tarea de otro proyecto ({', '.join(sorted(ids - {datos.get('proyectoId')}))})")
 
 # ORD-POS-207: SIG, nunca (skill-encargos.md, comprobación 3): sea cual sea el proyecto, ningún tema de SIG en el
 # título, la descripción, el criterio de terminado ni el destino.
-TEMAS_SIG = r"(?<![a-z0-9])(sig|sigsah|susula|issste|hospital|hospitales|alimentacion\s+hospitalaria)(?![a-z0-9])"
+# ORD-POS-210: «sigsah», «susula», «issste» y «hospital» como prefijo («SIGSAH2», «SUSULAV3», «hospitalario»); «sig»,
+# como palabra entera; también sin puntos («S.I.G.S.A.H.»), y en todas las líneas de las instrucciones.
+TEMAS_SIG = r"(?<![a-z0-9])(?:sig(?![a-z0-9])|sigsah|susula|issste|hospital|alimentacion\s+hospitalaria)"
 for k, v in (("titulo", datos.get("titulo")), ("descripcion", datos.get("descripcion")),
-             ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda)):
-    if isinstance(v, str) and re.search(TEMAS_SIG, esqueleto(v)):
+             ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda),
+             ("instrucciones", "\n".join(instr[:1] + instr[2:]))):
+    if isinstance(v, str) and any(re.search(TEMAS_SIG, t) for t in (esqueleto(v), esqueleto(v).replace(".", ""))):
         falta(f"{k}: habla de SIG (SIG, SIGSAH, SUSULA, ISSSTE, el hospital o la alimentación hospitalaria): nunca es un encargo")
 print("\n".join(dict.fromkeys(faltas)))
 PY
