@@ -318,7 +318,7 @@ class TestPmAlta(unittest.TestCase):
     def test_dec_pos_054_lo_que_cumple_pasa_igual(self):
         pasan = {
             "Canva": {**ENCARGO, "instrucciones": "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»"},
-            "Figma": {**ENCARGO, "proyectoId": "DEV", "instrucciones": "skill: figma-use\nentregar_en: Figma «Marketing»\nObjetivo: x"},
+            "Figma": {**ENCARGO, "proyectoId": "DEV", "instrucciones": "skill: figma-use\nentregar_en: Figma «Marketing > Para revisar»\nObjetivo: x"},
             "Drive": {**ENCARGO, "proyectoId": "POS"},
             "BOT": {**ENCARGO, "proyectoId": "BOT", "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería > Para revisar»"},
             "costo variable completo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE},
@@ -861,6 +861,149 @@ class TestPmAlta(unittest.TestCase):
         (self.tmp / "tarea.enviado.json").unlink()
         self.escribir({"proyectoId": "POS", "asunto": "a", "decision": "d", "justificacion": "j", "responsable": "antigravity"})
         self.assertEqual(self.ejecutar("decisiones").returncode, 0)
+
+
+    # ORD-POS-207 (ronda 3 sobre e3d781c): el alta rechaza lo que la skill no ejecutaría.
+    def assertPasaIgual(self, datos):
+        r = self.ejecutar_json(datos)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        enviado = self.enviado()
+        self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+        self.assertEqual(enviado, datos)
+
+    def assertNoSeEnvia(self, datos, mensaje):
+        r = self.ejecutar_json(datos)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(mensaje, r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+        self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+
+    def con_destino(self, destino, proyecto="ECO", skill="investigar"):
+        return {**ENCARGO, "proyectoId": proyecto, "instrucciones": f"skill: {skill}\nentregar_en: {destino}\nObjetivo: x"}
+
+    def test_ord_pos_207_c1_botilleria_con_guion(self):
+        for destino in ("Drive «Botillería-admin»", "Drive «Botillería-fotos > X»", "Canva «Botillería-fotos > X»"):
+            with self.subTest(destino):
+                skill = "canva-edit-design" if destino.startswith("Canva") else "investigar"
+                self.assertPasaIgual(self.con_destino(destino, "BOT", skill))
+        bot = "un encargo de BOT entrega en un destino que empieza por «Botillería»"
+        for destino, proyecto, mensaje in (("Drive «Botilleríax»", "BOT", bot), ("Drive «Botillerías > X»", "BOT", bot),
+                                           ("Drive «Botillería-admin»", "ECO", "un destino «Botillería…» es solo de BOT")):
+            with self.subTest(destino, proyecto=proyecto):
+                self.assertNoSeEnvia(self.con_destino(destino, proyecto), mensaje)
+
+    def test_ord_pos_207_c2_estudio_reservado(self):
+        mensaje = "un destino «Estudio…» es solo del registro de gasto y del reporte"
+        for destino in ("Drive «Estudio > Gasto»", "Drive «Estudio > Reportes»", "Drive «estudio»", "Drive «ESTUDIO > x»",
+                        "Drive « Estudio > Gasto»", "Drive «Estúdio»", "Drive «Estudios»"):
+            with self.subTest(destino):
+                self.assertNoSeEnvia(self.con_destino(destino), mensaje)
+        self.assertPasaIgual(self.con_destino("Drive «ECO > Estudio de mercado»"))
+
+    def test_ord_pos_207_c3_figma_de_un_proyecto(self):
+        figma = {**ENCARGO, "proyectoId": "DEV", "instrucciones": "skill: figma-use\nentregar_en: Figma «Marketing > Para revisar»"}
+        self.assertPasaIgual(figma)
+        unico = "en Figma el único destino es Figma «Marketing > Para revisar»"
+        for destino in ("Figma «Marketing»", "Figma «ECO > Para revisar»", "Figma «Marketing > Para revisar > x»",
+                        "Figma «marketing > para revisar»"):
+            with self.subTest(destino):
+                self.assertNoSeEnvia({**figma, "instrucciones": f"skill: figma-use\nentregar_en: {destino}"}, unico)
+        self.assertNoSeEnvia({**figma, "proyectoId": "BOT"}, "un encargo de BOT nunca entrega en Figma")
+        self.assertNoSeEnvia({**figma, "proyectoId": "BOT", "instrucciones": "skill: figma-use\nentregar_en: Figma «Botillería»"},
+                             "un encargo de BOT nunca entrega en Figma")
+
+    def test_ord_pos_207_c4_toda_skill_de_costo_variable_exige_topes(self):
+        categorias = categorias_del_documento(DOC_SKILLS.read_text(encoding="utf-8"))
+        variables = sorted(n for skills, variable in categorias.values() if variable for n in skills)
+        self.assertIn("figma-weave-workflows", variables)
+        topes = "\nmodo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1"
+        for nombre in variables:
+            destino = "Figma «Marketing > Para revisar»" if nombre.startswith("figma") else "Drive «ECO»"
+            base = f"skill: {nombre}\nentregar_en: {destino}\nObjetivo: x"
+            with self.subTest(nombre):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": base}, "un encargo de costo variable lleva la línea «modo: manual»")
+                r = self.ejecutar_json({**ENCARGO, "instrucciones": base + "\nmodo: manual"})
+                self.assertEqual(r.returncode, 2)
+                for k in ("limite_generaciones", "duracion_max_seg", "costo_max_usd"):
+                    self.assertIn(f"una sola línea «{k}:", r.stderr)
+                self.assertPasaIgual({**ENCARGO, "instrucciones": base + topes})
+
+    def test_ord_pos_207_c5_origen_de_otro_proyecto_y_bot_sin_medios(self):
+        otro = "descripcion: «Origen:» nombra una tarea de otro proyecto"
+        for origen, proyecto in (("Origen: BOT-028 posts", "ECO"), ("Origen: la entrega de eco-046", "POS"),
+                                 ("Origen: pos-077", "BOT"), ("Origen: SIG-001", "DEV"), ("Origen: ECO-046 y BOT-028", "ECO")):
+            destino = "Drive «Botillería»" if proyecto == "BOT" else "Drive «ECO»"
+            with self.subTest(origen, proyecto=proyecto):
+                self.assertNoSeEnvia({**self.con_destino(destino, proyecto), "descripcion": origen}, otro)
+        for origen, proyecto in (("Origen: ECO-046 posts", "ECO"), ("Origen: BOT-028", "BOT"), ("Origen: ENT-0007", "ECO")):
+            destino = "Drive «Botillería»" if proyecto == "BOT" else "Drive «ECO»"
+            with self.subTest(origen, proyecto=proyecto):
+                self.assertPasaIgual({**self.con_destino(destino, proyecto), "descripcion": origen})
+        categorias = categorias_del_documento(DOC_SKILLS.read_text(encoding="utf-8"))
+        for nombre in categorias["Medios"][0]:
+            with self.subTest(nombre):
+                datos = {**ENCARGO, "proyectoId": "BOT",
+                         "instrucciones": INSTRUCCIONES_VARIABLE.replace("gemini-api-cli", nombre).replace("«ECO > Para revisar»", "«Botillería»")}
+                self.assertNoSeEnvia(datos, "un encargo de BOT no usa una skill de la API de Gemini")
+                self.assertPasaIgual({**datos, "proyectoId": "ECO", "instrucciones": datos["instrucciones"].replace("«Botillería»", "«ECO»")})
+
+    def test_ord_pos_207_c6_temas_de_sig_en_cualquier_proyecto(self):
+        mensaje = "habla de SIG"
+        for proyecto in ("ECO", "DEV", "POS", "BOT"):
+            destino = "Drive «Botillería»" if proyecto == "BOT" else "Drive «ECO»"
+            base = self.con_destino(destino, proyecto)
+            for termino in ("SIG", "SIGSAH", "SUSULA", "Susulá", "ISSSTE", "hospital", "el Hospital", "alimentación hospitalaria"):
+                for campo in ("titulo", "descripcion", "criterioTerminado"):
+                    with self.subTest(proyecto=proyecto, termino=termino, campo=campo):
+                        self.assertNoSeEnvia({**base, campo: f"Algo del {termino} aquí"}, f"{campo}: {mensaje}")
+            with self.subTest(proyecto=proyecto, campo="destino"):
+                carpeta = "Botillería > SUSULA" if proyecto == "BOT" else "SUSULA"
+                self.assertNoSeEnvia(self.con_destino(f"Drive «{carpeta}»", proyecto), f"destino: {mensaje}")
+        # Palabras que solo contienen esas letras no son temas de SIG.
+        self.assertPasaIgual({**ENCARGO, "titulo": "Siguiente paso: hospitalidad y signos", "criterioTerminado": "Asignado"})
+
+    def test_ord_pos_207_c7_claves_no_reservadas_y_tablas(self):
+        mensaje = "empieza por una clave no reservada"
+        for linea in ("costo_maximo_usd: 500", "costo_maximo_usd=500", "costo_maximo_usd 500", "- tope_mes: 1",
+                      "Limite_Total: 3", "max_usd 2"):
+            with self.subTest(linea):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, f"la línea 4 no es «clave: valor»")
+        for linea in ("| costo_max_usd | 500 |", "| a | b |", "modo: manual | costo_max_usd: 500"):
+            with self.subTest(linea):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, "lleva «|»")
+        # Texto libre con guion bajo que no empieza la línea, o una palabra sin separador detrás, sigue pasando.
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nUsa el archivo mi_logo.png\nnombre_de_archivo libre"})
+
+    def test_ord_pos_207_c8_bordes(self):
+        # Tramos del destino partidos por « > »: ninguno vacío ni con «..»; un punto pegado a « > » vale.
+        tramo = "ninguna va vacía"
+        for destino in ("Drive «A >  > x»", "Drive «A >   > x»", "Drive «A > .. > x»", "Drive «A > x..y»", "Drive «A > »"):
+            with self.subTest(destino):
+                self.assertNoSeEnvia(self.con_destino(destino), tramo)
+        self.assertPasaIgual(self.con_destino("Drive «Fase 1. > .borradores»"))
+        # Costos con Decimal: un pelo sobre el tope mensual rechaza; el tope justo pasa.
+        variable = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
+        self.assertNoSeEnvia({**variable, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 20.0000000000000000001")},
+                             "una sola línea «costo_max_usd:")
+        self.assertPasaIgual({**variable, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 20.000")})
+        # JSON inválido: código 2 y mensaje propio, sin el error de jq; también con --repetir.
+        for nombre, texto in (("lista", "[1, 2]"), ("sustituto suelto", '{"titulo": "\\ud800"}'), ("sintaxis", "{"),
+                              ("cadena", '"x"'), ("UTF-8 roto", b"{\"titulo\": \"\xff\"}")):
+            with self.subTest(nombre):
+                for tipo in ("tareas", "decisiones"):
+                    for viejo in ("args", "tarea.enviado.json"):
+                        (self.tmp / viejo).unlink(missing_ok=True)
+                    (self.archivo.write_bytes if isinstance(texto, bytes) else self.archivo.write_text)(texto)
+                    r = self.ejecutar(tipo)
+                    self.assertEqual(r.returncode, 2, r.stderr)
+                    self.assertIn("JSON inválido", r.stderr)
+                    self.assertNotIn("jq:", r.stderr)
+                    self.assertFalse((self.tmp / "args").exists())
+                (self.tmp / "tarea.enviado.json").write_bytes(texto if isinstance(texto, bytes) else texto.encode())
+                r = self.ejecutar("tareas", "--repetir")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("JSON inválido", r.stderr)
+                self.assertNotIn("jq:", r.stderr)
 
 
 if __name__ == "__main__":
