@@ -75,6 +75,9 @@ def faltas_marketing(texto):
     # Las dos menciones de la botillería (Confidencialidad y el paso 1 del Estudio) la dejan fuera de Figma.
     if plano(texto).count(BOT_SOLO) < 2:
         faltas.append("la botillería fuera de Figma no está en Confidencialidad y en el paso 1")
+    # ORD-POS-209: las dos menciones del proyecto único de Figma (Confidencialidad y el paso 1 del Estudio).
+    if plano(texto).count(FIGMA_UNO) < 2:
+        faltas.append("el proyecto único de Figma no está en Confidencialidad y en el paso 1")
     return faltas
 
 
@@ -109,6 +112,10 @@ def celdas(linea):
     return [c.strip() for c in linea.strip().strip("|").split("|")]
 
 
+# ORD-POS-209: «cerrar» y sus sinónimos («cierra», «da por terminada», «marca COMPLETADA»).
+CIERRA = re.compile(r"\bcierr|\bcerrar|\bd(?:a|ar|e) por terminad|\bmarca(?:r)?\b[^|]*\bCOMPLETAD|\bCOMPLETAD", re.I)
+
+
 def faltas_convencion(texto):
     faltas = []
     modo = fila(texto, "| `instrucciones`, `modo: manual` |")
@@ -116,7 +123,7 @@ def faltas_convencion(texto):
     tabla = texto.split("## Quién hace qué", 1)[1].split("\n\n", 2)[1]
     filas = [celdas(l) for l in tabla.splitlines()[2:] if l.startswith("|")]
     for quien, hace, _no_hace in filas:
-        cierra = re.search(r"\bcierr|\bcerrar", hace, re.I)
+        cierra = CIERRA.search(hace)
         if quien == "Propietario":
             if not cierra:
                 faltas.append("el propietario ya no cierra la tarea")

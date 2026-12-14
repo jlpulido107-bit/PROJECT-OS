@@ -5,7 +5,8 @@ description: Usar cuando una pieza necesita el visto bueno de los aprobadores de
 
 # Paquete de aprobación (en inglés)
 
-Parte de `produccion-pieza`. Úsala cuando los aprobadores de un cliente leen en inglés aunque el video sea en español.
+Parte de `produccion-pieza`, del Director de Marketing (`director-marketing`). Úsala cuando los aprobadores de
+un cliente leen en inglés aunque el video sea en español.
 Tú nunca envías el paquete: lo dejas como borrador y el propietario lo manda.
 
 ## Tipo plan (antes de grabar)

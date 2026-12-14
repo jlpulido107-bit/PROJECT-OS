@@ -5,8 +5,8 @@ description: Usar una vez por semana, o cuando el propietario pregunte cómo van
 
 # Reporte semanal de contenido
 
-Parte de `produccion-pieza`. Nunca inventes una métrica: si no hay número, la celda queda vacía y va a «Qué falta
-verificar».
+Parte de `produccion-pieza`, del Director de Marketing (`director-marketing`). Nunca inventes una métrica: si no
+hay número, la celda queda vacía y va a «Qué falta verificar».
 
 ## Entrada
 
