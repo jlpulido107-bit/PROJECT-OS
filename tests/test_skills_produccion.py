@@ -136,12 +136,14 @@ class TestSkillsProduccion(unittest.TestCase):
         directo["post-produccion"] = directo["post-produccion"].replace("`director-marketing`", "el director") \
             .replace("`produccion-pieza`", "la producción")
         self.assertIn("post-produccion: no remite a director-marketing", incumplidas(directo))
-        # Las que remiten por `produccion-pieza` caen si esta deja de nombrar a `director-marketing`.
+        # Si `produccion-pieza` deja de nombrar a `director-marketing`, cae ella; `paquete-aprobacion` y
+        # `reporte-semanal` lo nombran directo desde ORD-POS-209 y no dependen de ella.
         raiz = dict(self.textos)
         raiz["produccion-pieza"] = raiz["produccion-pieza"].replace("`director-marketing`", "el director")
         fallas = incumplidas(raiz)
-        for n in ("produccion-pieza", "paquete-aprobacion", "reporte-semanal"):
-            self.assertIn(f"{n}: no remite a director-marketing", fallas)
+        self.assertIn("produccion-pieza: no remite a director-marketing", fallas)
+        for n in ("paquete-aprobacion", "reporte-semanal"):
+            self.assertNotIn(f"{n}: no remite a director-marketing", fallas)
 
     def test_mutaciones_de_datos_personales(self):
         for dato, esperado in (("Escribe a ana.lopez@ejemplo.com.", "ana.lopez@ejemplo.com"),
