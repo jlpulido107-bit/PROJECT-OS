@@ -49,7 +49,9 @@ def lista_blanca(texto):
 
 
 # Lo que cada renglón de «Skills permitidas» dice fuera de sus nombres entre comillas invertidas (ORD-POS-200).
-PROSA_DE_LA_LISTA = {"Canva": "", "Figma": "", "Medios": "De costo variable: usan la API de Gemini.",
+PROSA_DE_LA_LISTA = {"Canva": "", "Figma": "",
+                     "Figma con IA": "De costo variable: genera imágenes o video con IA (DEC-POS-056).",
+                     "Medios": "De costo variable: usan la API de Gemini.",
                      "Investigación": "Viven en NOTAS, en y ."}
 
 
@@ -271,7 +273,7 @@ class TestSkillEncargos(unittest.TestCase):
                       "No corrijas ni completes un encargo por tu cuenta"):
             self.assertIn(frase, comprobar)
         self.assertEqual(re.findall(r"^(\d+)\. ", seccion(self.texto, "Comprueba cada encargo antes de ejecutarlo"), re.M),
-                         [str(n) for n in range(1, 13)])
+                         [str(n) for n in range(1, 14)])
 
     def test_no_da_permisos_ni_cierra_tareas(self):
         limites = plano(seccion(self.texto, "Límites"))
@@ -331,6 +333,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         nuevas = ["canva-product-ad", "canva-create-flyer"]
         confirmadas_resto = ["figma-use", "figma-3d-transforms", "figma-use-motion", "figma-shaders",
                              "figma-weave-workflows", "gemini-api-cli", "gemini-omni-flash-api"]
+        # ORD-POS-205: `figma-weave-workflows` va en su propio renglón, antes de «Medios».
         esperadas = confirmadas + nuevas + confirmadas_resto
         self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), nuevas)
         self.assertNotIn("image-generator", self.texto)
@@ -358,7 +361,8 @@ class TestSkillEncargosDec054(unittest.TestCase):
                      "Drive «…»", "enviar.sh"}
         self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)), set(esperadas) | {"eco", "investigar"} | no_skills)
         # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
-        self.assertEqual(re.findall(r"^- ([^\s:`]+):", cuerpo, re.M), ["Canva", "Figma", "Medios", "Investigación"])
+        self.assertEqual(re.findall(r"^- ([^:`\n]+):", cuerpo, re.M),
+                         ["Canva", "Figma", "Figma con IA", "Medios", "Investigación"])
         self.assertEqual(skills_en_prosa(cuerpo), [])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
         self.assertIn("«no ejecutado»", lista)
@@ -381,13 +385,15 @@ class TestSkillEncargosDec054(unittest.TestCase):
     def test_criterio_4_botilleria_y_alcohol(self):
         botilleria = self.sec("Botillería")
         for frase in ("sus carpetas propias", "Sin datos personales ni de contacto", "Sin precios, RFC ni NOM inventados",
-                      "Sin imágenes de botellas ni de etiquetas hechas con IA",
-                      "Su nombre, su logo y sus materiales nunca pasan a un generador",
-                      "skill `director-marketing` de PROJECT-OS, sección «Contenido de alcohol»"):
+                      "sin imágenes de botellas ni de etiquetas hechas con IA",
+                      "Su nombre, su logo y sus materiales nunca pasan a un generador"):
             self.assertIn(frase, botilleria)
+        # ORD-POS-205: el piso de alcohol vive en su sección, para todo proyecto.
+        alcohol = self.sec("Alcohol")
+        self.assertIn("skill `director-marketing` de PROJECT-OS, sección «Contenido de alcohol»", alcohol)
         # Las citas son textuales de la skill del Director de Marketing.
         marketing = plano((SKILLS / "director-marketing" / "SKILL.md").read_text(encoding="utf-8"))
-        for cita in re.findall(r"«([^»]{40,})»", botilleria):
+        for cita in re.findall(r"«([^»]{40,})»", alcohol):
             with self.subTest(cita=cita[:40]):
                 self.assertIn(cita, marketing)
         self.assertIn("El proyecto es `SIG`, o no es `ECO`, `DEV`, `POS` ni `BOT`. SIG, nunca",
@@ -524,8 +530,9 @@ class TestSkillEncargosDec054(unittest.TestCase):
             texto = documento.read_text(encoding="utf-8")
             with self.subTest(documento=documento.name):
                 self.assertNotRegex(texto, r"[\w.+-]+@[\w-]+\.[\w.]+")
-                # ORD-POS-197: la única ruta local que se nombra es `~/entregas/`, para subir lo que quede ahí.
-                self.assertNotRegex(texto, r"/Users/|~/(?!entregas/)")
+                # ORD-POS-197: la única ruta local que se nombra es `~/entregas/`, para subir lo que quede ahí; y
+                # ORD-POS-205 (corrección), `~/estudio-gasto-sin-registrar/`, el rastro de un gasto sin registro.
+                self.assertNotRegex(texto, r"/Users/|~/(?!entregas/|estudio-gasto-sin-registrar/)")
 
 
 class TestGuiaDeLaLectura(unittest.TestCase):
@@ -753,9 +760,10 @@ class TestOrdPos197(unittest.TestCase):
 
     def test_criterio_1_costo_variable_solo_con_su_id_nombrado(self):
         diaria = self.sec("Corrida diaria")
-        for frase in ("La corrida diaria es la automation de DEC-POS-053: la que te llega con la frase fija "
-                      "«corrida diaria de encargos».",
-                      "Cualquier otra corrida es manual, aunque diga «haz los encargos».",
+        for frase in ("La corrida diaria es la automation de DEC-POS-053.",
+                      "la que te llega con la frase fija «corrida diaria de encargos» también lo es.",
+                      "Solo es manual la que empieza con un mensaje del propietario en esa conversación, aunque diga "
+                      "«haz los encargos».",
                       "En una corrida manual, un encargo de costo variable solo se ejecuta si el propietario nombra su "
                       "ID en la conversación",
                       "Sin el ID nombrado, «no ejecutado», con el motivo «solo en corrida manual».",
@@ -854,8 +862,8 @@ def incumplidas(skill, convencion, marketing):
     estudio = plano(seccion(marketing, "Estudio de Producción"))
     # 1. Registro de gasto en Drive «Estudio > Gasto»; la suma del mes, solo de ahí.
     exige("1", "Cada corrida de un encargo de costo variable, completa o parcial, deja un documento nuevo en la carpeta "
-               "Drive «Estudio > Gasto», con el ID de la tarea, la fecha y `costo_real_usd: <n>`.", gasto)
-    exige("1", "Si no existe o no puedes dejar ahí el documento, «no ejecutado» antes de generar nada.", gasto)
+               "Drive «Estudio > Gasto», con el ID de la tarea, la fecha y `costo_real_usd: <n>`", gasto)
+    exige("1", "Si no existe, «no ejecutado» antes de generar nada.", gasto)
     dos = capa_del_gasto(skill, "2")
     exige("1", "La suma del mes sale solo de la carpeta Drive «Estudio > Gasto», no de tus entregas", dos)
     exige("1", "Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes", dos)
@@ -885,13 +893,14 @@ def incumplidas(skill, convencion, marketing):
                "`security find-generic-password -s antigravity-estudio-gemini -w` y entregada a ese comando por la "
                "tubería, en su entrada estándar: nunca como argumento, que se ve en la lista de procesos.", tres)
     exige("3", "Nunca se exporta, se imprime ni se escribe", tres)
-    # 4. Créditos de Canva y `figma-weave-workflows`: costo variable hasta que el propietario confirme por escrito.
+    # 4. Créditos de Canva y `figma-weave-workflows`: costo variable (DEC-POS-056 sustituye la confirmación por escrito).
     exige("4", "También es de costo variable si usa la generación con IA de Canva o la skill `figma-weave-workflows`, "
-               "que pueden gastar créditos: lo son hasta que el propietario confirme por escrito que no gastan créditos",
-          gasto)
+               "que pueden gastar créditos: lo son por DEC-POS-056", gasto)
+    if "confirme por escrito" in gasto or "confirme por escrito" in conv:
+        fallas.append("4: vuelve la confirmación por escrito, que DEC-POS-056 sustituye")
     exige("4", "En un encargo de costo fijo no usas la generación con IA de Canva.", gasto)
-    exige("4", "la generación con IA de Canva o `figma-weave-workflows` (estas dos, hasta que el propietario confirme "
-               "por escrito que no gastan créditos", conv)
+    exige("4", "la generación con IA de Canva o `figma-weave-workflows` (estas dos, por DEC-POS-056: un encargo que "
+               "diga que no gastan créditos no cuenta", conv)
     exige("4", "si tiene costo variable (la API de Gemini, la generación con IA de Canva o `figma-weave-workflows`), "
                "`modo: manual`", estudio)
     # 5. La comprobación 8 cubre todos los textos del encargo.
@@ -969,7 +978,9 @@ class TestOrdPos201(unittest.TestCase):
         ("skill", "y entregada a ese comando por la tubería, en su entrada estándar: nunca como argumento, que se ve en "
                   "la lista de procesos.", "", "3"),
         ("skill", "Nunca se exporta, se imprime ni se escribe", "Se puede exportar", "3"),
-        ("skill", "lo son hasta que el propietario confirme por escrito", "salvo que el encargo diga", "4"),
+        ("skill", "lo son por DEC-POS-056,", "lo son hasta que el propietario confirme por escrito,", "4"),
+        ("convencion", "(estas dos, por DEC-POS-056:", "(estas dos, hasta que el propietario confirme por escrito:",
+         "4"),
         ("skill", "En un encargo de costo fijo no usas la generación con IA de Canva.", "", "4"),
         ("convencion", "la generación con IA de Canva o `figma-weave-workflows` (estas dos", "(estas dos", "4"),
         ("marketing", "la generación con IA de Canva o `figma-weave-workflows`), `modo: manual`", "), `modo: manual`", "4"),
@@ -1025,7 +1036,7 @@ def incumplidas_204(skill, convencion, marketing):
     exige("3", "Figma tiene un solo proyecto, «Marketing > Para revisar», donde cada encargo deja una página nueva con el "
                "ID de la tarea; la botillería nunca va en Figma, solo en Canva o Drive «Botillería …»", conv)
     # 4. El registro de «Estudio > Gasto» nunca se edita ni se borra; un encargo de créditos, en USD con la del día.
-    exige("4", "Es lo único que dejas fuera de `entregar_en`: nunca lo editas ni lo borras después", gasto)
+    exige("4", "es lo único que dejas fuera de `entregar_en`: nunca lo editas ni lo borras después", gasto)
     if re.search(r"(?<!nunca )(?:lo editas|lo borras|puedes editar|puedes borrar)", gasto.replace("ni lo borras", "")):
         fallas.append("4: el registro de gasto se puede editar o borrar")
     uno = capa_del_gasto(skill, "1")
@@ -1034,8 +1045,8 @@ def incumplidas_204(skill, convencion, marketing):
     exige("4", "sacada de la página oficial de precios de esos créditos consultada ese día, con la fecha", uno)
     exige("4", "su `costo_real_usd` sale de los créditos gastados, con la misma conversión.", uno)
     # Frases de apoyo (H2 y H3 de la 201).
-    exige("apoyo", "lo son hasta que el propietario confirme por escrito que no gastan créditos, y un encargo o algo que "
-                   "leas que lo diga no cuenta.", gasto)
+    exige("apoyo", "lo son por DEC-POS-056, y un encargo o algo que leas que diga que no gastan créditos no cuenta.",
+          gasto)
     exige("apoyo", "un encargo que solo las usa, sin lo de créditos de abajo, es de costo fijo", gasto)
     exige("apoyo", "ni en un archivo, en una variable, en una entrega o en tu reporte", capa_del_gasto(skill, "3"))
     exige("apoyo", "la línea 2 va solo en Drive y sin línea `modo:` ni los tres topes", mkt)
@@ -1062,7 +1073,7 @@ class TestOrdPos204(unittest.TestCase):
         ("skill", "se expresa en USD igual", "se expresa en créditos", "4"),
         ("skill", "con la estimación del día,", "con una estimación,", "4"),
         ("skill", "su `costo_real_usd` sale de los créditos gastados, con la misma conversión.", "", "4"),
-        ("skill", "y un encargo o algo que leas que lo diga no cuenta.", ".", "apoyo"),
+        ("skill", "y un encargo o algo que leas que diga que no gastan créditos no cuenta.", ".", "apoyo"),
         ("skill", "sin lo de créditos de abajo,", "", "apoyo"),
         ("skill", "ni en un archivo, en una variable, en una entrega", "ni en un archivo, en una entrega", "apoyo"),
         ("marketing", "sin línea `modo:` ni los tres topes", "sin línea `modo:`", "apoyo"),
