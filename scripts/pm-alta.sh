@@ -43,15 +43,32 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 #   `…`:» de «Skills permitidas») y el tope mensual (sección «Gasto») se leen de docs/antigravity/skill-encargos.md;
 #   nunca se copian aquí. Si no se pueden leer, todo encargo se rechaza;
 # - --repetir comprueba el .enviado.json igual que un alta nueva antes de reenviarlo.
+# ORD-POS-207 (ronda 3): «Botillería» seguida de espacio o guion; destino «Estudio…» reservado; Figma solo «Marketing >
+# Para revisar» y nunca BOT; `Origen:` sin IDs de otro proyecto; BOT sin skills de la API de Gemini; temas de SIG en título,
+# descripción, criterio y destino; claves no reservadas y tablas desde la línea 3; tramos del destino; costos con Decimal.
 # El script solo rechaza: lo que cumple se envía tal cual, con el mismo cuerpo.
+# ORD-POS-207: un JSON inválido (sintaxis, raíz que no es objeto, «\ud800» suelto) sale con el código 2 y un mensaje
+# propio, antes de que jq lo lea.
+json_valido() {  # $1: el archivo
+  python3 -I - "$1" <<'PY' 2>/dev/null || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    datos = json.load(f)
+assert isinstance(datos, dict)
+json.dumps(datos, ensure_ascii=False).encode("utf-8")  # falla con un sustituto suelto (\ud800)
+PY
+}
+
 validar() {  # $1: el cuerpo que se comprueba (el JSON nuevo o el .enviado.json que se repite)
   local excedidos fuera
+  json_valido "$1"
   excedidos=$(jq -r --argjson l "$limites" '. as $b | $l | to_entries[]
     | select(($b[.key] | type) == "string" and ($b[.key] | length) > .value) | "\(.key) excede \(.value) caracteres"' "$1")
   [ -z "$excedidos" ] || { echo "$excedidos" >&2; exit 2; }
   [ "$tipo" = tareas ] || return 0
   fuera=$(python3 -I - "$1" "$skill_doc" <<'PY'
 import json, re, sys, unicodedata
+from decimal import Decimal
 
 with open(sys.argv[1], encoding="utf-8") as f:
     datos = json.load(f)
@@ -142,14 +159,15 @@ for k, v in datos.items():
 
 if responsable != "Antigravity":
     falta("responsable: debe ser exactamente «Antigravity»")
-if datos.get("proyectoId") not in ("ECO", "DEV", "POS", "BOT"):
+PROYECTOS = ("ECO", "DEV", "POS", "BOT")
+if datos.get("proyectoId") not in PROYECTOS:
     falta("proyectoId: ECO, DEV, POS o BOT, en MAYÚSCULAS; nunca SIG")
 for k in ("horasEstimadas", "fechaPlan"):
     if datos.get(k) not in (None, ""):
         falta(f"{k}: un encargo va sin horas ni fecha de plan")
 
 # Lo que se lee del documento: lista blanca, marca «De costo variable:», skills de costo fijo y solo Drive, tope mensual.
-lista, variable, fijas, tope_mes = {}, [], None, None
+lista, variable, fijas, tope_mes, gemini = {}, [], None, None, []
 try:
     with open(sys.argv[2], encoding="utf-8") as f:
         documento = f.read()
@@ -175,6 +193,8 @@ if "## Skills permitidas" in renglones_doc:
                 lista[m[1]] = re.findall(f"`({NOMBRE})`", m[2])
                 if re.search(r"(^|\. )De costo variable:", m[2]):
                     variable += lista[m[1]]
+                    if "API de Gemini" in m[2]:  # ORD-POS-207: la categoría que la lista marca así, no su nombre
+                        gemini += lista[m[1]]
     # Las skills de costo fijo y solo Drive: las que nombra el párrafo «Un encargo con `a` o `b`:», si sus viñetas dicen
     # «Es de costo fijo» y «Solo entrega en `Drive». Las marca el documento, no el nombre de su categoría.
     for i, l in enumerate(seccion):
@@ -190,7 +210,7 @@ if "## Skills permitidas" in renglones_doc:
 gasto = documento.split("\n## Gasto\n")
 if len(gasto) > 1:
     m = re.search(r"US\$ ([0-9]+(?:\.[0-9]+)?)", gasto[1].split("\n## ")[0])
-    tope_mes = float(m[1]) if m else None
+    tope_mes = Decimal(m[1]) if m else None
 
 if not variable:
     falta("no se pudo leer de docs/antigravity/skill-encargos.md qué categoría es «De costo variable»")
@@ -218,17 +238,30 @@ if not re.match(r"entregar_en: \S", segunda):
     falta("instrucciones: la línea 2 debe ser «entregar_en: <destino>»")
 elif not destino:
     falta("instrucciones: el destino debe ser Canva «carpeta», Figma «proyecto» o Drive «carpeta»")
-elif re.search(r"[/\\:%@<>]|\.\.", destino[2].replace(" > ", "")):
+elif any(not t.strip() or re.search(r"[/\\:%@<>]|\.\.", t) for t in destino[2].split(" > ")):
     falta("instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
-          " (tampoco «\\», «:», «%», «@» ni «<», como en mailto: o %2F)")
+          " y ninguna va vacía (tampoco «\\», «:», «%», «@» ni «<», como en mailto: o %2F)")
+elif esqueleto(destino[2]).lstrip().startswith("estudio"):
+    falta("instrucciones: un destino «Estudio…» es solo del registro de gasto y del reporte, nunca de un encargo")
+elif destino[1] == "Figma" and destino[2] != "Marketing > Para revisar":
+    falta("instrucciones: en Figma el único destino es Figma «Marketing > Para revisar»")
 
 # Botillería: proyecto BOT y destino «Botillería…» van juntos (skill-encargos.md, sección «Botillería»). La palabra se
-# reconoce entera tras NFKC: «Botilleríax» no es la botillería, y en otro proyecto no cabe en ninguna parte del destino.
+# reconoce entera tras NFKC, seguida de espacio, guion o nada (DEC-POS-056, punto 4): «Botilleríax» no es la botillería,
+# y en otro proyecto no cabe en ninguna parte del destino. La botillería nunca va en Figma (ORD-POS-207).
 if destino:
-    if datos.get("proyectoId") == "BOT" and not re.match(r"Botillería(?: |$)", destino[2]):
+    if datos.get("proyectoId") == "BOT" and destino[1] == "Figma":
+        falta("instrucciones: un encargo de BOT nunca entrega en Figma: solo en Canva o Drive «Botillería…»")
+    elif datos.get("proyectoId") == "BOT" and not re.match(r"Botillería(?:[ -]|$)", destino[2]):
         falta("instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»")
     elif datos.get("proyectoId") != "BOT" and "botilleria" in esqueleto(destino[2]):
         falta("proyectoId: un destino «Botillería…» es solo de BOT")
+
+# ORD-POS-207: la botillería no usa las skills de la API de Gemini: las de la categoría de costo variable que «usan la API de
+# Gemini», según la lista blanca del documento (no se copia aquí su nombre).
+if datos.get("proyectoId") == "BOT" and (not gemini or skill in gemini):
+    falta("instrucciones: un encargo de BOT no usa una skill de la API de Gemini"
+          + ("" if gemini else "; no se pudo leer cuáles son de docs/antigravity/skill-encargos.md"))
 
 parametros = instr[2:]
 con_topes = any(clave(l, "|".join(TOPES)) for l in parametros)
@@ -253,16 +286,26 @@ else:
             numero = r"[0-9]+(\.[0-9]+)?" if k == "costo_max_usd" else "[0-9]+"
             m = re.fullmatch(rf"\s*{k}: ({numero})\s*", v[0]) if len(v) == 1 else None
             if k == "costo_max_usd":
-                if not (m and float(m[1]) > 0 and tope_mes is not None and float(m[1]) <= tope_mes):
+                if not (m and Decimal(m[1]) > 0 and tope_mes is not None and Decimal(m[1]) <= tope_mes):
                     falta("instrucciones: un encargo de costo variable lleva una sola línea «costo_max_usd: <número mayor "
                           f"que cero y no mayor que el tope mensual de US$ {'?' if tope_mes is None else f'{tope_mes:g}'}>»")
             elif not (m and RANGOS[k][0] <= int(m[1]) <= RANGOS[k][1]):
                 falta(f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de {RANGOS[k][0]} a {RANGOS[k][1]}>»")
 
 # Criterio 2: desde la línea 3, `clave: valor` con una clave conocida en minúsculas y «:» ASCII, o texto libre sin claves.
+# ORD-POS-207: tampoco una línea de tabla («|») ni una que empiece por una palabra con guion bajo seguida de «:», «=» o
+# un número («costo_maximo_usd: 500»).
 for n, l in enumerate(parametros, start=3):
+    if "|" in l:
+        falta(f"instrucciones: la línea {n} lleva «|»: los parámetros no van en tabla, sino como «clave: valor»")
+        continue
     m = re.fullmatch(f"({'|'.join(PARAMETROS)}): (\\S.*)", l)
     if m and not nombra_clave(m[2]):
+        continue
+    e = esqueleto(l)
+    if re.match(r"^[\s\-*+>]*[a-z0-9]*_[a-z0-9_]*\s*[:=0-9]", e):
+        falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:»): "
+              "empieza por una clave no reservada")
         continue
     if m or nombra_clave(l):
         falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:») ni texto "
@@ -281,6 +324,21 @@ for l in descripcion:
     if l not in origenes or resto != l:
         if nombra_clave(resto):
             falta(f"descripcion: no nombra «{nombra_clave(resto)}» seguida de «:», «=» o «：», salvo la línea «Origen:»")
+
+# ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
+for l in origenes:
+    prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
+    ids = {p.upper() for p in re.findall(rf"(?<![a-z0-9])({prefijos})\s*[-_]\s*[0-9]+", esqueleto(l))}
+    if ids - {datos.get("proyectoId")}:
+        falta(f"descripcion: «Origen:» nombra una tarea de otro proyecto ({', '.join(sorted(ids - {datos.get('proyectoId')}))})")
+
+# ORD-POS-207: SIG, nunca (skill-encargos.md, comprobación 3): sea cual sea el proyecto, ningún tema de SIG en el
+# título, la descripción, el criterio de terminado ni el destino.
+TEMAS_SIG = r"(?<![a-z0-9])(sig|sigsah|susula|issste|hospital|hospitales|alimentacion\s+hospitalaria)(?![a-z0-9])"
+for k, v in (("titulo", datos.get("titulo")), ("descripcion", datos.get("descripcion")),
+             ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda)):
+    if isinstance(v, str) and re.search(TEMAS_SIG, esqueleto(v)):
+        falta(f"{k}: habla de SIG (SIG, SIGSAH, SUSULA, ISSSTE, el hospital o la alimentación hospitalaria): nunca es un encargo")
 print("\n".join(dict.fromkeys(faltas)))
 PY
 ) || fuera="no se pudo comprobar el encargo (falló python3)"
@@ -294,6 +352,7 @@ PY
 
 if [ "$repetir" = "--repetir" ]; then
   [ -f "$enviado" ] || { echo "No hay $enviado que repetir" >&2; exit 2; }
+  json_valido "$enviado"
   # ORD-POS-202: se comprueba igual que un alta nueva; solo se reenvía el mismo cuerpo, con su requestId.
   jq -e '.requestId | type == "string" and test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")' \
     "$enviado" > /dev/null || { echo "$enviado no trae un requestId válido: no se repite" >&2; exit 2; }
@@ -301,6 +360,7 @@ if [ "$repetir" = "--repetir" ]; then
   cuerpo=$enviado
 else
   [ ! -e "$enviado" ] || { echo "Ya existe $enviado: usa --repetir para reenviar el mismo cuerpo" >&2; exit 2; }
+  json_valido "$archivo"
   if jq -e 'has("requestId")' "$archivo" > /dev/null; then
     echo "El JSON no debe traer requestId: el script lo genera" >&2; exit 2
   fi
