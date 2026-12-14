@@ -112,6 +112,7 @@ class TestPmAlta(unittest.TestCase):
         self.assertNotEqual(self.ejecutar().returncode, 0)  # sin --repetir no sobrescribe el cuerpo enviado
         self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
         self.assertEqual(self.enviado(), primero)
+        self.assertTrue((self.tmp / "args").exists())
 
     def test_url_fija_y_sin_authorization(self):
         self.assertEqual(self.ejecutar().returncode, 0)
@@ -148,6 +149,7 @@ class TestPmAlta(unittest.TestCase):
         self.assertFalse((self.tmp / "tarea.rechazado.json").exists())
         self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
         self.assertEqual(self.enviado(), primero)
+        self.assertTrue((self.tmp / "args").exists())
 
     def test_409_conserva_el_cuerpo_para_repetir(self):
         r = self.ejecutar(codigo="409")
@@ -781,6 +783,7 @@ class TestPmAlta(unittest.TestCase):
                 (self.tmp / "args").unlink()
                 self.assertEqual(self.ejecutar("tareas", "--repetir").returncode, 0)
                 self.assertEqual(self.enviado(), primero)
+        self.assertTrue((self.tmp / "args").exists())
         # Una tarea que no es encargo no cambia: otras escrituras, invisibles y claves en prosa siguen pasando.
         tarea = {**TAREA, "responsable": "Propietario", "titulo": "Revisar \u0430 tiempo\u3164", "instrucciones": "> modo: diario\nRevisar la skill= x"}
         self.assertEqual(self.ejecutar_json(tarea).returncode, 0)
@@ -1105,6 +1108,39 @@ class TestPmAlta(unittest.TestCase):
                 self.assertPasaIgual({**ENCARGO, campo: "Guía de hospitalidad para la terraza"})
         self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nTono de hospitalidad."})
         self.assertNoSeEnvia({**ENCARGO, "titulo": "Menú del hospital"}, "titulo: habla de SIG")
+
+    # ORD-POS-210, ronda 2 (H1 del SEGUNDO 7717531149 y H1 del DELTA 7717358276 sobre 7fbed2a).
+    def test_ord_pos_210_r2_clave_conocida_con_numero_sin_dos_puntos(self):
+        # Rechazaban en la base (4fde899). Mutación: volver a exigir que la palabra no esté en CLAVES deja pasar las cuatro
+        # primeras; quitar «_» de la regla del número pegado deja pasar la última.
+        mensaje = "empieza por una clave no reservada"
+        lineas = ("costo_max_usd 500", "Costo_Max_Usd 500", "limite_generaciones 999", "duracion_max_seg 9000",
+                  "- costo_max_usd 500", "costo_maximo_usd_500 por mes")
+        for linea in lineas:
+            for base in (INSTRUCCIONES, INSTRUCCIONES_VARIABLE):
+                with self.subTest(linea, base=base.split("\n")[0]):
+                    self.assertNoSeEnvia({**ENCARGO, "instrucciones": base + "\n" + linea}, mensaje)
+        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE})
+
+    def test_ord_pos_210_r2_version_pegada_es_texto_libre(self):
+        # Mutación: volver a rechazar el número pegado tras una sola letra rechaza «foto_v2».
+        for linea in ("foto_v2 es la principal", "foto_1.png es la principal", "- logo_v3, el de fondo blanco"):
+            with self.subTest(linea):
+                self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea})
+        for linea in ("costo_maximo_usd500", "tope_3 fotos"):
+            with self.subTest(linea):
+                self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea},
+                                     "empieza por una clave no reservada")
+
+    def test_ord_pos_210_r2_repetir_mismo_cuerpo_y_request_id(self):
+        datos = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
+        self.assertPasaIgual(datos)
+        primero = self.enviado()
+        (self.tmp / "args").unlink(missing_ok=True)
+        r = self.ejecutar("tareas", "--repetir")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.enviado(), primero)
+        self.assertTrue((self.tmp / "args").exists())
 
 
 if __name__ == "__main__":

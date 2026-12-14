@@ -323,10 +323,14 @@ def clave_no_reservada(l):
     if m and m[1] not in CLAVES:
         return True
     t = t.casefold()
-    m = re.match(r"([a-z0-9]*_[a-z0-9_]*?)[^a-z0-9\s]*(?:\s*[:=](?!//)|\s+[0-9])", t)
-    if m and m[1] not in CLAVES:
+    m = re.match(r"([a-z0-9]*_[a-z0-9_]*?)[^a-z0-9\s]*(?:\s*([:=])(?!//)|\s+[0-9])", t)
+    # Ronda 2: con un número detrás y sin «:», también la clave conocida («costo_max_usd 500»), como en la base.
+    if m and (m[1] not in CLAVES or not m[2]):
         return True
-    return re.match(r"[a-z0-9]*_[a-z0-9_]*[a-z][0-9]+(?:\.[0-9]+)?(?![a-z0-9_]|\.[a-z0-9])", t) is not None
+    # Número pegado tras «_» o tras dos letras o más («costo_maximo_usd_500», «costo_maximo_usd500»); tras una sola
+    # letra es una versión o un índice («foto_v2»), y con extensión es un archivo («foto_1.png»).
+    # atajo: «foto_1 es…» sin extensión rechaza (no se distingue de «tope_3 fotos»); mejorarlo si molesta en altas reales.
+    return re.match(r"[a-z0-9]*_(?:[a-z0-9_]*(?:_|[a-z]{2}))?[0-9]+(?:\.[0-9]+)?(?![a-z0-9_]|\.[a-z0-9])", t) is not None
 
 
 for n, l in enumerate(parametros, start=3):
