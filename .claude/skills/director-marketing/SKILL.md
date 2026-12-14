@@ -112,9 +112,10 @@ verificación va en la entrega. Lo que sigue es el piso, no la versión vigente 
   propietario.
 - **Sin datos personales:** ni nombres de personas, ni teléfonos, correos, direcciones u otros datos de contacto del
   cliente o de su gente, en ningún entregable, prompt, paquete, issue o PR. Refiérete a él como «la botillería».
-- **Canva, Figma o Drive, solo en su carpeta** (DEC-POS-054, punto 5): sus piezas se pueden trabajar en Canva, en Figma
-  o en Drive, siempre en su carpeta o proyecto propio, cuyo nombre empieza por «Botillería»
-  ([contrato](../../../docs/antigravity/skill-encargos.md#botillería)), y en ninguna otra herramienta externa. Ahí
+- **Solo en Canva o Drive, en su carpeta** (DEC-POS-054, punto 5): la botillería va solo en Canva o Drive
+  «Botillería …», nunca en Figma, siempre en su carpeta propia, cuyo nombre empieza por «Botillería»
+  ([contrato](../../../docs/antigravity/skill-encargos.md#botillería)), y en ninguna otra herramienta externa. Figma
+  tiene un solo proyecto, «Marketing > Para revisar», que no es de la botillería. Ahí
   también: sin precios, RFC ni NOM inventados y sin imágenes de botellas o etiquetas hechas con IA.
 - **Nunca a los generadores:** su nombre, su logo y sus materiales no pasan a Gemini ni a ningún generador de
   imágenes, de video o de texto, tampoco por un encargo de Antigravity.
@@ -168,7 +169,8 @@ mandan ellos.
   los números de los topes de cada encargo los propones tú, y solo valen los que aprueba el propietario con el «sí
   PAQ» de ese paquete; el tope mensual no lo pones tú;
 - si es de la botillería, un destino propio cuyo nombre empieza por «Botillería» y nada de lo que prohíbe
-  [Confidencialidad](#confidencialidad);
+  [Confidencialidad](#confidencialidad): la botillería va solo en Canva o Drive «Botillería …», nunca en Figma, que
+  tiene un solo proyecto, «Marketing > Para revisar»;
 - el criterio de terminado, y en el brief del encargo la paleta y las tipografías que toquen, sin inventarlas.
 
 La corrida diaria de Antigravity ejecuta 5 encargos como máximo, solo de costo fijo; los que pasan de 5 quedan como

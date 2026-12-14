@@ -58,7 +58,7 @@ ese registro y no el campo `modelo` del dictamen ni la constante:
 | Cloud Shell del propietario | Banderas, secretos, IAM, rutinas y tokens; el despliegue solo como plan B (DEC-POS-040, punto 2) | Nada que lance Claude: Claude solo da el script | [`deploy.sh`](../web/deploy/cloudrun/deploy.sh) (cabecera); [Despliegue](#despliegue) |
 | GitHub Actions, environment `produccion` | El botón de despliegue: la imagen de `main` y `DEPLOY_COMMIT_SHA`, cuando el propietario lo dispara y lo aprueba | Banderas, variables, secretos o IAM; nada que dispare o apruebe un agente | DEC-POS-036, DEC-POS-040; [guía](despliegue-boton.md) |
 | Mac, propietario | El usuario macOS del propietario: fusionar PRs con `gh` ([Fusión](#fusión-y-main-protegida)); `clasp`, solo él y por sesión | Antigravity y Claude Code local; una sesión de `gcloud` abierta; Remote Control, salvo a pedido y en una carpeta sin credenciales | DEC-POS-040 (puntos 3 y 4); [candados](mac/candados.md) |
-| Mac, taller | El usuario macOS «taller», cuenta estándar: Antigravity como taller diario y Claude Code local, con clones de solo lectura | `gh` con escritura, `clasp`, `gcloud` y la cuenta de Google del propietario; escribir en hojas, NOTAS o repositorios; fusionar o empujar a `main` | DEC-POS-034, DEC-POS-040 (punto 3); [candados](mac/candados.md) |
+| Mac, taller | El usuario macOS «taller», cuenta estándar: Antigravity como taller diario y Claude Code local, con clones de solo lectura. Antigravity lee el Drive del propietario salvo los libros del hospital; solo escribe entregas nuevas (DEC-POS-049) | `gh` con escritura, `clasp` y `gcloud`; el Gmail principal del propietario; escribir en hojas, NOTAS o repositorios; fusionar o empujar a `main` | DEC-POS-034, DEC-POS-040 (punto 3), DEC-POS-049; [candados](mac/candados.md); [guía del Estudio](mac/estudio-propietario.md) |
 
 El token de la API lo añade el proxy del entorno POS · PM; nadie lo lee, imprime ni pide
 ([`pm-escribir-api`](../.claude/skills/pm-escribir-api/SKILL.md#token)).
@@ -436,8 +436,9 @@ parecen decir algo distinto, manda este texto, y sobre ambos, la decisión en DE
   banderas, variables, secretos, IAM o GCP, ni modifica `.github/workflows` ([guía](despliegue-boton.md);
   [operación](#despliegue)).
 - La Mac, **DEC-POS-034** y **DEC-POS-040** (puntos 3 a 5), APROBADAS: Antigravity y Claude Code local corren solo en
-  el usuario macOS «taller», con clones de solo lectura, sin `gh` con escritura, sin `clasp` y sin la cuenta de Google
-  del propietario; no escriben en hojas, NOTAS ni repositorios. `gcloud` no tiene sesión en la Mac y nunca usa la
+  el usuario macOS «taller», con clones de solo lectura, sin `gh` con escritura y sin `clasp`; no escriben en hojas,
+  NOTAS ni repositorios. Con **DEC-POS-049** (APROBADA), Antigravity lee el Drive del propietario salvo los libros del
+  hospital; solo escribe entregas nuevas. `gcloud` no tiene sesión en la Mac y nunca usa la
   cuenta del propietario; `clasp` solo lo usa el propietario, por sesión. Remote Control, solo a pedido y en una
   carpeta sin credenciales. `main` está protegida desde el 2026-11-21: PR obligatorio y sin force-push en PROJECT-OS,
   SIGSAH y RADAROS; sin force-push ni borrado en NOTAS ([candados](mac/candados.md);
@@ -464,7 +465,7 @@ parecen decir algo distinto, manda este texto, y sobre ambos, la decisión en DE
 - Estudio de Producción, **DEC-POS-054** (ORD-POS-191 y 192; rige si consta APROBADA en DECISIONES): POS ·
   Marketing hace la estrategia, el brief y la marca, prepara los encargos sin ID para POS · Ideas y critica el 100 % de
   las entregas; Antigravity produce en «taller» con su skill [`encargos`](antigravity/skill-encargos.md), sin conector
-  de hojas ni el Gmail principal del propietario. Alcance: ECO (QUEDANA), DEV, POS y la botillería, esta en Canva,
-  Figma o Drive, siempre en su carpeta propia «Botillería …», sin datos personales y sin pasar nada suyo a los
-  generadores; SIG, nunca. Todo es borrador hasta que lo aprueba el propietario, con su «qué falta verificar»; nadie
+  de hojas ni el Gmail principal del propietario. Alcance: ECO (QUEDANA), DEV, POS y la botillería, que va solo en Canva o
+  Drive «Botillería …», nunca en Figma, siempre en su carpeta propia, sin datos personales y sin pasar nada suyo a los
+  generadores; SIG, nunca. Figma tiene un solo proyecto, «Marketing > Para revisar» (ORD-POS-204). Todo es borrador hasta que lo aprueba el propietario, con su «qué falta verificar»; nadie
   publica ni gasta fuera de esto.
