@@ -611,7 +611,7 @@ class TestPmAlta(unittest.TestCase):
             "skill con «：»": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nskill：eco"}, nfkc),
             # ORD-POS-211: lo rechaza la lista blanca, porque el texto de la etiqueta nombra una clave.
             "clave dentro de texto libre": (canva("\nObjetivo: tres posts; modo: diario"),
-                                            "instrucciones: la línea 4: el texto de «Objetivo:» nombra la clave «modo»"),
+                                            "instrucciones: la línea 4: el texto de «Objetivo:» no lleva «:»"),  # ORD-POS-211, ronda 1: ya lo para el «:»
             "clave en el valor de otra": (canva("\nmodo: manual costo_max_usd: 9"), gramatica.format(4)),
             "Origen en las instrucciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nOrigen: ENT-0007"}, gramatica.format(4)),
             "skill en ancho completo": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\uff53kill: eco"}, nfkc),
@@ -752,11 +752,11 @@ class TestPmAlta(unittest.TestCase):
                                    .replace("duracion_max_seg: 30", "duracion_max_seg: 600")},
             "topes en el mínimo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 1")
                                    .replace("duracion_max_seg: 30", "duracion_max_seg: 1")},
-            # ORD-POS-211: la línea en blanco ya no pasa (el caso original está en DEJAN_DE_PASAR); sin ella, sí.
-            "acentos, eñe, «» y punto medio": {
+            # ORD-POS-211, ronda 1: la línea en blanco vuelve a pasar (decisión del propietario).
+            "acentos, eñe, «», punto medio y línea en blanco": {
                 **ENCARGO, "titulo": "Investigación de proveedores: año 2027",
                 "descripcion": "Origen: «2026-11-27 posts»\nPara la crítica de POS · Marketing.",
-                "instrucciones": INSTRUCCIONES + "\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
+                "instrucciones": INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
                 "criterioTerminado": "Un documento con el ID; Qué falta verificar: nada."},
             # ORD-POS-211: «palabras que contienen una clave, sin separador detrás» ya no pasa; está en DEJAN_DE_PASAR.
             "BOT con la botillería como palabra entera": {**ENCARGO, "proyectoId": "BOT",
@@ -1008,13 +1008,12 @@ DASHBOARD = "https://project-os-dashboard-235975889400.northamerica-south1.run.a
 LOCAL = "http://127.0.0.1:9"
 LINEA = "instrucciones: la línea {} no es «clave: valor» ni «Etiqueta: texto»"
 # Encargos que pasaban con la lista negra y la lista blanca rechaza: texto libre, otra etiqueta, «_» o una clave en el texto
-# de una etiqueta, o una línea en blanco. Vienen de las pruebas de hoy (ninguno de docs/encargos-antigravity.md); el PR
+# de una etiqueta. Vienen de las pruebas de hoy (ninguno de docs/encargos-antigravity.md); el PR
 # los nombra y no se cambian sin la palabra del propietario.
 DEJAN_DE_PASAR = {
     "parámetro de gasto en prosa, en costo fijo": (INSTRUCCIONES + "\nLímite: sin costo_max_usd que valga", 4),
     "skill y entregar_en en prosa": (INSTRUCCIONES + "\nLímite: la skill entregar_en Drive es la de arriba.", 4),
     "clave seguida de letras": (INSTRUCCIONES + "\nSkills: las de la lista.\nEl **modo** lo fija el PM.", 4),
-    "línea en blanco": (INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.", 4),
     "palabras que contienen una clave": (INSTRUCCIONES + "\nAcomodo en dos columnas.\nSkills: las de la lista.", 4),
     "clave sin separador detrás": (INSTRUCCIONES + "\nEl modo lo fija el PM.\nSkills: las de la lista.", 4),
     "otra etiqueta con separadores": (INSTRUCCIONES + "\nNota: <b>negritas</b> = sí; modos: 2.", 4),
@@ -1099,12 +1098,26 @@ class TestOrdPos211(unittest.TestCase):
         self.pasa(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE})
         fuera = ("objetivo: tres posts.", "OBJETIVO: tres posts.", "Limite: sin acento.", "Objetivo:pegado", "Objetivo:  dos espacios",
                  "Objetivo: ", "- Objetivo: con viñeta", " Objetivo: con sangría", "Nota: otra etiqueta", "Meta: otra etiqueta",
-                 "texto libre sin etiqueta", "", "modo: manual ", "modo:manual", "Modo: manual", "costo_max_usd: 1 USD",
+                 "texto libre sin etiqueta", "modo: manual ", "modo:manual", "Modo: manual", "costo_max_usd: 1 USD",
                  "limite_generaciones: 8.0", "costo_max_usd: 1e1")
         for linea in fuera:
             with self.subTest(repr(linea)):
                 instrucciones = INSTRUCCIONES_CANVA + "\n" + linea + "\nObjetivo: la línea anterior no es la última."
                 self.rechaza(raiz, {**ENCARGO, "instrucciones": instrucciones}, "instrucciones: la línea 4")
+        # Ronda 1, decisión del propietario: desde la línea 3, una línea vacía o con solo espacios se permite y se ignora.
+        en_blanco = [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n\nLímite: sin personas."},
+                     {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n   \nLímite: sin personas."},
+                     {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("\nmodo: manual", "\n \nmodo: manual")}]
+        for datos in en_blanco:
+            with self.subTest(en_blanco=repr(datos["instrucciones"][-40:])):
+                self.pasa(raiz, datos)
+        # Mutación: sin la regla, la línea en blanco cae en la lista blanca y se rechaza.
+        sin_regla = self.copia(("    if not l.strip():\n        continue\n", ""))
+        for datos in en_blanco[:2]:
+            with self.subTest(mutacion_en_blanco=repr(datos["instrucciones"][-40:])):
+                r = self.correr(sin_regla, datos)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(LINEA.format(4), r.stderr)
         # Mutaciones: aceptar cualquier otra línea, o la etiqueta sin distinguir mayúsculas.
         otra = {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nNota: otra etiqueta"}
         self.mutacion_deja_pasar([('    elif l != "modo: manual" and not numero:\n        falta(LINEA.format(n))\n', "")], [otra])
@@ -1148,8 +1161,11 @@ class TestOrdPos211(unittest.TestCase):
     # Criterio 2: el texto de una etiqueta.
     def test_c2_texto_de_una_etiqueta(self):
         raiz = self.copia()
-        signos = "el texto de «Objetivo:» no lleva «_», «=» ni «：»"
-        for texto in ("Objetivo: mi_logo", "Objetivo: a=b", "Objetivo: v = 3"):
+        signos = "el texto de «Objetivo:» no lleva «:», «_», «=» ni «：»"
+        # Ronda 1, H1: tampoco «:», así no cabe una clave pegada a otras letras («xmodo:») ni un plural («skills:»).
+        dos_puntos = ("Objetivo: xmodo: diario", "Objetivo: xcostomaxusd: 500", "Objetivo: skills: gmail",
+                      "Objetivo: tres posts (v3), hora 10:30.")
+        for texto in ("Objetivo: mi_logo", "Objetivo: a=b", "Objetivo: v = 3") + dos_puntos:
             with self.subTest(texto):
                 self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto}, signos)
         self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: a：b"}, "NFKC cambia")
@@ -1163,12 +1179,14 @@ class TestOrdPos211(unittest.TestCase):
             with self.subTest(texto):
                 self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto}, f"nombra la clave «{clave}»")
         for texto in ("Objetivo: acomodo en dos columnas", "Objetivo: skills de la lista", "Límite: costos y máximos",
-                      "Objetivo: tres posts (v3), hora 10:30; 50% > 10."):
+                      "Objetivo: tres posts (v3), hora 10.30; 50% > 10."):
             with self.subTest(texto):
                 self.pasa(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto})
         # Mutaciones: sin la regla de signos, o sin buscar claves, o sin juntar palabras.
-        self.mutacion_deja_pasar([('        if any(c in texto for c in "_=："):', "        if False:")],
+        self.mutacion_deja_pasar([('        if any(c in texto for c in "_=：") or ":" in etiqueta[2]:', "        if False:")],
                                  [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: mi_logo"}])
+        self.mutacion_deja_pasar([(' or ":" in etiqueta[2]:', ":")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + t} for t in dos_puntos])
         self.mutacion_deja_pasar([("        elif clave_en_texto(etiqueta[2]):", "        elif False:")],
                                  [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: el modo diario"}])
         self.mutacion_deja_pasar([("            juntas += p\n", "            juntas = p\n")],
@@ -1193,8 +1211,21 @@ class TestOrdPos211(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("JSON no estricto", r.stderr)
                 self.assertFalse((self.tmp / "args").exists())
+        # Ronda 1, H2: un número que desborda a infinito, con su propio mensaje.
+        for valor in ("1e999", "-1e999", "1E400"):
+            with self.subTest(valor, desborda=True):
+                r = self.correr(raiz, texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": %s}' % valor)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("número que desborda", r.stderr)
+                self.assertNotIn("jq:", r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+        self.assertEqual(self.correr(raiz, texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": 1e3}').returncode, 0)
+        # Mutación: sin parse_float, «1e999» se lee como inf y se envía.
+        r = self.correr(self.copia((", parse_float=decimal_finito)", ")")),
+                        texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": 1e999}')
+        self.assertEqual(r.returncode, 0, r.stderr)
         # Mutación: sin parse_constant, jq lo lee como null y se envía.
-        r = self.correr(self.copia(("json.load(f, parse_constant=no_estricto)", "json.load(f)")),
+        r = self.correr(self.copia(("json.load(f, parse_constant=no_estricto, parse_float=decimal_finito)", "json.load(f)")),
                         texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": NaN}')
         self.assertEqual(r.returncode, 0, r.stderr)
 
@@ -1236,7 +1267,7 @@ class TestOrdPos211(unittest.TestCase):
                              "destino: habla de SIG")
         for texto in ("Siguiente paso: hospitalidad y signos", "Asignado", "Investigar la hospitalidad", "Consignas"):
             with self.subTest(texto):
-                self.pasa(raiz, {**ENCARGO, "titulo": texto, "instrucciones": INSTRUCCIONES + f"\nObjetivo: {texto}."})
+                self.pasa(raiz, {**ENCARGO, "titulo": texto, "instrucciones": INSTRUCCIONES + f"\nObjetivo: {texto.replace(':', ',')}."})
         # Mutaciones: sin las instrucciones en la búsqueda, o con la búsqueda de ORD-POS-207.
         self.mutacion_deja_pasar([(',\n             ("instrucciones", "\\n".join(instr))):', "):")],
                                  [{**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: nada de SIGSAH."}])

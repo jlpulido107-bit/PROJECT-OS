@@ -134,7 +134,7 @@ Pasos 1 a 7 y el mismo «sí», y con esta convención ([`docs/encargos-antigrav
   en `responsable`, `proyectoId` e `instrucciones`; más de una línea `modo:` o un modo que no sea `manual`; `BOT` sin
   destino «Botillería…» y un destino «Botillería…» fuera de `BOT`; investigación fuera de `Drive «…»`, con topes o con
   `modo:`; topes fuera de rango; y `/`, `..` o una URL entre las comillas del destino (las subcarpetas van con « > »).
-  Desde ORD-POS-211, lista blanca desde la línea 3: solo `Objetivo: <texto>`, `Alcance: <texto>` o `Límite: <texto>` (sin `_`, `=`, «：» ni el nombre de una clave en el texto), `modo: manual`, `limite_generaciones: <entero>`, `duracion_max_seg: <entero>` y `costo_max_usd: <número>`; nada de texto libre ni líneas en blanco.
+  Desde ORD-POS-211, lista blanca desde la línea 3: solo `Objetivo: <texto>`, `Alcance: <texto>` o `Límite: <texto>` (sin `:`, `_`, `=`, «：» ni el nombre de una clave en el texto), `modo: manual`, `limite_generaciones: <entero>`, `duracion_max_seg: <entero>` y `costo_max_usd: <número>`; nada de texto libre; una línea en blanco se ignora.
   Si algo falla, sale con 2 y la lista de faltas sin mandar nada. Corrige el JSON y vuelve a correrlo; si el arreglo
   cambia lo que aprobó el propietario (otro proyecto, otra skill, otro destino, quitar horas), muéstraselo de nuevo
   antes.

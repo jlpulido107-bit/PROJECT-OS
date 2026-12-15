@@ -50,17 +50,25 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 # ORD-POS-207: un JSON inválido (sintaxis, raíz que no es objeto, «\ud800» suelto) sale con el código 2 y un mensaje
 # propio, antes de que jq lo lea.
 # ORD-POS-211: JSON estricto; NaN, Infinity y -Infinity (que json.load acepta) salen con el código 2 y su propio mensaje.
+# Ronda 1 (H2): un número que desborda a infinito («1e999», «-1e999») también sale con el código 2 y su propio mensaje.
 json_valido() {  # $1: el archivo
   local error=0
   python3 -I - "$1" <<'PY' 2>/dev/null || error=$?
 import json, sys
+import math
 def no_estricto(c):
     sys.exit(3)
+def decimal_finito(c):
+    v = float(c)
+    if not math.isfinite(v):
+        sys.exit(4)
+    return v
 with open(sys.argv[1], encoding="utf-8") as f:
-    datos = json.load(f, parse_constant=no_estricto)
+    datos = json.load(f, parse_constant=no_estricto, parse_float=decimal_finito)
 assert isinstance(datos, dict)
 json.dumps(datos, ensure_ascii=False).encode("utf-8")  # falla con un sustituto suelto (\ud800)
 PY
+  [ "$error" -ne 4 ] || { echo "JSON con un número que desborda en $1 (como 1e999): no cabe en un número finito; no se envió" >&2; exit 2; }
   [ "$error" -ne 3 ] || { echo "JSON no estricto en $1: NaN, Infinity y -Infinity no son JSON; no se envió" >&2; exit 2; }
   [ "$error" -eq 0 ] || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
 }
@@ -300,10 +308,11 @@ else:
 
 # ORD-POS-211: lista blanca desde la línea 3, en vez de la lista negra de ORD-POS-202 y 207 (texto libre sin claves).
 # Tras NFKC, cada línea es exactamente una de estas, sin viñetas ni espacios de más; cualquier otra se rechaza:
-# - «Objetivo: <texto>», «Alcance: <texto>» o «Límite: <texto>», con la etiqueta tal cual. El texto no lleva «_», «=» ni
-#   «：», ni el nombre de una clave conocida, aunque sus letras vayan separadas por otros signos («costo max usd»);
+# - «Objetivo: <texto>», «Alcance: <texto>» o «Límite: <texto>», con la etiqueta tal cual. El texto no lleva «:», «_», «=»
+#   ni «：» (ronda 1, H1: así no cabe «Objetivo: xmodo: diario»), ni el nombre de una clave conocida, aunque sus letras vayan separadas por otros signos («costo max usd»);
 # - «modo: manual»;
 # - «limite_generaciones: <entero>», «duracion_max_seg: <entero>» o «costo_max_usd: <número>», con los rangos de hoy.
+# Ronda 1, decisión del propietario: una línea vacía o con solo espacios se permite y se ignora.
 ETIQUETAS = ("Objetivo", "Alcance", "Límite")
 LINEA = (f"instrucciones: la línea {{}} no es «clave: valor» ni «Etiqueta: texto»: desde la línea 3 solo van "
          f"{', '.join(e + ': <texto>' for e in ETIQUETAS)}, modo: manual, "
@@ -326,6 +335,8 @@ def clave_en_texto(t):
 
 crudas = limpio(datos.get("instrucciones")).split("\n") if isinstance(datos.get("instrucciones"), str) else []
 for n, l in enumerate(parametros, start=3):
+    if not l.strip():
+        continue
     if "|" in l:
         falta(f"instrucciones: la línea {n} lleva «|»: los parámetros no van en tabla, sino como «clave: valor»")
         continue
@@ -334,8 +345,8 @@ for n, l in enumerate(parametros, start=3):
     numero = re.fullmatch(r"(?:limite_generaciones|duracion_max_seg): [0-9]+|costo_max_usd: [0-9]+(?:\.[0-9]+)?", l)
     if etiqueta:
         texto = etiqueta[2] + (crudas[n - 1] if n - 1 < len(crudas) else "")
-        if any(c in texto for c in "_=："):
-            falta(f"instrucciones: la línea {n}: el texto de «{etiqueta[1]}:» no lleva «_», «=» ni «：»")
+        if any(c in texto for c in "_=：") or ":" in etiqueta[2]:
+            falta(f"instrucciones: la línea {n}: el texto de «{etiqueta[1]}:» no lleva «:», «_», «=» ni «：»")
         elif clave_en_texto(etiqueta[2]):
             falta(f"instrucciones: la línea {n}: el texto de «{etiqueta[1]}:» nombra la clave «{clave_en_texto(etiqueta[2])}»,"
                   " aunque vaya escrita con otros signos")
