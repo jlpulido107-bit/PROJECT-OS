@@ -324,7 +324,8 @@ class TestPmAlta(unittest.TestCase):
             "costo variable completo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE},
             "topes decimales y espacio final": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 0.5 ")},
             "costo fijo con modo manual": {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nmodo: manual"},
-            "parámetro de gasto en prosa, en costo fijo": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: sin costo_max_usd que valga"},
+            # ORD-POS-211: «parámetro de gasto en prosa, en costo fijo» («Límite: sin costo_max_usd que valga») ya no pasa;
+            # está en DEJAN_DE_PASAR.
             # ORD-POS-198: lo que sigue cumpliendo pasa igual.
             "costo en el tope mensual": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 20")},
             "costo decimal bajo el tope": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("costo_max_usd: 1", "costo_max_usd: 19.99")},
@@ -518,8 +519,8 @@ class TestPmAlta(unittest.TestCase):
                 self.assertFalse((self.tmp / "tarea.enviado.json").exists())
         # Lo que cumple pasa igual, con el mismo cuerpo y un requestId: una línea de cada clave, y «skill» o
         # «entregar_en» en prosa, sin dos puntos tras la clave, no cuentan.
-        for datos in ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: la skill entregar_en Drive es la de arriba."},
-                      variable(""), {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}):
+        # ORD-POS-211: «Límite: la skill entregar_en Drive es la de arriba.» ya no pasa; está en DEJAN_DE_PASAR.
+        for datos in (variable(""), {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}):
             with self.subTest(datos["instrucciones"][:40]):
                 r = self.ejecutar_json(datos)
                 self.assertEqual(r.returncode, 0, r.stderr)
@@ -608,7 +609,9 @@ class TestPmAlta(unittest.TestCase):
             "modo con « = »": (canva("\nmodo = diario"), gramatica.format(4)),
             "tope con «：»": (variable("\ncosto_max_usd：500"), nfkc),
             "skill con «：»": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nskill：eco"}, nfkc),
-            "clave dentro de texto libre": (canva("\nObjetivo: tres posts; modo: diario"), gramatica.format(4)),
+            # ORD-POS-211: lo rechaza la lista blanca, porque el texto de la etiqueta nombra una clave.
+            "clave dentro de texto libre": (canva("\nObjetivo: tres posts; modo: diario"),
+                                            "instrucciones: la línea 4: el texto de «Objetivo:» nombra la clave «modo»"),
             "clave en el valor de otra": (canva("\nmodo: manual costo_max_usd: 9"), gramatica.format(4)),
             "Origen en las instrucciones": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nOrigen: ENT-0007"}, gramatica.format(4)),
             "skill en ancho completo": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n\uff53kill: eco"}, nfkc),
@@ -686,17 +689,8 @@ class TestPmAlta(unittest.TestCase):
                 r = self.ejecutar_json(datos)
                 self.assertRechazado(r, mensaje)
                 self.assertFalse((self.tmp / "tarea.enviado.json").exists())
-        # Palabras con la clave dentro y adornos sin separador siguen pasando, con el mismo cuerpo.
-        pasan = {
-            "clave seguida de letras": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nSkills: las de la lista.\nEl **modo** lo fija el PM."},
-        }
-        for nombre, datos in pasan.items():
-            with self.subTest(nombre):
-                r = self.ejecutar_json(datos)
-                self.assertEqual(r.returncode, 0, r.stderr)
-                enviado = self.enviado()
-                self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f-]{36}$")
-                self.assertEqual(enviado, datos)
+        # ORD-POS-211: «clave seguida de letras» («Skills: las de la lista.», «El **modo** lo fija el PM.») ya no pasa; está
+        # en DEJAN_DE_PASAR.
 
     def test_ord_pos_202_ronda_2_prefijos_y_adornos_no_ocultan_la_clave(self):
         # Corrección de ORD-POS-202, ronda 2 (dictamen SEGUNDO sobre 0512667): H1, letra o dígito pegados antes de la clave;
@@ -737,10 +731,10 @@ class TestPmAlta(unittest.TestCase):
                 self.assertRechazado(r, mensaje)
                 self.assertFalse((self.tmp / "tarea.enviado.json").exists())
         # Texto libre que no forma una clave seguida de separador sigue pasando, con el mismo cuerpo y un requestId.
+        # ORD-POS-211: «clave sin separador detrás» y la línea «Nota: …» de «separadores sin clave» ya no pasan (están en
+        # DEJAN_DE_PASAR); el título y el criterio de ese caso, sí.
         pasan = {
-            "clave sin separador detrás": {**ENCARGO, "instrucciones": INSTRUCCIONES + "\nEl modo lo fija el PM.\nSkills: las de la lista."},
-            "separadores sin clave": {**ENCARGO, "titulo": "Posts: semana 2 (v=3)", "criterioTerminado": "Listo a las 10:30; ver https://x",
-                                      "instrucciones": INSTRUCCIONES + "\nNota: <b>negritas</b> = sí; modos: 2."},
+            "separadores sin clave": {**ENCARGO, "titulo": "Posts: semana 2 (v=3)", "criterioTerminado": "Listo a las 10:30; ver https://x"},
             "Origen con dos puntos en el valor": {**ENCARGO, "descripcion": "Origen: ENT-1: posts\nModelo: el de siempre."},
         }
         for nombre, datos in pasan.items():
@@ -758,13 +752,13 @@ class TestPmAlta(unittest.TestCase):
                                    .replace("duracion_max_seg: 30", "duracion_max_seg: 600")},
             "topes en el mínimo": {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE.replace("limite_generaciones: 8", "limite_generaciones: 1")
                                    .replace("duracion_max_seg: 30", "duracion_max_seg: 1")},
-            "acentos, eñe, «», punto medio y línea en blanco": {
+            # ORD-POS-211: la línea en blanco ya no pasa (el caso original está en DEJAN_DE_PASAR); sin ella, sí.
+            "acentos, eñe, «» y punto medio": {
                 **ENCARGO, "titulo": "Investigación de proveedores: año 2027",
                 "descripcion": "Origen: «2026-11-27 posts»\nPara la crítica de POS · Marketing.",
-                "instrucciones": INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
+                "instrucciones": INSTRUCCIONES + "\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.",
                 "criterioTerminado": "Un documento con el ID; Qué falta verificar: nada."},
-            "palabras que contienen una clave, sin separador detrás": {
-                **ENCARGO, "instrucciones": INSTRUCCIONES + "\nAcomodo en dos columnas.\nSkills: las de la lista.\nEl modo lo fija el PM; hora: 10:30."},
+            # ORD-POS-211: «palabras que contienen una clave, sin separador detrás» ya no pasa; está en DEJAN_DE_PASAR.
             "BOT con la botillería como palabra entera": {**ENCARGO, "proyectoId": "BOT",
                                                          "instrucciones": "skill: investigar\nentregar_en: Drive «Botillería»"},
             "BOT con nombre compuesto": {**ENCARGO, "proyectoId": "BOT",
@@ -971,8 +965,8 @@ class TestPmAlta(unittest.TestCase):
         for linea in ("| costo_max_usd | 500 |", "| a | b |", "modo: manual | costo_max_usd: 500"):
             with self.subTest(linea):
                 self.assertNoSeEnvia({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n" + linea}, "lleva «|»")
-        # Texto libre con guion bajo que no empieza la línea, o una palabra sin separador detrás, sigue pasando.
-        self.assertPasaIgual({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nUsa el archivo mi_logo.png\nnombre_de_archivo libre"})
+        # ORD-POS-211: el texto libre con guion bajo («Usa el archivo mi_logo.png», «nombre_de_archivo libre») ya no pasa;
+        # está en DEJAN_DE_PASAR.
 
     def test_ord_pos_207_c8_bordes(self):
         # Tramos del destino partidos por « > »: ninguno vacío ni con «..»; un punto pegado a « > » vale.
@@ -1004,6 +998,265 @@ class TestPmAlta(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("JSON inválido", r.stderr)
                 self.assertNotIn("jq:", r.stderr)
+
+
+# ORD-POS-211 (issue #465): lista blanca desde la línea 3, JSON estricto, «Origen:» sin separador y SIG en todo el encargo.
+# Los casos corren en una copia del script que apunta a 127.0.0.1, con el curl simulado y, si el sistema lo deja, dentro de
+# `unshare -rn` (sin red): nunca contra el dashboard. Cada criterio lleva su mutación: con la regla quitada de la copia, el
+# caso que la prueba deja de rechazarse.
+DASHBOARD = "https://project-os-dashboard-235975889400.northamerica-south1.run.app"
+LOCAL = "http://127.0.0.1:9"
+LINEA = "instrucciones: la línea {} no es «clave: valor» ni «Etiqueta: texto»"
+# Encargos que pasaban con la lista negra y la lista blanca rechaza: texto libre, otra etiqueta, «_» o una clave en el texto
+# de una etiqueta, o una línea en blanco. Vienen de las pruebas de hoy (ninguno de docs/encargos-antigravity.md); el PR
+# los nombra y no se cambian sin la palabra del propietario.
+DEJAN_DE_PASAR = {
+    "parámetro de gasto en prosa, en costo fijo": (INSTRUCCIONES + "\nLímite: sin costo_max_usd que valga", 4),
+    "skill y entregar_en en prosa": (INSTRUCCIONES + "\nLímite: la skill entregar_en Drive es la de arriba.", 4),
+    "clave seguida de letras": (INSTRUCCIONES + "\nSkills: las de la lista.\nEl **modo** lo fija el PM.", 4),
+    "línea en blanco": (INSTRUCCIONES + "\n\nLímite: pingüino, ñandú y acción (sin «personas»); no, 50% > 10.", 4),
+    "palabras que contienen una clave": (INSTRUCCIONES + "\nAcomodo en dos columnas.\nSkills: las de la lista.", 4),
+    "clave sin separador detrás": (INSTRUCCIONES + "\nEl modo lo fija el PM.\nSkills: las de la lista.", 4),
+    "otra etiqueta con separadores": (INSTRUCCIONES + "\nNota: <b>negritas</b> = sí; modos: 2.", 4),
+    "guion bajo en texto libre": (INSTRUCCIONES + "\nUsa el archivo mi_logo.png\nnombre_de_archivo libre", 4),
+}
+# Un caso por cada disfraz de ORD-POS-207 y 210 (issue #465, criterio 6).
+DISFRACES = ("costo_max_usd 500", "costo_maximo_usd://500", "duracion_max_seg9000s", '"skills": gmail', "# skills: gmail",
+             "- [ ] skills: gmail", "1.skills: gmail")
+
+
+def _sin_red():
+    try:
+        return subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+SIN_RED = _sin_red()
+
+
+class TestOrdPos211(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "curl").write_text(CURL_FALSO)
+        (self.tmp / "curl").chmod(0o755)
+        self.archivo = self.tmp / "tarea.json"
+
+    def copia(self, *mutaciones):
+        """Copia del script que apunta a 127.0.0.1, con cada (viejo, nuevo) aplicado una sola vez."""
+        texto = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(texto.count(DASHBOARD), 1)
+        texto = texto.replace(DASHBOARD, LOCAL)
+        for viejo, nuevo in mutaciones:
+            self.assertEqual(texto.count(viejo), 1, f"la mutación no encuentra una sola vez: {viejo}")
+            texto = texto.replace(viejo, nuevo)
+        raiz = Path(tempfile.mkdtemp(dir=self.tmp))
+        (raiz / "scripts").mkdir()
+        (raiz / "docs" / "antigravity").mkdir(parents=True)
+        (raiz / "scripts" / "pm-alta.sh").write_text(texto, encoding="utf-8")
+        (raiz / "docs" / "antigravity" / "skill-encargos.md").write_text(DOC_SKILLS.read_text(encoding="utf-8"), encoding="utf-8")
+        return raiz
+
+    def correr(self, raiz, datos=None, tipo="tareas", *extra, texto=None):
+        if not extra:
+            for nombre in ("args", "tarea.enviado.json"):
+                (self.tmp / nombre).unlink(missing_ok=True)
+            self.archivo.write_text(texto if texto is not None else json.dumps(datos))
+        entorno = {**os.environ, "PATH": f"{self.tmp}:{os.environ['PATH']}", "DIR_FALSO": str(self.tmp), "CODIGO_FALSO": "201"}
+        orden = ["bash", str(raiz / "scripts" / "pm-alta.sh"), tipo, str(self.archivo), *extra]
+        r = subprocess.run((["unshare", "-rn"] if SIN_RED else []) + orden, env=entorno, capture_output=True, text=True, timeout=30)
+        if (self.tmp / "args").exists():  # si llegó a enviar, fue a 127.0.0.1
+            self.assertTrue(all(not a.startswith("http") or a.startswith(LOCAL) for a in (self.tmp / "args").read_text().split("\n")))
+        return r
+
+    def rechaza(self, raiz, datos, mensaje):
+        r = self.correr(raiz, datos)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(mensaje, r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+        self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+
+    def pasa(self, raiz, datos):
+        r = self.correr(raiz, datos)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        enviado = json.loads((self.tmp / "tarea.enviado.json").read_text())
+        self.assertRegex(enviado.pop("requestId"), r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+        self.assertEqual(enviado, datos)
+
+    def mutacion_deja_pasar(self, mutaciones, casos):
+        copia = self.copia(*mutaciones)
+        for datos in casos:
+            with self.subTest(mutacion=mutaciones[0][0][:60], caso=str(datos)[-60:]):
+                r = self.correr(copia, datos)
+                self.assertEqual(r.returncode, 0, f"la mutación no cambia el resultado: {r.stderr}")
+
+    # Criterio 1: lista blanca desde la línea 3.
+    def test_c1_lista_blanca(self):
+        raiz = self.copia()
+        for linea in ("Objetivo: tres posts.", "Alcance: dos semanas.", "Límite: sin personas.", "modo: manual"):
+            with self.subTest(linea):
+                self.pasa(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + linea})
+        self.pasa(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE})
+        fuera = ("objetivo: tres posts.", "OBJETIVO: tres posts.", "Limite: sin acento.", "Objetivo:pegado", "Objetivo:  dos espacios",
+                 "Objetivo: ", "- Objetivo: con viñeta", " Objetivo: con sangría", "Nota: otra etiqueta", "Meta: otra etiqueta",
+                 "texto libre sin etiqueta", "", "modo: manual ", "modo:manual", "Modo: manual", "costo_max_usd: 1 USD",
+                 "limite_generaciones: 8.0", "costo_max_usd: 1e1")
+        for linea in fuera:
+            with self.subTest(repr(linea)):
+                instrucciones = INSTRUCCIONES_CANVA + "\n" + linea + "\nObjetivo: la línea anterior no es la última."
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": instrucciones}, "instrucciones: la línea 4")
+        # Mutaciones: aceptar cualquier otra línea, o la etiqueta sin distinguir mayúsculas.
+        otra = {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nNota: otra etiqueta"}
+        self.mutacion_deja_pasar([('    elif l != "modo: manual" and not numero:\n        falta(LINEA.format(n))\n', "")], [otra])
+        self.mutacion_deja_pasar([("(\\\\S.*)\", l)", "(\\\\S.*)\", l, re.I)")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nobjetivo: tres posts."}])
+
+    def test_c6_disfraces_de_207_y_210(self):
+        raiz = self.copia()
+        casos = []
+        for base in (INSTRUCCIONES, INSTRUCCIONES_CANVA):
+            for linea in DISFRACES:
+                with self.subTest(base=base[:20], linea=linea):
+                    datos = {**ENCARGO, "instrucciones": base + "\n" + linea}
+                    self.rechaza(raiz, datos, LINEA.format(4))
+                    casos.append(datos)
+        # Con la lista blanca quitada, todos pasan: ninguna otra regla los ve.
+        self.mutacion_deja_pasar([('    elif l != "modo: manual" and not numero:\n        falta(LINEA.format(n))\n', "")], casos)
+
+    def test_c6_las_pruebas_de_hoy_que_dejan_de_pasar(self):
+        raiz = self.copia()
+        for nombre, (instrucciones, n) in DEJAN_DE_PASAR.items():
+            with self.subTest(nombre):
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": instrucciones}, f"instrucciones: la línea {n}")
+
+    def test_c6_los_validos_pasan_con_el_mismo_cuerpo_y_el_mismo_request_id(self):
+        raiz = self.copia()
+        documento = (ROOT / "docs" / "encargos-antigravity.md").read_text(encoding="utf-8")
+        ejemplos = [json.loads(b.split("```", 1)[0]) for b in documento.split("```json\n")[1:]]
+        self.assertGreaterEqual(len(ejemplos), 6)
+        validos = ejemplos + [ENCARGO, {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE},
+                              {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA},
+                              {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nmodo: manual"}]
+        for datos in validos:
+            with self.subTest(datos.get("titulo"), instrucciones=datos["instrucciones"][:40]):
+                self.pasa(raiz, datos)
+                primero = json.loads((self.tmp / "tarea.enviado.json").read_text())
+                (self.tmp / "args").unlink()
+                self.assertEqual(self.correr(raiz, None, "tareas", "--repetir").returncode, 0)
+                self.assertEqual(json.loads((self.tmp / "tarea.enviado.json").read_text()), primero)
+
+    # Criterio 2: el texto de una etiqueta.
+    def test_c2_texto_de_una_etiqueta(self):
+        raiz = self.copia()
+        signos = "el texto de «Objetivo:» no lleva «_», «=» ni «：»"
+        for texto in ("Objetivo: mi_logo", "Objetivo: a=b", "Objetivo: v = 3"):
+            with self.subTest(texto):
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto}, signos)
+        self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: a：b"}, "NFKC cambia")
+        claves = {"Límite: sin costo max usd": "costo_max_usd", "Límite: costo-max-usd 500": "costo_max_usd",
+                  "Objetivo: costo.max.usd": "costo_max_usd", "Alcance: costomaxusd": "costo_max_usd",
+                  "Objetivo: c o s t o m a x u s d": "costo_max_usd", "Objetivo: el modo diario": "modo",
+                  "Objetivo: 1modo": "modo", "Alcance: s k i l l eco": "skill", "Objetivo: entregar en Drive": "entregar_en",
+                  "Límite: duracion max seg 9000": "duracion_max_seg", "Límite: limite-generaciones 99": "limite_generaciones",
+                  "Objetivo: el ORIGEN": "origen", "Objetivo: **modo**": "modo"}
+        for texto, clave in claves.items():
+            with self.subTest(texto):
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto}, f"nombra la clave «{clave}»")
+        for texto in ("Objetivo: acomodo en dos columnas", "Objetivo: skills de la lista", "Límite: costos y máximos",
+                      "Objetivo: tres posts (v3), hora 10:30; 50% > 10."):
+            with self.subTest(texto):
+                self.pasa(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n" + texto})
+        # Mutaciones: sin la regla de signos, o sin buscar claves, o sin juntar palabras.
+        self.mutacion_deja_pasar([('        if any(c in texto for c in "_=："):', "        if False:")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: mi_logo"}])
+        self.mutacion_deja_pasar([("        elif clave_en_texto(etiqueta[2]):", "        elif False:")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nObjetivo: el modo diario"}])
+        self.mutacion_deja_pasar([("            juntas += p\n", "            juntas = p\n")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\nLímite: sin costo max usd"}])
+
+    # Criterio 3: JSON estricto.
+    def test_c3_json_estricto(self):
+        raiz = self.copia()
+        for valor in ("NaN", "Infinity", "-Infinity"):
+            for tipo in ("tareas", "decisiones"):
+                with self.subTest(valor, tipo=tipo):
+                    r = self.correr(raiz, tipo=tipo, texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": %s}' % valor)
+                    self.assertEqual(r.returncode, 2, r.stderr)
+                    self.assertIn("JSON no estricto", r.stderr)
+                    self.assertNotIn("jq:", r.stderr)
+                    self.assertFalse((self.tmp / "args").exists())
+                    self.assertFalse((self.tmp / "tarea.enviado.json").exists())
+            with self.subTest(valor, repetir=True):
+                (self.tmp / "tarea.enviado.json").write_text(
+                    '{"requestId": "00000000-0000-4000-8000-000000000000", "titulo": "x", "n": %s}' % valor)
+                r = self.correr(raiz, None, "tareas", "--repetir")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("JSON no estricto", r.stderr)
+                self.assertFalse((self.tmp / "args").exists())
+        # Mutación: sin parse_constant, jq lo lee como null y se envía.
+        r = self.correr(self.copia(("json.load(f, parse_constant=no_estricto)", "json.load(f)")),
+                        texto='{"proyectoId": "POS", "titulo": "x", "horasEstimadas": NaN}')
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    # Criterio 4: «Origen:».
+    def test_c4_origen(self):
+        raiz = self.copia()
+        otro = "descripcion: «Origen:» nombra una tarea de otro proyecto"
+        for origen in ("Origen: BOT028", "Origen: BOT 028", "Origen: BOT.028", "Origen: BOT/028", "Origen: BOT_028",
+                       "Origen: bot-028", "Origen: POS 77", "Origen: SIG1", "Origen: DEC-POS-054 y BOT-028",
+                       "Origen: DEC-POS-054BOT028", "Origen: ORD-ECO-1, BOT 3", "Origen: PAQ-2026-12-12-05 DEV.4"):
+            with self.subTest(origen):
+                self.rechaza(raiz, {**ENCARGO, "descripcion": origen}, otro)
+        for origen in ("Origen: DEC-POS-054", "Origen: ORD-POS-211", "Origen: PAQ-2026-12-12-05", "Origen: ECO046",
+                       "Origen: ECO 46 y DEC-BOT-001", "Origen: ENT-0007", "Origen: «2026-11-27 posts»", "Origen: repos 2"):
+            with self.subTest(origen):
+                self.pasa(raiz, {**ENCARGO, "descripcion": origen})
+        # Mutaciones: sin quitar DEC-, ORD- y PAQ-, «DEC-POS-054» se rechaza; con el separador de antes, «BOT028» pasa.
+        copia = self.copia((" if not m[1]}", "}"))
+        r = self.correr(copia, {**ENCARGO, "descripcion": "Origen: DEC-POS-054"})
+        self.assertEqual(r.returncode, 2)
+        self.mutacion_deja_pasar([("[^a-z0-9]{{0,3}}[0-9]+\",", "\\\\s*[-_]\\\\s*[0-9]+\",")],
+                                 [{**ENCARGO, "descripcion": "Origen: BOT028"}, {**ENCARGO, "descripcion": "Origen: BOT.028"}])
+
+    # Criterio 5: SIG en todo el encargo.
+    def test_c5_sig_en_todo_el_encargo(self):
+        raiz = self.copia()
+        terminos = ("SIGSAH2", "S.I.G.S.A.H.", "S I G S A H", "S-I-G", "s.i.g", "SIG", "susula", "S U S U L A", "ISSSTE",
+                    "I.S.S.S.T.E.", "hospital", "hospitalario", "hospitalaria", "H O S P I T A L", "alimentación hospitalaria")
+        for termino in terminos:
+            for campo in ("titulo", "descripcion", "criterioTerminado"):
+                with self.subTest(termino, campo=campo):
+                    self.rechaza(raiz, {**ENCARGO, campo: f"Algo de {termino} aquí"}, f"{campo}: habla de SIG")
+            with self.subTest(termino, campo="instrucciones"):
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES + f"\nLímite: nada de {termino}."},
+                             "instrucciones: habla de SIG")
+        for termino in ("SIGSAH2", "S.I.G.S.A.H.", "hospitalario"):
+            with self.subTest(termino, campo="destino"):
+                self.rechaza(raiz, {**ENCARGO, "instrucciones": f"skill: investigar\nentregar_en: Drive «ECO > {termino}»"},
+                             "destino: habla de SIG")
+        for texto in ("Siguiente paso: hospitalidad y signos", "Asignado", "Investigar la hospitalidad", "Consignas"):
+            with self.subTest(texto):
+                self.pasa(raiz, {**ENCARGO, "titulo": texto, "instrucciones": INSTRUCCIONES + f"\nObjetivo: {texto}."})
+        # Mutaciones: sin las instrucciones en la búsqueda, o con la búsqueda de ORD-POS-207.
+        self.mutacion_deja_pasar([(',\n             ("instrucciones", "\\n".join(instr))):', "):")],
+                                 [{**ENCARGO, "instrucciones": INSTRUCCIONES + "\nLímite: nada de SIGSAH."}])
+        self.mutacion_deja_pasar([('letras_sueltas(palabra):\n    return r"[\\s.\\-]*".join(palabra)',
+                                   'letras_sueltas(palabra):\n    return palabra')],
+                                 [{**ENCARGO, "titulo": "Algo de S.I.G.S.A.H. aquí"}, {**ENCARGO, "titulo": "Algo de S I G aquí"}])
+        self.mutacion_deja_pasar([('(?<![a-z])" + letras_sueltas("hospital") + r"(?![\\s.\\-]*" + letras_sueltas("idad") + ")"',
+                                   '(?<![a-z])" + letras_sueltas("hospital") + r"(?![a-z])"')],
+                                 [{**ENCARGO, "titulo": "Algo hospitalario"}])
+        self.mutacion_deja_pasar([('")(?![a-z])"', '")(?![a-z0-9])"')], [{**ENCARGO, "titulo": "Algo de SIGSAH2"}])
+
+    def test_los_documentos_describen_la_lista_blanca(self):
+        convencion = (ROOT / "docs" / "encargos-antigravity.md").read_text(encoding="utf-8")
+        pm = (ROOT / ".claude" / "skills" / "pm-escribir-api" / "SKILL.md").read_text(encoding="utf-8")
+        for texto in (convencion, pm):
+            linea = next((l for l in texto.split("\n") if "ORD-POS-211" in l and "lista blanca" in l), "")
+            with self.subTest(linea[:60]):
+                for forma in ("Objetivo:", "Alcance:", "Límite:", "modo: manual", "limite_generaciones", "duracion_max_seg",
+                              "costo_max_usd"):
+                    self.assertIn(forma, linea)
 
 
 if __name__ == "__main__":
