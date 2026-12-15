@@ -368,12 +368,13 @@ for l in descripcion:
             falta(f"descripcion: no nombra «{nombra_clave(resto)}» seguida de «:», «=» o «：», salvo la línea «Origen:»")
 
 # ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
-# ORD-POS-211: con cualquier separador o sin ninguno («BOT028», «BOT 028», «BOT.028», «BOT/028»); «DEC-», «ORD-» y «PAQ-»
-# delante no son tareas («DEC-POS-054»), pero no esconden la que venga después («DEC-POS-054 BOT-028»).
+# ORD-POS-211: con cualquier separador, de cualquier largo, o sin ninguno («BOT028», «BOT 028», «BOT.028», «BOT  -  028»);
+# «DEC-», «ORD-» y «PAQ-» delante, con guion, no son tareas («DEC-POS-054»), pero no esconden la que venga después
+# («DEC-POS-054 BOT-028»); con otro separador («ord. BOT-028», «paq: BOT_028») no esconden nada.
 # atajo: lee como tarea cualquier «ECO 3» o «POS. 2» de la prosa de «Origen:»; si molesta, pedir el ID con guion.
 for l in origenes:
     prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
-    ids = {m[2].upper() for m in re.finditer(rf"(?<![a-z])(?:(dec|ord|paq)[^a-z0-9]{{0,3}})?({prefijos})[^a-z0-9]{{0,3}}[0-9]+",
+    ids = {m[2].upper() for m in re.finditer(rf"(?<![a-z])(?:(dec|ord|paq)-)?({prefijos})[^a-z0-9]*[0-9]+",
                                              esqueleto(l)) if not m[1]}
     if ids - {datos.get("proyectoId")}:
         falta(f"descripcion: «Origen:» nombra una tarea de otro proyecto ({', '.join(sorted(ids - {datos.get('proyectoId')}))})")
@@ -382,13 +383,13 @@ for l in origenes:
 # título, la descripción, el criterio de terminado ni el destino.
 # ORD-POS-211: también en todas las líneas de las instrucciones, con dígitos pegados («SIGSAH2»), con las letras separadas
 # por espacios, puntos o guiones («S.I.G.S.A.H.», «S I G S A H») y con «hospital» al principio de otra palabra
-# («hospitalario»), salvo «hospitalidad».
+# («hospitalario»), salvo «hospitalidad» escrita junta y como palabra completa: «hospital idad» o «hospital-idad» cuentan.
 def letras_sueltas(palabra):
     return r"[\s.\-]*".join(palabra)
 
 
 TEMAS_SIG = (r"(?<![a-z])(?:" + "|".join(letras_sueltas(p) for p in ("sigsah", "sig", "susula", "issste")) + r")(?![a-z])"
-             + r"|(?<![a-z])" + letras_sueltas("hospital") + r"(?![\s.\-]*" + letras_sueltas("idad") + ")")
+             + r"|(?<![a-z])(?!hospitalidad(?![a-z]))" + letras_sueltas("hospital"))
 for k, v in (("titulo", datos.get("titulo")), ("descripcion", datos.get("descripcion")),
              ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda),
              ("instrucciones", "\n".join(instr))):

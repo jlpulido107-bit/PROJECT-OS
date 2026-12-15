@@ -1235,25 +1235,35 @@ class TestOrdPos211(unittest.TestCase):
         otro = "descripcion: «Origen:» nombra una tarea de otro proyecto"
         for origen in ("Origen: BOT028", "Origen: BOT 028", "Origen: BOT.028", "Origen: BOT/028", "Origen: BOT_028",
                        "Origen: bot-028", "Origen: POS 77", "Origen: SIG1", "Origen: DEC-POS-054 y BOT-028",
-                       "Origen: DEC-POS-054BOT028", "Origen: ORD-ECO-1, BOT 3", "Origen: PAQ-2026-12-12-05 DEV.4"):
+                       "Origen: DEC-POS-054BOT028", "Origen: ORD-ECO-1, BOT 3", "Origen: PAQ-2026-12-12-05 DEV.4",
+                       "Origen: BOT  -  028", "Origen: BOT   -028", "Origen: BOT    _028", "Origen: BOT ---- 028",
+                       "Origen: ord. BOT-028", "Origen: ORD BOT-028", "Origen: paq: BOT_028"):
             with self.subTest(origen):
                 self.rechaza(raiz, {**ENCARGO, "descripcion": origen}, otro)
         for origen in ("Origen: DEC-POS-054", "Origen: ORD-POS-211", "Origen: PAQ-2026-12-12-05", "Origen: ECO046",
                        "Origen: ECO 46 y DEC-BOT-001", "Origen: ENT-0007", "Origen: «2026-11-27 posts»", "Origen: repos 2"):
             with self.subTest(origen):
                 self.pasa(raiz, {**ENCARGO, "descripcion": origen})
-        # Mutaciones: sin quitar DEC-, ORD- y PAQ-, «DEC-POS-054» se rechaza; con el separador de antes, «BOT028» pasa.
+        # Mutaciones: sin quitar DEC-, ORD- y PAQ-, «DEC-POS-054» se rechaza; con el separador de ORD-POS-207, «BOT028» pasa;
+        # con el de la ronda 1 (a lo sumo 3 signos), «BOT  -  028» pasa; con cualquier separador tras ORD, «ord. BOT-028» pasa.
         copia = self.copia((" if not m[1]}", "}"))
         r = self.correr(copia, {**ENCARGO, "descripcion": "Origen: DEC-POS-054"})
         self.assertEqual(r.returncode, 2)
-        self.mutacion_deja_pasar([("[^a-z0-9]{{0,3}}[0-9]+\",", "\\\\s*[-_]\\\\s*[0-9]+\",")],
+        self.mutacion_deja_pasar([("[^a-z0-9]*[0-9]+\",", "\\\\s*[-_]\\\\s*[0-9]+\",")],
                                  [{**ENCARGO, "descripcion": "Origen: BOT028"}, {**ENCARGO, "descripcion": "Origen: BOT.028"}])
+        self.mutacion_deja_pasar([("[^a-z0-9]*[0-9]+\",", "[^a-z0-9]{{0,3}}[0-9]+\",")],
+                                 [{**ENCARGO, "descripcion": o} for o in ("Origen: BOT  -  028", "Origen: BOT   -028",
+                                                                          "Origen: BOT    _028")])
+        self.mutacion_deja_pasar([("(dec|ord|paq)-)?", "(dec|ord|paq)[^a-z0-9]{{0,3}})?")],
+                                 [{**ENCARGO, "descripcion": o} for o in ("Origen: ord. BOT-028", "Origen: ORD BOT-028",
+                                                                          "Origen: paq: BOT_028")])
 
     # Criterio 5: SIG en todo el encargo.
     def test_c5_sig_en_todo_el_encargo(self):
         raiz = self.copia()
         terminos = ("SIGSAH2", "S.I.G.S.A.H.", "S I G S A H", "S-I-G", "s.i.g", "SIG", "susula", "S U S U L A", "ISSSTE",
-                    "I.S.S.S.T.E.", "hospital", "hospitalario", "hospitalaria", "H O S P I T A L", "alimentación hospitalaria")
+                    "I.S.S.S.T.E.", "hospital", "hospitalario", "hospitalaria", "H O S P I T A L", "alimentación hospitalaria",
+                    "hospital idad", "hospital-idad", "Hospital Idad", "hospital idadx", "hospital - I.D.A.D.")
         for termino in terminos:
             for campo in ("titulo", "descripcion", "criterioTerminado"):
                 with self.subTest(termino, campo=campo):
@@ -1261,11 +1271,15 @@ class TestOrdPos211(unittest.TestCase):
             with self.subTest(termino, campo="instrucciones"):
                 self.rechaza(raiz, {**ENCARGO, "instrucciones": INSTRUCCIONES + f"\nLímite: nada de {termino}."},
                              "instrucciones: habla de SIG")
-        for termino in ("SIGSAH2", "S.I.G.S.A.H.", "hospitalario"):
+        for termino in ("SIGSAH2", "S.I.G.S.A.H.", "hospitalario", "hospital-idad"):
             with self.subTest(termino, campo="destino"):
                 self.rechaza(raiz, {**ENCARGO, "instrucciones": f"skill: investigar\nentregar_en: Drive «ECO > {termino}»"},
                              "destino: habla de SIG")
-        for texto in ("Siguiente paso: hospitalidad y signos", "Asignado", "Investigar la hospitalidad", "Consignas"):
+        for campo in ("titulo", "descripcion", "criterioTerminado"):
+            with self.subTest("hospital ida diaria", campo=campo):
+                self.rechaza(raiz, {**ENCARGO, campo: "Traslado al hospital ida diaria"}, f"{campo}: habla de SIG")
+        for texto in ("Siguiente paso: hospitalidad y signos", "Asignado", "Investigar la hospitalidad", "Consignas",
+                      "Hospitalidad", "La hospitalidad."):
             with self.subTest(texto):
                 self.pasa(raiz, {**ENCARGO, "titulo": texto, "instrucciones": INSTRUCCIONES + f"\nObjetivo: {texto.replace(':', ',')}."})
         # Mutaciones: sin las instrucciones en la búsqueda, o con la búsqueda de ORD-POS-207.
@@ -1274,9 +1288,14 @@ class TestOrdPos211(unittest.TestCase):
         self.mutacion_deja_pasar([('letras_sueltas(palabra):\n    return r"[\\s.\\-]*".join(palabra)',
                                    'letras_sueltas(palabra):\n    return palabra')],
                                  [{**ENCARGO, "titulo": "Algo de S.I.G.S.A.H. aquí"}, {**ENCARGO, "titulo": "Algo de S I G aquí"}])
-        self.mutacion_deja_pasar([('(?<![a-z])" + letras_sueltas("hospital") + r"(?![\\s.\\-]*" + letras_sueltas("idad") + ")"',
-                                   '(?<![a-z])" + letras_sueltas("hospital") + r"(?![a-z])"')],
+        self.mutacion_deja_pasar([('(?<![a-z])(?!hospitalidad(?![a-z]))" + letras_sueltas("hospital"))',
+                                   '(?<![a-z])" + letras_sueltas("hospital") + r"(?![a-z])")')],
                                  [{**ENCARGO, "titulo": "Algo hospitalario"}])
+        # Con la exención de la ronda 1 («idad» tras separadores), los cinco disfraces de «hospitalidad» pasan.
+        self.mutacion_deja_pasar([('(?<![a-z])(?!hospitalidad(?![a-z]))" + letras_sueltas("hospital"))',
+                                   '(?<![a-z])" + letras_sueltas("hospital") + r"(?![\\s.\\-]*" + letras_sueltas("idad") + ")")')],
+                                 [{**ENCARGO, "titulo": t} for t in ("hospital idad", "hospital-idad", "Hospital Idad",
+                                                                     "Traslado al hospital ida diaria", "hospital - I.D.A.D.")])
         self.mutacion_deja_pasar([('")(?![a-z])"', '")(?![a-z0-9])"')], [{**ENCARGO, "titulo": "Algo de SIGSAH2"}])
 
     def test_los_documentos_describen_la_lista_blanca(self):
