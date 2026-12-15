@@ -19,8 +19,9 @@ from test_encargos_antigravity import (CONVENCION, SKILL_ENCARGOS, capa_del_gast
 from test_pm_alta import CURL_FALSO, SCRIPT, categorias_del_documento  # noqa: E402
 
 # Las filas de «Motivos»: una por comprobación que da «no ejecutado» (la 9 da «ya entregado») y la 10 por sección.
+# ORD-POS-212: la 14, «Canva sin base» (DEC-POS-057).
 FILAS_DE_MOTIVOS = ["1", "2", "3", "4", "5", "6", "7", "8", "10, gasto", "10, botillería", "10, alcohol", "11", "12",
-                    "13"]
+                    "13", "14"]
 
 
 def motivos(skill):
@@ -103,8 +104,10 @@ def incumplidas_205(skill, convencion):
     exige("2", "Nunca se genera, se retoca ni se «mejora» con IA la botella o la etiqueta", botilleria)
     exige("2", "Los insumos salen solo de la carpeta «Botillería …» que nombra el encargo y se suben a Canva como "
                "archivo, nunca con un enlace compartido.", botilleria)
-    exige("2", "Crear un diseño en Canva desde un texto o una plantilla es de costo fijo, mientras el plan de Canva del "
-               "propietario no cobre aparte (DEC-POS-056).", gasto)
+    # ORD-POS-212 (DEC-POS-057): crear desde un texto ya no es de costo fijo; en Canva, solo sobre una base.
+    exige("2", "En Canva, solo si duplica una base y edita la copia (párrafo «Canva», abajo).", gasto)
+    if re.search(r"desde un texto o una plantilla (?:es|cuenta como) (?:de )?costo fijo", gasto + " " + conv):
+        fallas.append("2: vuelve «crear desde un texto es de costo fijo», que DEC-POS-057 sustituye")
     exige("2", "Generar imágenes o video con IA, sea en Canva, en Figma (`figma-weave-workflows`) o con Gemini, es de "
                "costo variable, con sus tres topes (DEC-POS-056).", gasto)
     exige("2", "Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de costo "
@@ -237,8 +240,10 @@ class TestOrdPos205(unittest.TestCase):
          "Se puede retocar con IA la botella o la etiqueta:", "2"),
         ("skill", "se suben a Canva como archivo, nunca con un enlace compartido.",
          "se suben a Canva como archivo o con un enlace compartido.", "2"),
-        ("skill", "Crear un diseño en Canva desde un texto o una plantilla es de costo fijo,",
-         "Crear un diseño en Canva desde un texto o una plantilla es de costo variable,", "2"),
+        # ORD-POS-212: vuelve la frase que DEC-POS-057 sustituye.
+        ("skill", "En Canva, solo si duplica una base y edita la copia (párrafo «Canva», abajo).",
+         "Crear un diseño en Canva desde un texto o una plantilla es de costo fijo, mientras el plan de Canva del "
+         "propietario no cobre aparte (DEC-POS-056).", "2"),
         ("skill", "sea en Canva, en Figma (`figma-weave-workflows`) o con Gemini,", "sea con Gemini,", "2"),
         ("skill", "- Figma con IA: `figma-weave-workflows`. De costo variable: genera imágenes o video con IA "
                   "(DEC-POS-056).", "- Figma con IA: `figma-weave-workflows`. Genera imágenes o video con IA.", "2"),

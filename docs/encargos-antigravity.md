@@ -22,7 +22,7 @@ apagada por defecto.
 | `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191). El separador de subcarpetas es «>», con un espacio a cada lado: `Drive «Marketing > Para revisar»` (ORD-POS-197). Figma tiene un solo proyecto, «Marketing > Para revisar», donde cada encargo deja una página nueva con el ID de la tarea; la botillería nunca va en Figma, solo en Canva o Drive «Botillería …» (ORD-POS-204). Ningún destino que empiece por «Estudio» vale para un encargo: «Estudio > Gasto» y «Estudio > Reportes» son del registro de gasto y de los reportes (ORD-POS-205) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
 | `instrucciones`, `modo: manual` | Una línea de parámetros, y una sola: ningún otro valor de `modo:` (ORD-POS-198). Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria; uno de investigación no la lleva | Solo corre en una corrida manual; uno de costo variable, solo si el propietario nombra su ID en la conversación, en una frase aparte de la lista: los ID de una lista pegada no cuentan (ORD-POS-197 y 201) |
-| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini, la generación con IA de Canva o `figma-weave-workflows` (estas dos, por DEC-POS-056: un encargo que diga que no gastan créditos no cuenta; ORD-POS-201 y 205): `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198). Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de costo variable, y crear un diseño en Canva desde un texto o una plantilla es de costo fijo mientras el plan de Canva no cobre aparte | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201) los revisa la skill; solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0 (ORD-POS-205) |
+| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini, la generación con IA de Canva o `figma-weave-workflows` (estas dos, por DEC-POS-056: un encargo que diga que no gastan créditos no cuenta; ORD-POS-201 y 205): `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198). Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de costo variable, y, según DEC-POS-057 (ORD-POS-212), también lo es crear un diseño en Canva desde un texto, como `create-design`, y toda función de Canva que gaste créditos de IA o de la que no se sepa si los gasta. Un encargo de Canva de costo fijo parte de una base: la entrega que nombra `Origen:` o un diseño que nombra entre «» en una línea `Alcance:` y que ya está en su carpeta de destino; la duplica y edita solo la copia. Sin base, es «no ejecutado» | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201) los revisa la skill; solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0 (ORD-POS-205) |
 | `instrucciones`, investigación | Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto variable ni `modo: manual`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo. Solo corre en una corrida manual: en la diaria es «no ejecutado» (ORD-POS-205) | Investigar no gasta, no lee correo ni manda filas a RADAROS |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una. Si nombra el ID de una tarea, es del mismo proyecto que el encargo: uno de otro proyecto es «no ejecutado» (ORD-POS-205) | Deja el rastro de dónde salió |
 
@@ -46,7 +46,8 @@ Drive, que sale de una entrega anterior:
 }
 ```
 
-Uno de costo fijo en Canva, que puede ir en la corrida diaria:
+Uno de costo fijo en Canva, que parte de una base que ya está en su carpeta de destino y puede ir en la corrida
+diaria (DEC-POS-057):
 
 ```json
 {
@@ -56,8 +57,8 @@ Uno de costo fijo en Canva, que puede ir en la corrida diaria:
   "prioridad": "MEDIA",
   "responsable": "Antigravity",
   "descripcion": "Piezas de redes para la semana de lanzamiento.",
-  "instrucciones": "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts cuadrados con el mensaje del brief.\nLímite: solo la paleta y las tipografías del brief; sin personas reales.",
-  "criterioTerminado": "Tres diseños nuevos con el ID de la tarea en el nombre y su «Qué falta verificar»."
+  "instrucciones": "skill: canva-instagram-post\nentregar_en: Canva «ECO > Para revisar»\nObjetivo: tres posts cuadrados con el mensaje del brief.\nAlcance: duplicar «Post base del lanzamiento» y editar solo la copia.\nLímite: solo la paleta y las tipografías del brief; sin personas reales ni funciones que gasten créditos de IA.",
+  "criterioTerminado": "Tres copias con el ID de la tarea en el nombre, 0 créditos de IA en su ficha y su «Qué falta verificar»."
 }
 ```
 
@@ -93,7 +94,7 @@ Uno de costo variable, que solo corre a mano y con los tres topes:
 ```
 
 Dos de la botillería, de costo fijo: su proyecto es `BOT` y su destino es una carpeta propia cuyo nombre empieza por
-«Botillería» (los nombres son de muestra y no traen datos de clientes ni de personas):
+«Botillería»; el de Canva parte de una base que ya está en esa carpeta (los nombres son de muestra y no traen datos de clientes ni de personas):
 
 ```json
 {
@@ -103,8 +104,8 @@ Dos de la botillería, de costo fijo: su proyecto es `BOT` y su destino es una c
   "prioridad": "MEDIA",
   "responsable": "Antigravity",
   "descripcion": "Portada para el video del catálogo.",
-  "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»\nObjetivo: dos portadas con la paleta del brief.\nLímite: sin botellas ni etiquetas hechas con IA; sin personas.",
-  "criterioTerminado": "Dos diseños nuevos con el ID de la tarea en el nombre y su «Qué falta verificar»."
+  "instrucciones": "skill: canva-thumbnail-maker\nentregar_en: Canva «Botillería > Para revisar»\nObjetivo: dos portadas con la paleta del brief.\nAlcance: duplicar «Portada base del catálogo» y editar solo la copia.\nLímite: sin botellas ni etiquetas hechas con IA; sin personas ni funciones que gasten créditos de IA.",
+  "criterioTerminado": "Dos copias con el ID de la tarea en el nombre, 0 créditos de IA en su ficha y su «Qué falta verificar»."
 }
 ```
 

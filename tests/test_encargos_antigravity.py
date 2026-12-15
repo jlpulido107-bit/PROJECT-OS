@@ -273,7 +273,7 @@ class TestSkillEncargos(unittest.TestCase):
                       "No corrijas ni completes un encargo por tu cuenta"):
             self.assertIn(frase, comprobar)
         self.assertEqual(re.findall(r"^(\d+)\. ", seccion(self.texto, "Comprueba cada encargo antes de ejecutarlo"), re.M),
-                         [str(n) for n in range(1, 14)])
+                         [str(n) for n in range(1, 15)])  # ORD-POS-212: la 14, «Canva sin base».
 
     def test_no_da_permisos_ni_cierra_tareas(self):
         limites = plano(seccion(self.texto, "Límites"))
