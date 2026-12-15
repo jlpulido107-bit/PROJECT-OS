@@ -49,14 +49,28 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 # El script solo rechaza: lo que cumple se envía tal cual, con el mismo cuerpo.
 # ORD-POS-207: un JSON inválido (sintaxis, raíz que no es objeto, «\ud800» suelto) sale con el código 2 y un mensaje
 # propio, antes de que jq lo lea.
+# ORD-POS-211: JSON estricto; NaN, Infinity y -Infinity (que json.load acepta) salen con el código 2 y su propio mensaje.
+# Ronda 1 (H2): un número que desborda a infinito («1e999», «-1e999») también sale con el código 2 y su propio mensaje.
 json_valido() {  # $1: el archivo
-  python3 -I - "$1" <<'PY' 2>/dev/null || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
+  local error=0
+  python3 -I - "$1" <<'PY' 2>/dev/null || error=$?
 import json, sys
+import math
+def no_estricto(c):
+    sys.exit(3)
+def decimal_finito(c):
+    v = float(c)
+    if not math.isfinite(v):
+        sys.exit(4)
+    return v
 with open(sys.argv[1], encoding="utf-8") as f:
-    datos = json.load(f)
+    datos = json.load(f, parse_constant=no_estricto, parse_float=decimal_finito)
 assert isinstance(datos, dict)
 json.dumps(datos, ensure_ascii=False).encode("utf-8")  # falla con un sustituto suelto (\ud800)
 PY
+  [ "$error" -ne 4 ] || { echo "JSON con un número que desborda en $1 (como 1e999): no cabe en un número finito; no se envió" >&2; exit 2; }
+  [ "$error" -ne 3 ] || { echo "JSON no estricto en $1: NaN, Infinity y -Infinity no son JSON; no se envió" >&2; exit 2; }
+  [ "$error" -eq 0 ] || { echo "JSON inválido en $1: debe ser un objeto JSON en UTF-8 válido; no se envió" >&2; exit 2; }
 }
 
 validar() {  # $1: el cuerpo que se comprueba (el JSON nuevo o el .enviado.json que se repite)
@@ -292,24 +306,52 @@ else:
             elif not (m and RANGOS[k][0] <= int(m[1]) <= RANGOS[k][1]):
                 falta(f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de {RANGOS[k][0]} a {RANGOS[k][1]}>»")
 
-# Criterio 2: desde la línea 3, `clave: valor` con una clave conocida en minúsculas y «:» ASCII, o texto libre sin claves.
-# ORD-POS-207: tampoco una línea de tabla («|») ni una que empiece por una palabra con guion bajo seguida de «:», «=» o
-# un número («costo_maximo_usd: 500»).
+# ORD-POS-211: lista blanca desde la línea 3, en vez de la lista negra de ORD-POS-202 y 207 (texto libre sin claves).
+# Tras NFKC, cada línea es exactamente una de estas, sin viñetas ni espacios de más; cualquier otra se rechaza:
+# - «Objetivo: <texto>», «Alcance: <texto>» o «Límite: <texto>», con la etiqueta tal cual. El texto no lleva «:», «_», «=»
+#   ni «：» (ronda 1, H1: así no cabe «Objetivo: xmodo: diario»), ni el nombre de una clave conocida, aunque sus letras vayan separadas por otros signos («costo max usd»);
+# - «modo: manual»;
+# - «limite_generaciones: <entero>», «duracion_max_seg: <entero>» o «costo_max_usd: <número>», con los rangos de hoy.
+# Ronda 1, decisión del propietario: una línea vacía o con solo espacios se permite y se ignora.
+ETIQUETAS = ("Objetivo", "Alcance", "Límite")
+LINEA = (f"instrucciones: la línea {{}} no es «clave: valor» ni «Etiqueta: texto»: desde la línea 3 solo van "
+         f"{', '.join(e + ': <texto>' for e in ETIQUETAS)}, modo: manual, "
+         + ", ".join(f"{k}: <entero de {a} a {b}>" for k, (a, b) in RANGOS.items()) + " y costo_max_usd: <número>")
+
+
+def clave_en_texto(t):
+    # La clave conocida cuyas letras forman palabras seguidas del texto, separadas o no por otros signos o dígitos.
+    palabras = re.findall("[a-z]+", esqueleto(t))
+    for i in range(len(palabras)):
+        juntas = ""
+        for p in palabras[i:]:
+            juntas += p
+            if juntas in LETRAS_CLAVE:
+                return LETRAS_CLAVE[juntas]
+            if not any(l.startswith(juntas) for l in LETRAS_CLAVE):
+                break
+    return None
+
+
+crudas = limpio(datos.get("instrucciones")).split("\n") if isinstance(datos.get("instrucciones"), str) else []
 for n, l in enumerate(parametros, start=3):
+    if not l.strip():
+        continue
     if "|" in l:
         falta(f"instrucciones: la línea {n} lleva «|»: los parámetros no van en tabla, sino como «clave: valor»")
         continue
-    m = re.fullmatch(f"({'|'.join(PARAMETROS)}): (\\S.*)", l)
-    if m and not nombra_clave(m[2]):
-        continue
-    e = esqueleto(l)
-    if re.match(r"^[\s\-*+>]*[a-z0-9]*_[a-z0-9_]*\s*[:=0-9]", e):
-        falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:»): "
-              "empieza por una clave no reservada")
-        continue
-    if m or nombra_clave(l):
-        falta(f"instrucciones: la línea {n} no es «clave: valor» ({', '.join(PARAMETROS)}, en minúsculas y con «:») ni texto "
-              f"libre: nombra «{nombra_clave(m[2] if m else l)}» seguida de «:», «=» o «：»")
+    etiqueta = re.fullmatch(f"({'|'.join(ETIQUETAS)}): (\\S.*)", l)
+    # Los rangos y el tope mensual de cada número los comprueba la regla del costo variable, que toda línea de tope activa.
+    numero = re.fullmatch(r"(?:limite_generaciones|duracion_max_seg): [0-9]+|costo_max_usd: [0-9]+(?:\.[0-9]+)?", l)
+    if etiqueta:
+        texto = etiqueta[2] + (crudas[n - 1] if n - 1 < len(crudas) else "")
+        if any(c in texto for c in "_=：") or ":" in etiqueta[2]:
+            falta(f"instrucciones: la línea {n}: el texto de «{etiqueta[1]}:» no lleva «:», «_», «=» ni «：»")
+        elif clave_en_texto(etiqueta[2]):
+            falta(f"instrucciones: la línea {n}: el texto de «{etiqueta[1]}:» nombra la clave «{clave_en_texto(etiqueta[2])}»,"
+                  " aunque vaya escrita con otros signos")
+    elif l != "modo: manual" and not numero:
+        falta(LINEA.format(n))
 
 # Criterio 3: titulo y criterioTerminado sin claves; descripcion, con una sola línea «Origen:» y ninguna otra clave.
 for k in ("titulo", "criterioTerminado"):
@@ -326,17 +368,31 @@ for l in descripcion:
             falta(f"descripcion: no nombra «{nombra_clave(resto)}» seguida de «:», «=» o «：», salvo la línea «Origen:»")
 
 # ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
+# ORD-POS-211: con cualquier separador, de cualquier largo, o sin ninguno («BOT028», «BOT 028», «BOT.028», «BOT  -  028»);
+# «DEC-», «ORD-» y «PAQ-» delante, con guion, no son tareas («DEC-POS-054»), pero no esconden la que venga después
+# («DEC-POS-054 BOT-028»); con otro separador («ord. BOT-028», «paq: BOT_028») no esconden nada.
+# atajo: lee como tarea cualquier «ECO 3» o «POS. 2» de la prosa de «Origen:»; si molesta, pedir el ID con guion.
 for l in origenes:
     prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
-    ids = {p.upper() for p in re.findall(rf"(?<![a-z0-9])({prefijos})\s*[-_]\s*[0-9]+", esqueleto(l))}
+    ids = {m[2].upper() for m in re.finditer(rf"(?<![a-z])(?:(dec|ord|paq)-)?({prefijos})[^a-z0-9]*[0-9]+",
+                                             esqueleto(l)) if not m[1]}
     if ids - {datos.get("proyectoId")}:
         falta(f"descripcion: «Origen:» nombra una tarea de otro proyecto ({', '.join(sorted(ids - {datos.get('proyectoId')}))})")
 
 # ORD-POS-207: SIG, nunca (skill-encargos.md, comprobación 3): sea cual sea el proyecto, ningún tema de SIG en el
 # título, la descripción, el criterio de terminado ni el destino.
-TEMAS_SIG = r"(?<![a-z0-9])(sig|sigsah|susula|issste|hospital|hospitales|alimentacion\s+hospitalaria)(?![a-z0-9])"
+# ORD-POS-211: también en todas las líneas de las instrucciones, con dígitos pegados («SIGSAH2»), con las letras separadas
+# por espacios, puntos o guiones («S.I.G.S.A.H.», «S I G S A H») y con «hospital» al principio de otra palabra
+# («hospitalario»), salvo «hospitalidad» escrita junta y como palabra completa: «hospital idad» o «hospital-idad» cuentan.
+def letras_sueltas(palabra):
+    return r"[\s.\-]*".join(palabra)
+
+
+TEMAS_SIG = (r"(?<![a-z])(?:" + "|".join(letras_sueltas(p) for p in ("sigsah", "sig", "susula", "issste")) + r")(?![a-z])"
+             + r"|(?<![a-z])(?!hospitalidad(?![a-z]))" + letras_sueltas("hospital"))
 for k, v in (("titulo", datos.get("titulo")), ("descripcion", datos.get("descripcion")),
-             ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda)):
+             ("criterioTerminado", datos.get("criterioTerminado")), ("destino", segunda),
+             ("instrucciones", "\n".join(instr))):
     if isinstance(v, str) and re.search(TEMAS_SIG, esqueleto(v)):
         falta(f"{k}: habla de SIG (SIG, SIGSAH, SUSULA, ISSSTE, el hospital o la alimentación hospitalaria): nunca es un encargo")
 print("\n".join(dict.fromkeys(faltas)))

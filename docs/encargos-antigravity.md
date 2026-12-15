@@ -186,12 +186,13 @@ por uno: un encargo solo pasa si cumple una gramática estricta.
   el punto medio «·» de «POS · Marketing» y el salto de línea. Así caen los invisibles que no son Cf (U+3164, U+2800,
   U+034F, U+FE0F…), las letras cirílicas y signos como «¿» o «—». También rechaza lo que NFKC cambia, como «：» o
   letras de ancho completo, porque se enviaría distinto de como se comprobó.
-- Desde la línea 3, cada línea de `instrucciones` es una de dos: `clave: valor`, con `modo`, `limite_generaciones`,
+- Hasta ORD-POS-211, desde la línea 3, cada línea de `instrucciones` era una de dos: `clave: valor`, con `modo`, `limite_generaciones`,
   `duracion_max_seg` o `costo_max_usd` en minúsculas y «:» ASCII, o texto libre que no nombra, en ninguna parte, una
   clave conocida (esas cuatro, `skill`, `entregar_en` y `origen`) seguida de «:», «=» o «：». Una viñeta `>` o `1.`
   ante una clave la vuelve texto libre con clave, y se rechaza. Tampoco la ocultan un `_` delante (`_modo:`) ni
   adornos entre la clave y el separador (`**modo**:`, `"modo":`, `` `modo`: ``).
 - `titulo` y `criterioTerminado` tampoco nombran una clave conocida, y `descripcion` solo en una línea `Origen:`.
+- Desde ORD-POS-211 ([issue #465](https://github.com/jlpulido107-bit/PROJECT-OS/issues/465)), lista blanca desde la línea 3: tras NFKC, cada línea es exactamente `Objetivo: <texto>`, `Alcance: <texto>` o `Límite: <texto>` (texto sin `:`, `_`, `=`, «：» ni el nombre de una clave, aunque lleve otros signos), `modo: manual`, `limite_generaciones: <entero>`, `duracion_max_seg: <entero>` o `costo_max_usd: <número>`, con los rangos de siempre; una línea vacía o con solo espacios se ignora y cualquier otra se rechaza. Además: JSON estricto (sin `NaN`, `Infinity` ni números que desbordan, como `1e999`), `Origen:` ve el ID de una tarea con cualquier separador o sin ninguno (`BOT028`; `DEC-`, `ORD-` y `PAQ-` no son tareas) y los temas de SIG se buscan también en las instrucciones y con letras separadas (`S.I.G.S.A.H.`, «hospitalario»).
 - `--repetir` comprueba el `.enviado.json` igual que un alta nueva, y que traiga un `requestId` UUID, antes de
   reenviarlo sin cambios.
 - «Botillería» se reconoce como palabra entera: un encargo de `BOT` entrega en un destino que empieza por esa palabra
