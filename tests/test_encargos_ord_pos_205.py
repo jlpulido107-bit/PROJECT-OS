@@ -19,9 +19,9 @@ from test_encargos_antigravity import (CONVENCION, SKILL_ENCARGOS, capa_del_gast
 from test_pm_alta import CURL_FALSO, SCRIPT, categorias_del_documento  # noqa: E402
 
 # Las filas de «Motivos»: una por comprobación que da «no ejecutado» (la 9 da «ya entregado») y la 10 por sección.
-# ORD-POS-212: la 14, «Canva sin base» (DEC-POS-057).
+# ORD-POS-212: la 14, «Canva sin base» (DEC-POS-057). ORD-POS-216: la 15, «sin ffmpeg» (DEC-POS-059).
 FILAS_DE_MOTIVOS = ["1", "2", "3", "4", "5", "6", "7", "8", "10, gasto", "10, botillería", "10, alcohol", "11", "12",
-                    "13", "14"]
+                    "13", "14", "15"]
 
 
 def motivos(skill):

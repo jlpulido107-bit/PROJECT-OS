@@ -57,9 +57,10 @@ def faltas_encargos(skill):
         fallas.append("1: el rastro se apaga solo con decirlo en la conversación")
 
     # 2. La carpeta local se nombra en «Copia nueva» y en «Límites».
-    exige("2", f"La única excepción a «no creas carpetas» es {LOCAL}, que solo creas para el rastro de un gasto sin "
+    # ORD-POS-216: la copia de trabajo de `editar-video` es la otra excepción (DEC-POS-059, punto 4).
+    exige("2", f"Las únicas excepciones a «no creas carpetas» son {LOCAL}, que solo creas para el rastro de un gasto sin "
                "registrar", plano(seccion(skill, "Copia nueva")))
-    exige("2", f"deja entregas, el registro de gasto y el reporte de la corrida. La única excepción es {LOCAL}, donde "
+    exige("2", f"deja entregas, el registro de gasto y el reporte de la corrida. Las únicas excepciones son {LOCAL}, donde "
                "dejas el rastro de un gasto sin registrar", plano(seccion(skill, "Límites")))
 
     # 3. Sin carpeta local.
@@ -128,9 +129,9 @@ class TestMutaciones(unittest.TestCase):
                         "1")
 
     def test_criterio_2_la_carpeta_local_se_nombra(self):
-        self.assertMata("La única excepción a «no creas carpetas» es la carpeta local", "Tampoco creas", "2")
-        self.assertMata("La única excepción es la carpeta local `~/estudio-gasto-sin-registrar/` de «taller», donde "
-                        "dejas el rastro de un gasto sin registrar (sección «Gasto»).", "", "2")
+        self.assertMata("Las únicas excepciones a «no creas carpetas» son la carpeta local", "Tampoco creas", "2")
+        self.assertMata("Las únicas excepciones son la carpeta local `~/estudio-gasto-sin-registrar/` de «taller», donde "
+                        "dejas el rastro de un gasto sin registrar (sección «Gasto»),", "", "2")
 
     def test_criterio_3_sin_carpeta_local(self):
         self.assertMata("el reporte lo dice con el motivo «rastro local sin escribir»", "lo dices en el reporte", "3")

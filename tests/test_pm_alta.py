@@ -832,7 +832,11 @@ class TestPmAlta(unittest.TestCase):
         self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia), solo_drive)
         # Sin el párrafo, o sin sus marcas, todo encargo se rechaza; una tarea que no es encargo pasa.
         sin = "no se pudo leer de docs/antigravity/skill-encargos.md qué skills son de costo fijo y solo Drive"
-        for nombre, cambiado in {"sin párrafo": documento.replace("Un encargo con `eco` o `investigar`:", "Con eco o investigar:"),
+        # ORD-POS-216: «Skills permitidas» trae también el párrafo «Un encargo con `editar-video`:»; sin párrafo es sin
+        # ninguno de los dos. Sin solo el de `eco` e `investigar`, el script lee el de `editar-video` (límite en la convención).
+        sin_parrafos = documento.replace("Un encargo con `eco` o `investigar`:", "Con eco o investigar:")
+        sin_parrafos = sin_parrafos.replace("Un encargo con `editar-video`:", "Con editar-video:")
+        for nombre, cambiado in {"sin párrafo": sin_parrafos,
                                  "sin costo fijo": documento.replace("- Es de costo fijo.", "- Es barato."),
                                  "sin solo Drive": documento.replace("- Solo entrega en `Drive «…»`.", "- Entrega donde sea.")}.items():
             with self.subTest(nombre):
