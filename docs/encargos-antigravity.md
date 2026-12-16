@@ -135,6 +135,27 @@ permitido», y con 6, «sin bitácora». Cada llamada lleva `--output` dentro de
 reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida, para conciliarlas con
 «Estudio > Gasto».
 
+**Edición de video en local** (DEC-POS-059, ORD-POS-216). La skill `editar-video`, de la categoría «Edición local»,
+edita en «taller» con FFmpeg, sin IA ni red ([skill](antigravity/skill-editar-video.md)). Es de costo fijo, solo corre en
+una corrida manual y solo entrega en `Drive «…»`: la carpeta del encargo, que es también la de sus insumos. No lleva
+los tres parámetros del gasto y no necesita `modo: manual`. Antigravity copia los insumos a
+`~/estudio-edicion/<ID>/`, corre `ffmpeg` con `-protocol_whitelist file,pipe` y sin URLs, sube un MP4 nuevo con el ID
+de la tarea y borra la copia. Sin el `ffmpeg-full` que instala el propietario
+([guía](antigravity/instalar-ffmpeg.md)), el encargo es «no ejecutado», con el motivo «sin ffmpeg». Un ejemplo:
+
+```json
+{
+  "proyectoId": "POS",
+  "titulo": "Video vertical del piloto con subtítulos",
+  "tipo": "OPERACION",
+  "prioridad": "MEDIA",
+  "responsable": "Antigravity",
+  "descripcion": "Postproducción de los clips propios del piloto.",
+  "instrucciones": "skill: editar-video\nentregar_en: Drive «Marketing > Video piloto»\nObjetivo: un video vertical con los clips en el orden del guion, los subtítulos del .srt y una tarjeta final.\nAlcance: solo los clips, el .srt y la pista de audio que ya están en la carpeta del encargo.\nLímite: sin IA, sin URLs y sin fuentes que no vengan en la carpeta o en el sistema.",
+  "criterioTerminado": "Un MP4 nuevo con el ID de la tarea en la carpeta, el comando, la duración y el sha256 en el reporte, y su «Qué falta verificar»."
+}
+```
+
 ## Quién hace qué
 
 | Quién | Hace | No hace |
@@ -228,6 +249,11 @@ Límites conocidos:
   quien arma el paquete.
 - El script no sabe qué skills tiene Antigravity en «taller»: uno de la lista blanca que no exista ahí lo rechaza
   Antigravity.
+- El script lee solo el primer párrafo ``Un encargo con `…`:`` de «Skills permitidas», el de `eco` e `investigar`. El
+  de `editar-video` (ORD-POS-216) no lo ve, así que no le aplica sus reglas: un encargo de `editar-video` con destino
+  en Canva o Figma, o con los parámetros del gasto y `modo: manual`, puede pasar. Lo rechaza la skill de Antigravity;
+  esta orden no cambia el script. Y si el párrafo de `eco` e `investigar` desapareciera, el script ya no rechazaría todo
+  encargo: tomaría el de `editar-video` como el primero.
 - El script no sabe si el destino existe, ni si un encargo habla de la botillería en el título, la descripción o los
   parámetros sin ser de `BOT`: los comprueba la skill.
 - Los encargos necesitan la columna `INSTRUCCIONES` de `TAREAS` ([migración](migracion-instrucciones.md)). Sin ella la

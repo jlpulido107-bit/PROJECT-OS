@@ -103,7 +103,7 @@ class TestOrdPos213(unittest.TestCase):
         ("skill", "Un encargo con un cambio pedido que no se pudo hacer es «entrega parcial», nunca «entregado».",
          "Un encargo con un cambio pedido que no se pudo hacer es «entregado».", "4"),
         ("convencion", " abrir en edición, comentar o mover un diseño ajeno;", "", "5"),
-        ("skill", "ORD-POS-212, ORD-POS-213 y", "ORD-POS-212 y", "6"),
+        ("skill", "ORD-POS-212, ORD-POS-213, ORD-POS-215", "ORD-POS-212, ORD-POS-215", "6"),
     ]
 
     def setUp(self):

@@ -54,7 +54,9 @@ PROSA_DE_LA_LISTA = {"Canva": "", "Figma": "",
                      # ORD-POS-215 (DEC-POS-058): solo video y solo por el envoltorio.
                      "Medios": "De costo variable: usa la API de Gemini, solo para video y solo por el envoltorio "
                                "(DEC-POS-058).",
-                     "Investigación": "Viven en NOTAS, en y ."}
+                     "Investigación": "Viven en NOTAS, en y .",
+                     # ORD-POS-216 (DEC-POS-059).
+                     "Edición local": "Edita video en «taller» con FFmpeg, sin IA ni red (DEC-POS-059)."}
 
 
 def skills_en_prosa(cuerpo):
@@ -275,7 +277,7 @@ class TestSkillEncargos(unittest.TestCase):
                       "No corrijas ni completes un encargo por tu cuenta"):
             self.assertIn(frase, comprobar)
         self.assertEqual(re.findall(r"^(\d+)\. ", seccion(self.texto, "Comprueba cada encargo antes de ejecutarlo"), re.M),
-                         [str(n) for n in range(1, 15)])  # ORD-POS-212: la 14, «Canva sin base».
+                         [str(n) for n in range(1, 16)])  # ORD-POS-212: la 14, «Canva sin base»; ORD-POS-216: la 15, «sin ffmpeg».
 
     def test_no_da_permisos_ni_cierra_tareas(self):
         limites = plano(seccion(self.texto, "Límites"))
@@ -338,7 +340,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         # ORD-POS-215 (DEC-POS-058): `gemini-api-cli` salió de la lista; solo la nombra la nota de después.
         # ORD-POS-205: `figma-weave-workflows` va en su propio renglón, antes de «Medios».
         esperadas = confirmadas + nuevas + confirmadas_resto
-        self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), nuevas)
+        self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista)[:2], nuevas)
         self.assertNotIn("image-generator", self.texto)
         # Todos los nombres de la lista, hasta el final del bloque de viñetas: los de ❓ y, sin ❓, solo los de
         # «Investigación» y sus dos rutas (ORD-POS-194). Una skill añadida en cualquier punto de la lista, con o sin
@@ -348,7 +350,10 @@ class TestSkillEncargosDec054(unittest.TestCase):
         nombres = re.findall(r"`([^`]+)`( ❓)?", viñetas)
         investigacion = ["eco", "investigar", "POS/referencia/antigravity/eco/SKILL.md",
                          "POS/referencia/antigravity/investigar/SKILL.md"]
-        self.assertEqual([n for n, _ in nombres], esperadas + investigacion)
+        # ORD-POS-216 (DEC-POS-059): «Edición local», con ❓ hasta que la skill llegue a «taller».
+        edicion = ["editar-video"]
+        self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", viñetas), nuevas + edicion)
+        self.assertEqual([n for n, _ in nombres], esperadas + investigacion + edicion)
         self.assertEqual([n for n, marca in nombres if not marca], confirmadas + confirmadas_resto + investigacion)
         # Las dos nuevas son de Canva: su generación con IA es de costo variable, como la de toda la categoría.
         canva = viñetas.split("\n- ")[0]
@@ -361,11 +366,14 @@ class TestSkillEncargosDec054(unittest.TestCase):
         # `enviar.sh`); una skill añadida en otra viñeta, en un párrafo tras la lista o al final de la sección hace
         # fallar la prueba (ORD-POS-194, H1 del SEGUNDO sobre e28c9d4).
         no_skills = {"POS/referencia/antigravity/eco/SKILL.md", "POS/referencia/antigravity/investigar/SKILL.md",
-                     "Drive «…»", "enviar.sh", "gemini-api-cli"}
-        self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)), set(esperadas) | {"eco", "investigar"} | no_skills)
+                     "Drive «…»", "enviar.sh", "gemini-api-cli",
+                     # ORD-POS-216: el párrafo de `editar-video` nombra su documento, sus binarios y `modo: manual`.
+                     "docs/antigravity/skill-editar-video.md", "ffmpeg", "ffprobe", "ffmpeg-full", "modo: manual"}
+        self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)),
+                         set(esperadas) | {"eco", "investigar", "editar-video"} | no_skills)
         # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
         self.assertEqual(re.findall(r"^- ([^:`\n]+):", cuerpo, re.M),
-                         ["Canva", "Figma", "Figma con IA", "Medios", "Investigación"])
+                         ["Canva", "Figma", "Figma con IA", "Medios", "Investigación", "Edición local"])
         self.assertEqual(skills_en_prosa(cuerpo), [])
         self.assertIn("Cualquier otra, aunque la tengas (hojas, Gmail, gcloud, Netlify u otra), queda fuera", lista)
         self.assertIn("«no ejecutado»", lista)
@@ -537,9 +545,10 @@ class TestSkillEncargosDec054(unittest.TestCase):
                 self.assertNotRegex(texto, r"[\w.+-]+@[\w-]+\.[\w.]+")
                 # ORD-POS-197: la única ruta local que se nombra es `~/entregas/`, para subir lo que quede ahí; y
                 # ORD-POS-205 (corrección), `~/estudio-gasto-sin-registrar/`, el rastro de un gasto sin registro; y
-                # ORD-POS-215 (DEC-POS-058), el envoltorio, su salida y su bitácora.
+                # ORD-POS-215 (DEC-POS-058), el envoltorio, su salida y su bitácora; y ORD-POS-216 (DEC-POS-059), la
+                # copia de trabajo de `editar-video`.
                 self.assertNotRegex(texto, r"/Users/|~/(?!entregas/|estudio-gasto-sin-registrar/|bin/estudio-gemini\b|"
-                                           r"estudio-salida/|estudio-gasto-bitacora/)")
+                                           r"estudio-salida/|estudio-gasto-bitacora/|estudio-edicion/<ID)")
 
 
 class TestGuiaDeLaLectura(unittest.TestCase):
@@ -697,7 +706,7 @@ class TestInvestigacionYBot(unittest.TestCase):
                       "`duracion_max_seg` ni `costo_max_usd` ni línea `modo:`, y la línea 2 solo `Drive «carpeta»`", self.pm)
 
     def test_criterio_1_linea_de_investigacion_sin_interrogacion_y_con_su_ruta(self):
-        linea = plano(self.lista.split("\n- Investigación:", 1)[1].split("\n\n", 1)[0])
+        linea = plano(self.lista.split("\n- Investigación:", 1)[1].split("\n\n", 1)[0].split("\n- ", 1)[0])
         self.assertTrue(linea.startswith("`eco`, `investigar`."))
         self.assertNotIn("❓", linea)
         for ruta in ("`POS/referencia/antigravity/eco/SKILL.md`", "`POS/referencia/antigravity/investigar/SKILL.md`"):
