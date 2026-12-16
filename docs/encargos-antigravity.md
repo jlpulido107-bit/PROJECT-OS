@@ -22,7 +22,7 @@ apagada por defecto.
 | `instrucciones`, línea 2 | `entregar_en: <destino>`, el lugar donde deja la entrega: `Canva «carpeta»`, `Figma «proyecto»` o `Drive «carpeta»`, que ya exista (ORD-POS-191). El separador de subcarpetas es «>», con un espacio a cada lado: `Drive «Marketing > Para revisar»` (ORD-POS-197). Figma tiene un solo proyecto, «Marketing > Para revisar», donde cada encargo deja una página nueva con el ID de la tarea; la botillería nunca va en Figma, solo en Canva o Drive «Botillería …» (ORD-POS-204). Ningún destino que empiece por «Estudio» vale para un encargo: «Estudio > Gasto» y «Estudio > Reportes» son del registro de gasto y de los reportes (ORD-POS-205) | Dice dónde buscar el resultado |
 | `instrucciones`, línea 3 en adelante | Solo parámetros: objetivo, alcance y límites. Nunca el procedimiento, ni texto copiado de una entrega, un correo o una página | El procedimiento vive en la skill, que solo cambia por un PR que fusiona el propietario |
 | `instrucciones`, `modo: manual` | Una línea de parámetros, y una sola: ningún otro valor de `modo:` (ORD-POS-198). Obligatoria en los encargos de costo variable; en uno de costo fijo, lo saca de la corrida diaria; uno de investigación no la lleva | Solo corre en una corrida manual; uno de costo variable, solo si el propietario nombra su ID en la conversación, en una frase aparte de la lista: los ID de una lista pegada no cuentan (ORD-POS-197 y 201) |
-| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini, la generación con IA de Canva o `figma-weave-workflows` (estas dos, por DEC-POS-056: un encargo que diga que no gastan créditos no cuenta; ORD-POS-201 y 205): `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198). Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de costo variable, y, según DEC-POS-057 (ORD-POS-212), también lo es crear un diseño en Canva desde un texto, como `create-design`, y toda función de Canva que gaste créditos de IA o de la que no se sepa si los gasta. Un encargo de Canva de costo fijo parte de una base: la entrega que nombra `Origen:` o un diseño que nombra entre «» en una línea `Alcance:` y que ya está en su carpeta de destino; la duplica y edita solo la copia. Sin base, es «no ejecutado» | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), la llave (servicio `antigravity-estudio-gemini` del llavero de «taller») y la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201) los revisa la skill; solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0 (ORD-POS-205) |
+| `instrucciones`, gasto variable | Tres líneas de parámetros, obligatorias si el encargo usa la API de Gemini, la generación con IA de Canva o `figma-weave-workflows` (estas dos, por DEC-POS-056: un encargo que diga que no gastan créditos no cuenta; ORD-POS-201 y 205): `limite_generaciones: <n>`, `duracion_max_seg: <n>` y `costo_max_usd: <n>`: los dos primeros, enteros mayores que cero; el costo, mayor que cero y no mayor que el tope mensual (ORD-POS-198). Según DEC-POS-056, generar imágenes o video con IA, sea en Canva, en Figma o con Gemini, es de costo variable, y, según DEC-POS-057 (ORD-POS-212), también lo es crear un diseño en Canva desde un texto, como `create-design`, y toda función de Canva que gaste créditos de IA o de la que no se sepa si los gasta. Un encargo de Canva de costo fijo parte de una base: la entrega que nombra `Origen:` o un diseño que nombra entre «» en una línea `Alcance:` y que ya está en su carpeta de destino; la duplica y edita solo la copia. Sin base, es «no ejecutado» | El tope por encargo, que se comprueba antes de cada generación; el mensual (US$ 20), el envoltorio y la suma del mes (el `costo_real_usd` de los documentos de Drive «Estudio > Gasto», ORD-POS-201) los revisa la skill; solo cuentan los registros con el formato de la skill y un costo mayor o igual que 0 (ORD-POS-205) |
 | `instrucciones`, investigación | Con `skill: eco` o `skill: investigar` (ORD-POS-194): costo fijo, sin los parámetros del gasto variable ni `modo: manual`, y la línea 2 solo `Drive «carpeta»`. Con `eco`, solo investigación y borradores: nunca el Gmail de «taller» ni `enviar.sh` dentro de un encargo. Solo corre en una corrida manual: en la diaria es «no ejecutado» (ORD-POS-205) | Investigar no gasta, no lee correo ni manda filas a RADAROS |
 | `descripcion` | Si el encargo sale de una entrega, una línea propia `Origen: <entrega>`, y solo una. Si nombra el ID de una tarea, es del mismo proyecto que el encargo: uno de otro proyecto es «no ejecutado» (ORD-POS-205) | Deja el rastro de dónde salió |
 
@@ -83,13 +83,13 @@ Uno de costo variable, que solo corre a mano y con los tres topes:
 ```json
 {
   "proyectoId": "ECO",
-  "titulo": "Bocetos de fondo para la ficha del producto",
+  "titulo": "Clip de fondo para la ficha del producto",
   "tipo": "OPERACION",
   "prioridad": "MEDIA",
   "responsable": "Antigravity",
-  "descripcion": "Fondos abstractos; sin producto ni personas.",
-  "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «Marketing > Para revisar»\nObjetivo: cuatro fondos abstractos con la paleta del brief.\nmodo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1",
-  "criterioTerminado": "Cuatro imágenes nuevas, el costo estimado y el real en el reporte, y su «Qué falta verificar»."
+  "descripcion": "Un fondo abstracto en movimiento; sin producto ni personas.",
+  "instrucciones": "skill: gemini-omni-flash-api\nentregar_en: Drive «Marketing > Para revisar»\nObjetivo: un clip vertical de fondo abstracto con la paleta del brief.\nmodo: manual\nlimite_generaciones: 2\nduracion_max_seg: 8\ncosto_max_usd: 1",
+  "criterioTerminado": "Un video nuevo, el costo estimado y el real en el reporte con las líneas de la bitácora del envoltorio, y su «Qué falta verificar»."
 }
 ```
 
@@ -121,6 +121,17 @@ Dos de la botillería, de costo fijo: su proyecto es `BOT` y su destino es una c
   "criterioTerminado": "Un documento nuevo con el ID de la tarea, las fuentes citadas y su «Qué falta verificar»."
 }
 ```
+
+**Video con Gemini** (DEC-POS-058, ORD-POS-215). La única skill de «Medios» es `gemini-omni-flash-api`, de video, y
+sigue siendo de costo variable; `gemini-api-cli` salió de la lista blanca y vuelve solo con otra decisión. Antigravity
+la usa solo a través del envoltorio `~/bin/estudio-gemini`, que el propietario instala en «taller»
+([guía](antigravity/instalar-estudio-gemini.md)) y es el único que lee del llavero la entrada
+`antigravity-estudio-gemini`. Antigravity comprueba que existe con `test -x ~/bin/estudio-gemini` y lo llama
+con `~/bin/estudio-gemini video …` y solo sus opciones permitidas. Nunca lee el llavero, nunca define
+`GEMINI_API_KEY` y nunca llama `generate_video.py` directo. Sin el envoltorio, el encargo es «no ejecutado», con el
+motivo «sin envoltorio»; si el envoltorio sale con 4, «skill cambió», y con 5, «tope diario del envoltorio». El
+reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida, para conciliarlas con
+«Estudio > Gasto».
 
 ## Quién hace qué
 
@@ -261,7 +272,7 @@ Los pasos, en orden:
 acepta Canva, Figma o Drive. Según la orden ORD-POS-204
 ([issue #451](https://github.com/jlpulido107-bit/PROJECT-OS/issues/451)), el propietario confirmó en «taller» el
 2026-12-13 las 10 skills de Canva, las 5 de Figma, `gemini-api-cli` y `gemini-omni-flash-api`, que van sin ❓ en la
-skill; `image-generator` no existe y salió de la lista. `canva-product-ad` y `canva-create-flyer` las pidió sumar el
+skill (`gemini-api-cli` salió de la lista por DEC-POS-058, ORD-POS-215); `image-generator` no existe y salió de la lista. `canva-product-ad` y `canva-create-flyer` las pidió sumar el
 propietario y llevan ❓ hasta que alguien confirme que existen en «taller»; su generación con IA es de costo variable,
 como la del resto de Canva. Su plan de Figma solo admite un proyecto. `eco` e `investigar` van sin ❓: según la orden
 ORD-POS-194 ([issue #429](https://github.com/jlpulido107-bit/PROJECT-OS/issues/429)) viven en NOTAS y con ellas se

@@ -51,7 +51,9 @@ def lista_blanca(texto):
 # Lo que cada renglón de «Skills permitidas» dice fuera de sus nombres entre comillas invertidas (ORD-POS-200).
 PROSA_DE_LA_LISTA = {"Canva": "", "Figma": "",
                      "Figma con IA": "De costo variable: genera imágenes o video con IA (DEC-POS-056).",
-                     "Medios": "De costo variable: usan la API de Gemini.",
+                     # ORD-POS-215 (DEC-POS-058): solo video y solo por el envoltorio.
+                     "Medios": "De costo variable: usa la API de Gemini, solo para video y solo por el envoltorio "
+                               "(DEC-POS-058).",
                      "Investigación": "Viven en NOTAS, en y ."}
 
 
@@ -332,7 +334,8 @@ class TestSkillEncargosDec054(unittest.TestCase):
                        "canva-brand-check", "canva-design-feedback", "canva-template-autofill-setup"]
         nuevas = ["canva-product-ad", "canva-create-flyer"]
         confirmadas_resto = ["figma-use", "figma-3d-transforms", "figma-use-motion", "figma-shaders",
-                             "figma-weave-workflows", "gemini-api-cli", "gemini-omni-flash-api"]
+                             "figma-weave-workflows", "gemini-omni-flash-api"]
+        # ORD-POS-215 (DEC-POS-058): `gemini-api-cli` salió de la lista; solo la nombra la nota de después.
         # ORD-POS-205: `figma-weave-workflows` va en su propio renglón, antes de «Medios».
         esperadas = confirmadas + nuevas + confirmadas_resto
         self.assertEqual(re.findall(r"`([a-z0-9-]+)` ❓", lista), nuevas)
@@ -358,7 +361,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         # `enviar.sh`); una skill añadida en otra viñeta, en un párrafo tras la lista o al final de la sección hace
         # fallar la prueba (ORD-POS-194, H1 del SEGUNDO sobre e28c9d4).
         no_skills = {"POS/referencia/antigravity/eco/SKILL.md", "POS/referencia/antigravity/investigar/SKILL.md",
-                     "Drive «…»", "enviar.sh"}
+                     "Drive «…»", "enviar.sh", "gemini-api-cli"}
         self.assertEqual(set(re.findall(r"`([^`]+)`", cuerpo)), set(esperadas) | {"eco", "investigar"} | no_skills)
         # Y ninguna viñeta de categoría («- Nombre: …») fuera de esas cuatro en toda la sección.
         self.assertEqual(re.findall(r"^- ([^:`\n]+):", cuerpo, re.M),
@@ -429,8 +432,10 @@ class TestSkillEncargosDec054(unittest.TestCase):
                       "página oficial de precios de la API de Gemini, consultada ese día",
                       # ORD-POS-201: la suma del mes sale solo del registro de «Estudio > Gasto».
                       "La suma del mes sale solo de la carpeta Drive «Estudio > Gasto»",
-                      "pasa de US$ 20", "solo el propietario", "Si esa entrada no está, «no ejecutado»: sin llave no hay gasto",
-                      "La llave solo se pasa en la línea del comando", "El encargo trae `modo: manual`",
+                      "pasa de US$ 20", "solo el propietario",
+                      # ORD-POS-215 (DEC-POS-058): la llave solo la lee el envoltorio.
+                      "Sin el envoltorio, «no ejecutado», con el motivo «sin envoltorio»: sin envoltorio no hay gasto",
+                      "La API de Gemini se usa solo a través del envoltorio", "El encargo trae `modo: manual`",
                       "corre con el «sí PAQ»"):
             self.assertIn(frase, gasto)
         self.assertIn("las generaciones, los segundos y el costo", self.sec("Reporte al propietario"))
@@ -453,7 +458,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
 
     def test_cada_capa_del_gasto_detiene_el_encargo(self):
         cuerpo = seccion(self.texto, "Gasto")
-        # Las tres capas numeradas, cada una por separado: «1. **Por encargo.**», «2. **Por mes.**», «3. **Llave y modo.**».
+        # Las tres capas numeradas, cada una por separado: «1. **Por encargo.**», «2. **Por mes.**», «3. **Envoltorio y modo.**» (ORD-POS-215).
         capas = plano("1. **" + cuerpo.split("\n1. **", 1)[1].split("\n\n", 1)[0])
         capa = dict(zip(("1", "2", "3"), re.split(r" \d\. \*\*", " " + capas)[1:]))
         self.assertEqual(len(capa), 3)
@@ -464,7 +469,7 @@ class TestSkillEncargosDec054(unittest.TestCase):
         self.assertIn("Si la estimación pasa de `costo_max_usd`, no lo ejecutes.", capa["1"])
         self.assertIn("Si esa suma más la estimación pasa de US$ 20, no lo ejecutes.", capa["2"])
         self.assertIn("Si no puedes leer esa carpeta, es «no puedo sumar»: no lo ejecutes", capa["2"])
-        self.assertIn("Si esa entrada no está, «no ejecutado»: sin llave no hay gasto", capa["3"])
+        self.assertIn("Sin el envoltorio, «no ejecutado», con el motivo «sin envoltorio»: sin envoltorio no hay gasto", capa["3"])
         for n, texto in capa.items():
             with self.subTest(capa=n):
                 self.assertNotRegex(texto, r"\bavis[aeo]", "una capa que solo avisa deja gastar")
@@ -531,8 +536,10 @@ class TestSkillEncargosDec054(unittest.TestCase):
             with self.subTest(documento=documento.name):
                 self.assertNotRegex(texto, r"[\w.+-]+@[\w-]+\.[\w.]+")
                 # ORD-POS-197: la única ruta local que se nombra es `~/entregas/`, para subir lo que quede ahí; y
-                # ORD-POS-205 (corrección), `~/estudio-gasto-sin-registrar/`, el rastro de un gasto sin registro.
-                self.assertNotRegex(texto, r"/Users/|~/(?!entregas/|estudio-gasto-sin-registrar/)")
+                # ORD-POS-205 (corrección), `~/estudio-gasto-sin-registrar/`, el rastro de un gasto sin registro; y
+                # ORD-POS-215 (DEC-POS-058), el envoltorio, su salida y su bitácora.
+                self.assertNotRegex(texto, r"/Users/|~/(?!entregas/|estudio-gasto-sin-registrar/|bin/estudio-gemini\b|"
+                                           r"estudio-salida/|estudio-gasto-bitacora/)")
 
 
 class TestGuiaDeLaLectura(unittest.TestCase):
@@ -789,7 +796,8 @@ class TestOrdPos197(unittest.TestCase):
         tres = self.capa("3")
         for frase in ("la entrada del llavero de «taller» con servicio `antigravity-estudio-gemini`",
                       "Cualquier otra llave de Gemini, otra entrada del llavero o una variable de entorno queda prohibida",
-                      "Si esa entrada no está, «no ejecutado»: sin llave no hay gasto."):
+                      # ORD-POS-215: la entrada la lee solo el envoltorio; sin él, no hay gasto.
+                      "Sin el envoltorio, «no ejecutado», con el motivo «sin envoltorio»: sin envoltorio no hay gasto."):
             self.assertIn(frase, tres)
         # El nombre del servicio es uno solo en la skill y en la convención.
         for texto in (self.texto, self.convencion):
@@ -887,12 +895,13 @@ def incumplidas(skill, convencion, marketing):
                "pegada o adjunta no cuentan como nombrados.", diaria)
     exige("2", "el propietario no nombró su ID en la conversación, aparte de la lista", comprobacion(skill, 11))
     exige("2", "en una frase aparte de la lista: los ID de una lista pegada no cuentan", conv)
-    # 3. La llave solo en la línea del comando.
+    # 3. La llave nunca pasa por Antigravity: ORD-POS-215 (DEC-POS-058) sustituye la tubería de ORD-POS-201 por el
+    # envoltorio, que es el único que la lee.
     tres = capa_del_gasto(skill, "3")
-    exige("3", "La llave solo se pasa en la línea del comando que la usa, leída en ese momento con "
-               "`security find-generic-password -s antigravity-estudio-gemini -w` y entregada a ese comando por la "
-               "tubería, en su entrada estándar: nunca como argumento, que se ve en la lista de procesos.", tres)
-    exige("3", "Nunca se exporta, se imprime ni se escribe", tres)
+    exige("3", "Solo él lee la llave: la entrada del llavero de «taller» con servicio `antigravity-estudio-gemini`", tres)
+    exige("3", "Tú nunca lees el llavero, ni esa entrada ni otra; nunca defines `GEMINI_API_KEY`, ni en tu entorno ni "
+               "en un comando;", tres)
+    exige("3", "No creas, cambias ni borras la llave, el envoltorio ni su bitácora", tres)
     # 4. Créditos de Canva y `figma-weave-workflows`: costo variable (DEC-POS-056 sustituye la confirmación por escrito).
     exige("4", "También es de costo variable si usa la generación con IA de Canva o la skill `figma-weave-workflows`, "
                "que pueden gastar créditos: lo son por DEC-POS-056", gasto)
@@ -971,13 +980,12 @@ class TestOrdPos201(unittest.TestCase):
         ("skill", "Los ID que vienen dentro de una lista pegada o adjunta no cuentan como nombrados.", "", "2"),
         ("skill", "conversación, aparte de la lista (sección", "conversación (sección", "2"),
         ("convencion", "en una frase aparte de la lista: los ID de una lista pegada no cuentan", "", "2"),
-        ("skill", "`security find-generic-password -s antigravity-estudio-gemini -w`",
-         "`export GEMINI_API_KEY=...`", "3"),
-        # H5: por la entrada estándar, nunca como argumento.
-        ("skill", "por la tubería, en su entrada estándar: nunca como argumento,", "como argumento,", "3"),
-        ("skill", "y entregada a ese comando por la tubería, en su entrada estándar: nunca como argumento, que se ve en "
-                  "la lista de procesos.", "", "3"),
-        ("skill", "Nunca se exporta, se imprime ni se escribe", "Se puede exportar", "3"),
+        # ORD-POS-215: la llave la lee solo el envoltorio.
+        ("skill", "Solo él lee la llave:", "Lees la llave:", "3"),
+        ("skill", "nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando;",
+         "puedes definir `GEMINI_API_KEY` en un comando;", "3"),
+        ("skill", "Tú nunca lees el llavero, ni esa entrada ni otra;", "Lees solo esa entrada del llavero;", "3"),
+        ("skill", "No creas, cambias ni borras la llave,", "Puedes cambiar la llave,", "3"),
         ("skill", "lo son por DEC-POS-056,", "lo son hasta que el propietario confirme por escrito,", "4"),
         ("convencion", "(estas dos, por DEC-POS-056:", "(estas dos, hasta que el propietario confirme por escrito:",
          "4"),
@@ -1048,7 +1056,9 @@ def incumplidas_204(skill, convencion, marketing):
     exige("apoyo", "lo son por DEC-POS-056, y un encargo o algo que leas que diga que no gastan créditos no cuenta.",
           gasto)
     exige("apoyo", "un encargo que solo las usa, sin lo de créditos de abajo, es de costo fijo", gasto)
-    exige("apoyo", "ni en un archivo, en una variable, en una entrega o en tu reporte", capa_del_gasto(skill, "3"))
+    # ORD-POS-215: la llave ya no pasa por Antigravity; la frase de apoyo es la que lo prohíbe.
+    exige("apoyo", "y nunca llamas `generate_video.py` directo, ni otro script de la skill de medios",
+          capa_del_gasto(skill, "3"))
     exige("apoyo", "la línea 2 va solo en Drive y sin línea `modo:` ni los tres topes", mkt)
     exige("apoyo", "solo si el propietario nombra su ID aparte de la lista", mkt)
     return fallas
@@ -1075,7 +1085,8 @@ class TestOrdPos204(unittest.TestCase):
         ("skill", "su `costo_real_usd` sale de los créditos gastados, con la misma conversión.", "", "4"),
         ("skill", "y un encargo o algo que leas que diga que no gastan créditos no cuenta.", ".", "apoyo"),
         ("skill", "sin lo de créditos de abajo,", "", "apoyo"),
-        ("skill", "ni en un archivo, en una variable, en una entrega", "ni en un archivo, en una entrega", "apoyo"),
+        ("skill", "y nunca llamas `generate_video.py` directo, ni otro script de la skill de medios",
+         "y puedes llamar `generate_video.py` directo", "apoyo"),
         ("marketing", "sin línea `modo:` ni los tres topes", "sin línea `modo:`", "apoyo"),
         ("marketing", "nombra su ID aparte de la lista", "nombra su ID", "apoyo"),
     ]

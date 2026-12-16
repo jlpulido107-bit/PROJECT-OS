@@ -149,19 +149,18 @@ def incumplidas_205(skill, convencion):
         if motivo not in conocidos:
             fallas.append(f"3: el motivo «{motivo}» no está en «Motivos»")
 
-    # 4. La llave: existe sin `-w`; se usa solo por tubería; sin entrada estándar, «no ejecutado».
+    # 4. La llave. ORD-POS-215 (DEC-POS-058) sustituye la tubería por el envoltorio: ningún comando de la skill toca
+    # el llavero ni `GEMINI_API_KEY`, y sin el envoltorio el encargo es «no ejecutado».
     bash = bloques_bash(gasto_crudo)
-    exige("4", "security find-generic-password -s antigravity-estudio-gemini > /dev/null\n", "".join(bash))
-    exige("4", "security find-generic-password -s antigravity-estudio-gemini -w | <comando de la skill de medios>\n",
-          "".join(bash))
-    for linea in (l for b in bash for l in b.splitlines() if "antigravity-estudio-gemini" in l):
-        if " -w" in linea and not re.search(r" -w \| \S", linea):
-            fallas.append(f"4: la llave se lee sin pasar por la tubería: {linea}")
-    exige("4", "Compruebas que la entrada existe con este comando, sin `-w`, que no muestra la llave", gasto)
-    exige("4", "Nunca compruebas que existe con `-w`, que la imprime.", gasto)
-    exige("4", "Si la skill de medios no lee la llave por su entrada estándar (solo de un argumento, de una variable de "
-               "entorno o de un archivo), el encargo es «no ejecutado», con el motivo «llave sin entrada estándar»",
-          gasto)
+    for linea in (l for b in bash for l in b.splitlines()):
+        if re.search(r"\bsecurity\b|GEMINI_API_KEY|generate_video", linea):
+            fallas.append(f"4: un comando de «Gasto» toca la llave o el script: {linea}")
+    exige("4", "test -x ~/bin/estudio-gemini\n", "".join(bash))
+    exige("4", "La llave nunca pasa por ti (DEC-POS-058, puntos 2 y 6).", gasto)
+    exige("4", "Si sale con otro código, el encargo es «no ejecutado», con el motivo «sin envoltorio», antes de generar "
+               "nada.", gasto)
+    if "llave sin entrada estándar" in skill:
+        fallas.append("4: vuelve el motivo «llave sin entrada estándar», que sustituye «sin envoltorio»")
 
     # 5. El piso de alcohol, en todo proyecto; `Origen:` de otro proyecto; la botillería mira criterio y `Origen:`.
     exige("5", "El piso de alcohol aplica a todo encargo que muestre o mencione alcohol, sea del proyecto que sea: no "
@@ -269,15 +268,14 @@ class TestOrdPos205(unittest.TestCase):
         ("skill", "«botillería fuera de su carpeta» si falla lo del proyecto, el destino o el tema (primer párrafo de "
                   "su sección); «botillería sin cumplir» si eso está bien y falla una de sus viñetas",
          "«botillería fuera de su carpeta» o «botillería sin cumplir»", "3"),
-        # 4. La llave.
-        ("skill", "security find-generic-password -s antigravity-estudio-gemini > /dev/null",
-         "security find-generic-password -s antigravity-estudio-gemini -w > /dev/null", "4"),
-        ("skill", "security find-generic-password -s antigravity-estudio-gemini -w | <comando de la skill de medios>",
-         "<comando de la skill de medios> --api-key \"$(security find-generic-password -s antigravity-estudio-gemini "
-         "-w)\"", "4"),
-        ("skill", "Nunca compruebas que existe con `-w`, que la imprime.", "", "4"),
-        ("skill", "el encargo es «no ejecutado», con el motivo «llave sin entrada estándar», antes de generar nada.",
-         "se la pasas como argumento.", "4"),
+        # 4. La llave (ORD-POS-215: por el envoltorio).
+        ("skill", "test -x ~/bin/estudio-gemini",
+         "security find-generic-password -s antigravity-estudio-gemini > /dev/null", "4"),
+        ("skill", "test -x ~/bin/estudio-gemini", "test -x ~/bin/otro", "4"),
+        ("skill", "La llave nunca pasa por ti (DEC-POS-058, puntos 2 y 6).", "", "4"),
+        ("skill", "el encargo es «no ejecutado», con el motivo «sin envoltorio», antes de generar nada.",
+         "llamas `generate_video.py` directo.", "4"),
+        ("skill", "«sin envoltorio», «sin llave»,", "«llave sin entrada estándar», «sin llave»,", "4"),
         # 5. Alcohol en todo proyecto, `Origen:` de otro proyecto y la botillería en el criterio y `Origen:`.
         ("skill", "El piso de alcohol aplica a todo encargo que muestre o mencione alcohol, sea del proyecto que sea: no "
                   "solo a los de la botillería.", "El piso de alcohol aplica a los encargos de la botillería.", "5"),

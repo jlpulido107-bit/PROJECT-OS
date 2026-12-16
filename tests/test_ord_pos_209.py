@@ -142,8 +142,10 @@ class TestMutaciones(unittest.TestCase):
     def test_criterio_4_motivos_completos(self):
         self.assertMata("«sin topes» o, si la estimación pasa de `costo_max_usd` antes de la primera generación, "
                         "«estimación sobre el tope del encargo» (capa 1)", "«sin topes» (capa 1)", "4")
-        self.assertMata("«llave sin entrada estándar» o, si es de costo variable y no trae `modo: manual` en una "
-                        "corrida manual, «sin modo manual» (capa 3)", "«llave sin entrada estándar» (capa 3)", "4")
+        # ORD-POS-215: «sin envoltorio» sustituye a «llave sin entrada estándar».
+        self.assertMata("«tope diario del envoltorio» si sale con 5 o, si es de costo variable y no trae `modo: manual` "
+                        "en una corrida manual, «sin modo manual» (capa 3)", "«tope diario del envoltorio» si sale con 5 "
+                        "(capa 3)", "4")
         self.assertMata("con el motivo «estimación sobre el tope del encargo», y no generas nada.",
                         "y no generas nada.", "4")
         self.assertMata("Si en una corrida manual no trae `modo: manual`, «no ejecutado», con el motivo «sin modo "
