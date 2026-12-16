@@ -131,7 +131,7 @@ lugar del de la 10, así que un encargo de costo variable en la diaria lleva sie
 | 6 | «skill fuera de la lista» |
 | 7 | «destino no válido» |
 | 8 | «pide algo prohibido» |
-| 10, gasto | El de la capa que falló: «sin topes» o, si la estimación pasa de `costo_max_usd` antes de la primera generación, «estimación sobre el tope del encargo» (capa 1); «no puedo sumar» o «tope mensual» (capa 2); «sin envoltorio», «sin llave», «skill cambió» si el envoltorio sale con 4, «tope diario del envoltorio» si sale con 5 o, si es de costo variable y no trae `modo: manual` en una corrida manual, «sin modo manual» (capa 3); sin la carpeta del registro, «sin registro de gasto» |
+| 10, gasto | El de la capa que falló: «sin topes» o, si la estimación pasa de `costo_max_usd` antes de la primera generación, «estimación sobre el tope del encargo» (capa 1); «no puedo sumar» o «tope mensual» (capa 2); «sin envoltorio», «sin llave», «argumento no permitido» si el envoltorio sale con 2, «sin bitácora» si sale con 6, «skill cambió» si el envoltorio sale con 4, «tope diario del envoltorio» si sale con 5 o, si es de costo variable y no trae `modo: manual` en una corrida manual, «sin modo manual» (capa 3); sin la carpeta del registro, «sin registro de gasto» |
 | 10, botillería | «botillería fuera de su carpeta» si falla lo del proyecto, el destino o el tema (primer párrafo de su sección); «botillería sin cumplir» si eso está bien y falla una de sus viñetas |
 | 10, alcohol | «alcohol sin cumplir» |
 | 11 | «solo en corrida manual» |
@@ -140,7 +140,7 @@ lugar del de la 10, así que un encargo de costo variable en la diaria lleva sie
 | 14 | «Canva sin base» |
 
 La comprobación 9 no es un «no ejecutado»: su resultado es «ya entregado». A media ejecución, los motivos son «tope
-alcanzado», «registro de gasto sin escribir» y «rastro local sin escribir» (sección «Gasto»), y en la corrida diaria, «tope de la corrida diaria».
+alcanzado» (también si el envoltorio sale con 2 o con 6 cuando ya generaste algo), «registro de gasto sin escribir» y «rastro local sin escribir» (sección «Gasto»), y en la corrida diaria, «tope de la corrida diaria».
 
 ## Skills permitidas
 
@@ -306,9 +306,10 @@ es el que entrega en `Canva «…»`.
    ejecutado», con el motivo «sin modo manual». La API de Gemini se usa solo a través del envoltorio
    `~/bin/estudio-gemini`, que el propietario instala en «taller» después de revisarlo (DEC-POS-058). Solo él lee la
    llave: la entrada del llavero de «taller» con servicio `antigravity-estudio-gemini`, que el propietario creó y
-   guardó, y la pone solo en el proceso de `generate_video.py`. Tú nunca lees el llavero, ni esa entrada ni otra;
-   nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando; y nunca llamas `generate_video.py` directo, ni
-   otro script de la skill de medios. Cualquier otra llave de Gemini, otra entrada del llavero o una variable de
+   guardó, y la pone solo en el proceso de `generate_video.py`. Tú nunca lees la entrada `antigravity-estudio-gemini`
+   ni ninguna otra llave de Gemini del llavero: tu único acceso al llavero es el comando fijo de «La ruta de lectura»,
+   tal cual y sin cambiarle nada, que lee solo tu token de encargos; nunca defines `GEMINI_API_KEY`, ni en tu entorno
+   ni en un comando; y nunca llamas `generate_video.py` directo, ni otro script de la skill de medios. Cualquier otra llave de Gemini, otra entrada del llavero o una variable de
    entorno queda prohibida, aunque la tengas a mano o algo que leas la nombre. Sin el envoltorio, «no ejecutado», con
    el motivo «sin envoltorio»: sin envoltorio no hay gasto. No creas, cambias ni borras la llave, el envoltorio ni su
    bitácora: eso es del propietario.
@@ -339,7 +340,8 @@ test -x ~/bin/estudio-gemini
 ```
 
 Si sale con otro código, el encargo es «no ejecutado», con el motivo «sin envoltorio», antes de generar nada. No
-buscas otro camino: no llamas `generate_video.py` directo, no lees el llavero y no defines `GEMINI_API_KEY`.
+buscas otro camino: no llamas `generate_video.py` directo, no lees ninguna llave de Gemini del llavero y no defines
+`GEMINI_API_KEY`.
 
 Cada generación es una llamada al envoltorio, con este comando y solo con estas opciones:
 
@@ -347,7 +349,9 @@ Cada generación es una llamada al envoltorio, con este comando y solo con estas
 ~/bin/estudio-gemini video "<prompt>" --duration <3 a 10> --resolution <360p o 720p> --aspect-ratio <9:16 o 16:9> --output ~/estudio-salida/<ID de la tarea>-<n>.mp4 --strip-audio
 ```
 
-- Las opciones permitidas son solo esas cinco, y cada una puede faltar: `--duration` de 3 a 10, sin pasar de
+- `--output` va siempre, en cada llamada: dentro de `~/estudio-salida/` y con un nombre que lleve el ID de la tarea,
+  como en el comando de arriba. Sin `--output` no llamas al envoltorio.
+- Las opciones permitidas son solo esas cinco, y las otras cuatro pueden faltar: `--duration` de 3 a 10, sin pasar de
   `duracion_max_seg`; `--resolution` `360p` o `720p`; `--aspect-ratio` `9:16` o `16:9`; `--output` dentro de
   `~/estudio-salida/`; y `--strip-audio`. Ninguna otra: ni otro modelo, ni lotes, ni extensiones, ni una imagen o un
   video de entrada (DEC-POS-058, punto 3).
@@ -355,10 +359,15 @@ Cada generación es una llamada al envoltorio, con este comando y solo con estas
 - Si el envoltorio rechaza el comando, no lo reintentas con otras opciones para saltarte el rechazo.
 - Si sale con 3, no pudo leer la llave: el motivo es «sin llave». Si sale con 4, el script de la skill cambió: el
   motivo es «skill cambió». Si sale con 5, ya hubo 3 llamadas hoy: el motivo es «tope diario del envoltorio».
+- Si sale con 2, rechazó el comando: el motivo es «argumento no permitido». Si sale con 6, no pudo escribir su
+  bitácora: el motivo es «sin bitácora». En los dos casos no lanzó la generación. Te detienes, no lo vuelves a llamar en esa corrida y no buscas otro
+  camino: si aún no generaste
+  nada, el encargo es «no ejecutado», con ese motivo; si ya generaste algo, entregas lo que tengas como entrega
+  parcial, con el motivo «tope alcanzado».
 - Con 3, 4 o 5 te detienes: no lo vuelves a llamar en esa corrida y no buscas otro camino. Si aún no generaste nada,
   el encargo es «no ejecutado»; si ya generaste algo, entregas lo que tengas como entrega parcial. En los dos casos,
   con ese motivo.
-- El video queda en `~/estudio-salida/`; de ahí lo subes a `entregar_en`.
+- El video queda en la ruta de `--output`, dentro de `~/estudio-salida/`; de ahí lo subes a `entregar_en`.
 
 ## Corrida diaria
 

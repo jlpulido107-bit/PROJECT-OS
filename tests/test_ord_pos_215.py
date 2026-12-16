@@ -10,6 +10,14 @@
 4. El reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida.
 5. La convención dice lo mismo, y su ejemplo de costo variable usa `gemini-omni-flash-api` y pasa por `pm-alta.sh`.
 
+Corrección de la ronda 1 (dictamen SEGUNDO del PR #474):
+H1. La prohibición del llavero es solo para Gemini: la skill no vuelve a prohibir el llavero entero, y el comando fijo
+    de «La ruta de lectura», que lee el token de encargos, sigue ahí sin cambios.
+H2. «Motivos» da motivo fijo a las salidas 2 («argumento no permitido») y 6 («sin bitácora») del envoltorio, que
+    coinciden con `docs/antigravity/estudio-gemini.sh`.
+H3. `--output` va en cada llamada, dentro de `~/estudio-salida/` y con el ID de la tarea en el nombre; desde ahí se
+    sube a `entregar_en`.
+
 Más el encabezado de la skill, que nombra esta orden. Cada regla tiene su mutación: si el texto deja de decirla, la
 suite falla.
 """
@@ -26,6 +34,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_encargos_antigravity import CONVENCION, SKILL_ENCARGOS, capa_del_gasto, mutar, plano, seccion  # noqa: E402
 from test_encargos_ord_pos_205 import bloques_bash, motivos  # noqa: E402
 from test_pm_alta import CURL_FALSO, SCRIPT, categorias_del_documento  # noqa: E402
+
+ENVOLTORIO = Path(__file__).resolve().parent.parent / "docs" / "antigravity" / "estudio-gemini.sh"
+
+# El comando fijo de «La ruta de lectura» (DEC-POS-052): el único acceso de Antigravity al llavero.
+COMANDO_DE_ENCARGOS = (
+    "security find-generic-password -s project-os-antigravity-token -a antigravity -w \\\n"
+    "  | sed 's/^/Authorization: Bearer /' \\\n"
+    "  | curl -sS -w '\\n%{http_code}\\n' -H @- \\\n"
+    "      https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/antigravity/encargos\n"
+)
 
 # Las opciones que DEC-POS-058 (punto 3) permite al envoltorio, en el orden del comando de la skill.
 OPCIONES = ["--duration", "--resolution", "--aspect-ratio", "--output", "--strip-audio"]
@@ -75,11 +93,11 @@ def incumplidas_215(skill, convencion):
                "`--aspect-ratio` `9:16` o `16:9`; `--output` dentro de `~/estudio-salida/`; y `--strip-audio`. Ninguna "
                "otra: ni otro modelo, ni lotes, ni extensiones, ni una imagen o un video de entrada", plano_paso)
     exige("2", "La API de Gemini se usa solo a través del envoltorio `~/bin/estudio-gemini`", tres)
-    exige("2", "Tú nunca lees el llavero, ni esa entrada ni otra;", tres)
+    exige("2", "Tú nunca lees la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero", tres)
     exige("2", "nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando;", tres)
     exige("2", "y nunca llamas `generate_video.py` directo, ni otro script de la skill de medios.", tres)
-    exige("2", "No buscas otro camino: no llamas `generate_video.py` directo, no lees el llavero y no defines "
-               "`GEMINI_API_KEY`.", plano_paso)
+    exige("2", "No buscas otro camino: no llamas `generate_video.py` directo, no lees ninguna llave de Gemini del "
+               "llavero y no defines `GEMINI_API_KEY`.", plano_paso)
     if "DEC-POS-058" not in tres or "DEC-POS-058" not in plano_paso:
         fallas.append("2: la capa 3 o «La llave, paso a paso» no cita DEC-POS-058")
 
@@ -109,12 +127,53 @@ def incumplidas_215(skill, convencion):
                   "`gemini-api-cli` salió de la lista blanca y vuelve solo con otra decisión.",
                   "comprueba que existe con `test -x ~/bin/estudio-gemini` y lo llama con `~/bin/estudio-gemini video …` "
                   "y solo sus opciones permitidas.",
-                  "Nunca lee el llavero, nunca define `GEMINI_API_KEY` y nunca llama `generate_video.py` directo.",
+                  "Nunca lee la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero",
+                  "Nunca define `GEMINI_API_KEY` y nunca llama `generate_video.py` directo.",
                   "«sin envoltorio»; si el envoltorio sale con 4, «skill cambió», y con 5, «tope diario del envoltorio».",
                   "El reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida"):
         exige("5", frase, conv)
     if "gemini-api-cli\\n" in convencion or "skill: gemini-api-cli" in convencion:
         fallas.append("5: un ejemplo de la convención usa `gemini-api-cli`")
+
+    # H1. El llavero: solo Gemini queda prohibido, y el comando de encargos no cambia.
+    for nombre, texto in (("skill", skill), ("convención", convencion)):
+        absoluta = re.search(r"(?:nunca|no) lees? el llavero(?! para)", plano(texto), re.IGNORECASE)
+        if absoluta:
+            fallas.append(f"H1: la {nombre} vuelve a prohibir el llavero entero: «{absoluta[0]}»")
+    exige("H1", "tu único acceso al llavero es el comando fijo de «La ruta de lectura», tal cual y sin cambiarle nada, "
+                "que lee solo tu token de encargos", tres)
+    exige("H1", "su único acceso al llavero es el comando fijo de la ruta de lectura de encargos, que no cambia.", conv)
+    ruta = skill.split("### La ruta de lectura\n", 1)[1].split("\n### ", 1)[0] if "### La ruta de lectura\n" in skill else ""
+    if bloques_bash(ruta)[:1] != [COMANDO_DE_ENCARGOS]:
+        fallas.append("H1: falta o cambió el comando fijo de «La ruta de lectura»")
+
+    # H2. Salidas 2 y 6 del envoltorio, con motivo fijo y los mismos códigos que el script.
+    envoltorio = ENVOLTORIO.read_text(encoding="utf-8") if ENVOLTORIO.exists() else ""
+    if "uso no permitido" not in envoltorio.split("uso() {", 1)[-1].split("}", 1)[0] or "exit 2" not in envoltorio:
+        fallas.append("H2: el envoltorio ya no sale con 2 por uso no permitido")
+    if not re.search(r"sin bitácora[^\n]*exit 6", envoltorio):
+        fallas.append("H2: el envoltorio ya no sale con 6 sin bitácora")
+    for motivo in ("argumento no permitido", "sin bitácora"):
+        if motivo not in gasto:
+            fallas.append(f"H2: «{motivo}» no está en la fila «10, gasto» de «Motivos»")
+    exige("H2", "«argumento no permitido» si el envoltorio sale con 2, «sin bitácora» si sale con 6", fila)
+    exige("H2", "Si sale con 2, rechazó el comando: el motivo es «argumento no permitido». Si sale con 6, no pudo "
+                "escribir su bitácora: el motivo es «sin bitácora».", plano_paso)
+    exige("H2", "si aún no generaste nada, el encargo es «no ejecutado», con ese motivo; si ya generaste algo, "
+                "entregas lo que tengas como entrega parcial, con el motivo «tope alcanzado».", plano_paso)
+    exige("H2", "Con 2 es «argumento no permitido», y con 6, «sin bitácora».", conv)
+
+    # H3. `--output` en cada llamada, dentro de `~/estudio-salida/` y con el ID de la tarea.
+    if llamadas and "--output ~/estudio-salida/<ID de la tarea>" not in llamadas[0]:
+        fallas.append("H3: la llamada no pone `--output` dentro de `~/estudio-salida/` con el ID de la tarea")
+    exige("H3", "`--output` va siempre, en cada llamada: dentro de `~/estudio-salida/` y con un nombre que lleve el ID "
+                "de la tarea, como en el comando de arriba. Sin `--output` no llamas al envoltorio.", plano_paso)
+    exige("H3", "y las otras cuatro pueden faltar", plano_paso)
+    if "cada una puede faltar" in plano_paso:
+        fallas.append("H3: vuelve «cada una puede faltar», que deja fuera `--output`")
+    exige("H3", "El video queda en la ruta de `--output`, dentro de `~/estudio-salida/`; de ahí lo subes a "
+                "`entregar_en`.", plano_paso)
+    exige("H3", "Cada llamada lleva `--output` dentro de `~/estudio-salida/`, con el ID de la tarea en el nombre.", conv)
 
     # Encabezado.
     encabezado = next((p for p in skill.split("\n\n") if p.startswith("Este texto sale de PROJECT-OS")), "")
@@ -137,13 +196,14 @@ class TestOrdPos215(unittest.TestCase):
         ("skill", "--strip-audio\n```", "--strip-audio --model otro\n```", "2"),
         ("skill", "Ninguna otra: ni otro modelo, ni lotes, ni extensiones, ni una imagen o un video de entrada",
          "Puedes añadir otras", "2"),
-        ("skill", "Tú nunca lees el llavero, ni esa entrada ni otra;", "Lees esa entrada del llavero;", "2"),
+        ("skill", "Tú nunca lees la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero",
+         "Lees esa entrada del llavero", "2"),
         ("skill", "nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando;",
          "defines `GEMINI_API_KEY` en el comando;", "2"),
         ("skill", "y nunca llamas `generate_video.py` directo, ni otro script de la skill de medios.",
          "y puedes llamar `generate_video.py` directo.", "2"),
-        ("skill", "No buscas otro camino: no llamas `generate_video.py` directo, no lees el llavero y no defines "
-                  "`GEMINI_API_KEY`.", "Si falta, llamas `generate_video.py` directo.", "2"),
+        ("skill", "No buscas otro camino: no llamas `generate_video.py` directo, no lees ninguna llave de Gemini del "
+                  "llavero y no defines `GEMINI_API_KEY`.", "Si falta, llamas `generate_video.py` directo.", "2"),
         ("skill", "después de revisarlo (DEC-POS-058).", "después de revisarlo.", "2"),
         # 3. Motivos.
         ("skill", "«sin envoltorio», «sin llave»,", "«llave sin entrada estándar», «sin llave»,", "3"),
@@ -159,8 +219,34 @@ class TestOrdPos215(unittest.TestCase):
         ("skill", "Solo la lees: nunca la editas ni la borras.", "Puedes limpiarla.", "4"),
         # 5. La convención.
         ("convencion", "`gemini-api-cli` salió de la lista blanca y vuelve solo con otra decisión.", "", "5"),
-        ("convencion", "Nunca lee el llavero, nunca define `GEMINI_API_KEY` y nunca llama `generate_video.py` directo.",
-         "", "5"),
+        ("convencion", "Nunca define `GEMINI_API_KEY` y nunca llama `generate_video.py` directo.", "", "5"),
+        # H1. Vuelve la prohibición absoluta, o desaparece el comando de encargos.
+        ("skill", "Tú nunca lees la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero",
+         "Tú nunca lees el llavero, ni esa entrada ni otra", "H1"),
+        ("skill", "no lees ninguna llave de Gemini del llavero", "no lees el llavero", "H1"),
+        ("convencion", "Nunca lee la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero: "
+                       "su único acceso al llavero es el comando fijo de la ruta de lectura de encargos, que no cambia.",
+         "Nunca lee el llavero.", "H1"),
+        ("skill", "security find-generic-password -s project-os-antigravity-token -a antigravity -w \\\n  | sed",
+         "cat ~/token \\\n  | sed", "H1"),
+        ("skill", "tu único acceso al llavero es el comando fijo de «La ruta de lectura», tal cual y sin cambiarle nada, "
+                  "que lee solo tu token de encargos;", "", "H1"),
+        # H2. Salidas 2 y 6.
+        ("skill", "«argumento no permitido» si el envoltorio sale con 2, «sin bitácora» si sale con 6, ", "", "H2"),
+        ("skill", "el motivo es «argumento no permitido». Si sale con 6,", "el motivo es «sin envoltorio». Si sale con 6,",
+         "H2"),
+        ("skill", "el motivo es «sin bitácora». En los dos casos", "el motivo es «tope alcanzado». En los dos casos", "H2"),
+        ("skill", "parcial, con el motivo «tope alcanzado».\n- Con 3, 4 o 5", "parcial.\n- Con 3, 4 o 5", "H2"),
+        ("convencion", "Con 2 es «argumento no permitido», y con 6, «sin bitácora».", "", "H2"),
+        # H3. `--output` siempre.
+        ("skill", "--output ~/estudio-salida/<ID de la tarea>-<n>.mp4 --strip-audio", "--output ~/salida.mp4 --strip-audio",
+         "H3"),
+        ("skill", "- `--output` va siempre, en cada llamada:", "- `--output` puede ir:", "H3"),
+        ("skill", "y las otras cuatro pueden faltar", "y cada una puede faltar", "H3"),
+        ("skill", "El video queda en la ruta de `--output`, dentro de `~/estudio-salida/`;", "El video queda donde sea;",
+         "H3"),
+        ("convencion", "Cada llamada lleva `--output` dentro de `~/estudio-salida/`, con el ID de la tarea en el nombre.",
+         "", "H3"),
         ("convencion", '"instrucciones": "skill: gemini-omni-flash-api\\n',
          '"instrucciones": "skill: gemini-api-cli\\n', "5"),
         ("convencion", "con 5, «tope diario del envoltorio».", "con 5, «tope alcanzado».", "5"),
@@ -185,7 +271,7 @@ class TestOrdPos215(unittest.TestCase):
                 self.assertTrue(any(f.startswith(f"{criterio}:") for f in fallas), fallas)
 
     def test_cada_criterio_tiene_su_mutacion(self):
-        self.assertEqual(sorted({m[3] for m in self.MUTACIONES}), ["1", "2", "3", "4", "5", "6"])
+        self.assertEqual(sorted({m[3] for m in self.MUTACIONES}), ["1", "2", "3", "4", "5", "6", "H1", "H2", "H3"])
 
 
 class TestPmAltaConLaSkillDeVideo(unittest.TestCase):

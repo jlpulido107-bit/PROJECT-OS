@@ -899,8 +899,9 @@ def incumplidas(skill, convencion, marketing):
     # envoltorio, que es el único que la lee.
     tres = capa_del_gasto(skill, "3")
     exige("3", "Solo él lee la llave: la entrada del llavero de «taller» con servicio `antigravity-estudio-gemini`", tres)
-    exige("3", "Tú nunca lees el llavero, ni esa entrada ni otra; nunca defines `GEMINI_API_KEY`, ni en tu entorno ni "
-               "en un comando;", tres)
+    exige("3", "Tú nunca lees la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero",
+          tres)
+    exige("3", "nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando;", tres)
     exige("3", "No creas, cambias ni borras la llave, el envoltorio ni su bitácora", tres)
     # 4. Créditos de Canva y `figma-weave-workflows`: costo variable (DEC-POS-056 sustituye la confirmación por escrito).
     exige("4", "También es de costo variable si usa la generación con IA de Canva o la skill `figma-weave-workflows`, "
@@ -984,7 +985,8 @@ class TestOrdPos201(unittest.TestCase):
         ("skill", "Solo él lee la llave:", "Lees la llave:", "3"),
         ("skill", "nunca defines `GEMINI_API_KEY`, ni en tu entorno ni en un comando;",
          "puedes definir `GEMINI_API_KEY` en un comando;", "3"),
-        ("skill", "Tú nunca lees el llavero, ni esa entrada ni otra;", "Lees solo esa entrada del llavero;", "3"),
+        ("skill", "Tú nunca lees la entrada `antigravity-estudio-gemini` ni ninguna otra llave de Gemini del llavero",
+         "Lees solo esa entrada del llavero", "3"),
         ("skill", "No creas, cambias ni borras la llave,", "Puedes cambiar la llave,", "3"),
         ("skill", "lo son por DEC-POS-056,", "lo son hasta que el propietario confirme por escrito,", "4"),
         ("convencion", "(estas dos, por DEC-POS-056:", "(estas dos, hasta que el propietario confirme por escrito:",
