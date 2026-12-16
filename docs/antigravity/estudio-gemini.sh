@@ -10,20 +10,34 @@
 # Salida: 2 uso no permitido · 3 sin llave · 4 skill cambió · 5 tope diario del envoltorio · 6 sin bitácora.
 #         Si todo pasa, el proceso se convierte en generate_video.py y su código es el de Python.
 #
-# `-p` (modo privilegiado): no lee BASH_ENV ni ENV ni importa funciones o SHELLOPTS del entorno.
 # Compatible con bash 3.2, el de macOS: sin arreglos asociativos, mapfile, ${v,,}, declare -n, |& ni coproc.
 
-# --- Entorno mínimo, solo con comandos internos de bash: se quita toda variable exportada salvo HOME y LANG, antes
-# de las constantes, para que nada del que llama (ni una variable con el nombre de una constante) llegue a Python.
-# Las de solo lectura no se pueden quitar: `unset` falla en silencio y siguen. ---
+# --- Entorno vacío (H1 y H2 de la revisión). Lo primero, antes de leer la llave, calcular la huella o tocar la
+# bitácora: el script se reejecuta con `exec -c` (entorno vacío, interno de bash y presente en 3.2) en un bash nuevo
+# con `-p` y sin trazas. Así no llega nada del que llama: ni variables con nombres que no son identificadores (A-B,
+# x.y), ni funciones exportadas (BASH_FUNC_*), ni SHELLOPTS, BASHOPTS, BASH_ENV, -x o -v. La marca fija
+# MARCA_LIMPIO, como primer argumento, evita el bucle; el segundo proceso la quita antes de validar los argumentos.
+# `exec` conserva el PID, así que no hay proceso intermedio. ---
+MARCA_LIMPIO="--estudio-gemini-entorno-vacio"
+if [ "${1-}" != "$MARCA_LIMPIO" ]; then
+  exec -c /bin/bash -p "$0" "$MARCA_LIMPIO" "$@"
+  exit 2
+fi
+set +x +v
+shift
+
+# En el proceso limpio, bash solo exporta PWD y SHLVL (y OLDPWD si existe); se quita toda otra variable exportada,
+# por si alguien puso la marca a mano con su propio entorno. Límite aceptado (DEC-POS-058, punto 7): quien ponga la
+# marca a mano a propósito puede pasar nombres que no son identificadores; la marca evita errores, no a un adversario.
 IFS=' 	
 '
 for variable in $(compgen -e); do
   case "$variable" in
-    HOME | LANG) ;;
+    PWD | OLDPWD | SHLVL) ;;
     *) unset "$variable" 2> /dev/null ;;
   esac
 done
+unset PWD OLDPWD
 
 # --- Constantes: las ajusta el propietario al instalar. Todas son rutas absolutas; nada se busca en PATH. ---
 CASA="/Users/taller"
@@ -45,7 +59,11 @@ IDIOMA="en_US.UTF-8"
 
 set -u
 umask 077
-unset TZ
+
+# Todo proceso que se lanza desde aquí (security, shasum, date, mkdir y Python) corre con este HOME fijo, este PATH y
+# este LANG: nada viene del que llama (H5). Python recibe además GEMINI_API_KEY y nada más, salvo SHLVL, que bash
+# recrea al hacer `exec`.
+export HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA"
 
 uso() {
   echo "estudio-gemini: uso no permitido. Solo: estudio-gemini video <prompt> [--duration 3..10]" \
@@ -119,10 +137,17 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# 2. Huella del script (código 4), antes de leer la llave.
+# 2. Huella del script (código 4), antes de leer la llave. Falla cerrada: si HUELLA no son 64 hexadecimales, o
+# shasum falla o no da nada, también sale con 4 (H4).
 # atajo: entre esta comprobación y el exec el archivo podría cambiar; lo cubre el dueño root de la guía.
+huella_valida="si"
+case "$HUELLA" in
+  *[!0-9a-f]*) huella_valida="" ;;
+esac
+[ "${#HUELLA}" -eq 64 ] || huella_valida=""
 suma="$("$SHASUM" -a 256 "$SCRIPT" 2> /dev/null)" || suma=""
-if [ "${suma%% *}" != "$HUELLA" ]; then
+suma="${suma%% *}"
+if [ -z "$huella_valida" ] || [ -z "$suma" ] || [ "$suma" != "$HUELLA" ]; then
   echo "estudio-gemini: skill cambió (la huella de generate_video.py no coincide); no se lee la llave." >&2
   exit 4
 fi
@@ -172,7 +197,7 @@ argumentos=("$prompt")
 [ -n "$sin_audio" ] && argumentos+=(--strip-audio)
 
 # 6. La llave va solo en el entorno de Python (DEC-POS-058, punto 2): `export` y `exec` son internos de bash, así que
-# ningún proceso la recibe en sus argumentos. Python arranca con HOME, PATH, LANG y GEMINI_API_KEY, más SHLVL, que
-# bash crea al hacer `exec` (no trae nada del que llama).
-export HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA" GEMINI_API_KEY="$llave"
+# ningún proceso la recibe en sus argumentos. Python arranca exactamente con HOME, PATH, LANG y GEMINI_API_KEY, más
+# SHLVL, que bash recrea al hacer `exec`; nada viene del que llama, por la reejecución con entorno vacío del inicio.
+export GEMINI_API_KEY="$llave"
 exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}"

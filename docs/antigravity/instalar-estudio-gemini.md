@@ -18,17 +18,26 @@ estudio-gemini video <prompt> [--duration 3..10] [--resolution 360p|720p] [--asp
 | Código | Cuándo | ¿Lee la llave? |
 | --- | --- | --- |
 | 2 | Cualquier otro uso: otra palabra en vez de `video`, otra opción (`--model`, `--batch`, `-i`…), `--opcion=valor`, un valor fuera de la lista o una ruta fuera de `~/estudio-salida` o con `..` | No |
-| 4 | «skill cambió»: el sha256 de `generate_video.py` no es `HUELLA` (o el archivo no está) | No |
+| 4 | «skill cambió»: el sha256 de `generate_video.py` no es `HUELLA`, el archivo no está, `shasum` falla o no da nada, o `HUELLA` no son 64 hexadecimales (vacía, por ejemplo) | No |
 | 5 | «tope diario del envoltorio»: ya hubo 3 llamadas lanzadas hoy según la bitácora | No |
 | 6 | «sin bitácora»: no pudo crear `~/estudio-gasto-bitacora/`, leer la fecha o anotar la llamada; no lanza Python (ver abajo) | No, salvo si falla al anotar la llamada, que va después de leerla |
 | 3 | «sin llave»: `security` falló o devolvió vacío | Lo intenta |
 | otro | Si todo pasa, se convierte en Python: el código es el de `generate_video.py` | Sí |
 
-Las comprobaciones van en ese orden: argumentos, huella, tope y llave. Al empezar, el envoltorio quita con `unset`
-toda variable exportada salvo `HOME` y `LANG` (las de solo lectura no se pueden quitar y siguen). Al final pone con
-`export` solo `HOME`, `PATH=/usr/bin:/bin`, `LANG` y `GEMINI_API_KEY` y se convierte en Python con `exec`. Los dos son
-comandos internos de bash: ningún proceso recibe la llave en sus argumentos, y un `ps` no la ve. Python arranca con
-esas cuatro variables y `SHLVL`, que bash crea al hacer `exec` y no trae nada del que llama. La llave nunca se imprime
+Las comprobaciones van en ese orden: argumentos, huella, tope y llave. Antes de todo, el envoltorio se reejecuta a sí
+mismo con `exec -c /bin/bash -p` (interno de bash, también en el bash 3.2 de macOS): un bash nuevo con el entorno
+vacío y sin trazas, que además apaga `-x` y `-v`. Así no le llega nada del que llama: ni variables con nombres raros
+(`A-B`, `x.y`), ni funciones exportadas (`BASH_FUNC_…`), ni `SHELLOPTS`, `BASHOPTS`, `BASH_ENV`, `-x` o `-v`, y
+`bash -x estudio-gemini …` no imprime la llave. Para no repetirse en bucle, la reejecución lleva como primer argumento
+la marca fija `--estudio-gemini-entorno-vacio`, que el segundo proceso quita antes de validar los argumentos. Si
+alguien la pone a mano, se quita igual toda variable exportada con nombre normal; quien la ponga a propósito podría
+pasar nombres raros (riesgo aceptado, DEC-POS-058 punto 7: el envoltorio frena errores, no a un adversario).
+
+Después fija `HOME=/Users/taller` (la constante `CASA`), `PATH=/usr/bin:/bin` y `LANG`, de modo que `security`,
+`shasum`, `date`, `mkdir` y Python corren con ese `HOME` y no con el del que llama. Al final pone con `export`
+`GEMINI_API_KEY` y se convierte en Python con `exec`. Los dos son comandos internos de bash: ningún proceso recibe la
+llave en sus argumentos, y un `ps` no la ve. Python arranca exactamente con `HOME`, `PATH`, `LANG` y
+`GEMINI_API_KEY`, más `SHLVL`, que bash recrea al hacer `exec`: no trae nada del que llama. La llave nunca se imprime
 ni se escribe en un archivo.
 
 **Código 6, «sin bitácora».** La orden no lo nombra: lo añade el envoltorio para no lanzar nada que no quede anotado.
@@ -65,7 +74,7 @@ constantes del inicio. Todas son rutas absolutas: el envoltorio no busca nada en
 
 | Constante | Valor |
 | --- | --- |
-| `CASA` | La carpeta de «taller», `/Users/taller`. Va como `HOME` de Python. |
+| `CASA` | La carpeta de «taller», `/Users/taller`. Es el `HOME` fijo con el que corren `security`, `shasum`, `date`, `mkdir` y Python; el `HOME` del que llama no cuenta. |
 | `PYTHON` | El intérprete con el que corre la skill, con ruta absoluta. Búscalo en «taller» con `command -v python3` y comprueba que es el que tiene sus dependencias. Con `-E`, Python ignora `PYTHONPATH`. |
 | `SCRIPT` | `/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py`, si está ahí. |
 | `SALIDA` | `/Users/taller/estudio-salida` (`~/estudio-salida`). |

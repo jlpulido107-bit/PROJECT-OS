@@ -50,6 +50,7 @@ BASH4 = [
 
 SECURITY_FALSO = f"""#!{BASH}
 printf '%s\\n' "$*" >> "{{dir}}/security.llamadas"
+printf '%s\\n' "${{HOME-SIN_HOME}}" > "{{dir}}/security.home"
 printf 'security %s\\n' "$*" >> "{{dir}}/procesos.log"
 modo=""
 [ -f "{{dir}}/security.modo" ] && read -r modo < "{{dir}}/security.modo"
@@ -60,10 +61,12 @@ case "$modo" in
 esac
 """
 SHASUM_FALSO = f"""#!{sys.executable}
-import hashlib, sys
+import hashlib, os, sys
 args = sys.argv[1:]
 with open("{{dir}}/procesos.log", "a") as f:
     f.write("shasum " + " ".join(args) + "\\n")
+if os.path.exists("{{dir}}/shasum.falla"):
+    sys.exit(1)
 assert args[:2] == ["-a", "256"] and len(args) == 3, args
 with open(args[2], "rb") as f:
     print(hashlib.sha256(f.read()).hexdigest() + "  " + args[2])
@@ -103,7 +106,7 @@ def con_constantes(texto, valores):
 class Banco:
     """Una copia del envoltorio con falsos, en su propia carpeta temporal."""
 
-    def __init__(self, fuente):
+    def __init__(self, fuente, huella=None):
         self.dir = Path(tempfile.mkdtemp())
         self.casa = self.dir / "casa"
         self.salida = self.casa / "estudio-salida"
@@ -125,20 +128,24 @@ class Banco:
         self.copia = self.dir / "estudio-gemini"
         self.copia.write_text(con_constantes(fuente, {
             "CASA": self.casa, "PYTHON": falsos["python"], "SCRIPT": self.script, "SALIDA": self.salida,
-            "BITACORA": self.bitacora, "HUELLA": hashlib.sha256(self.script.read_bytes()).hexdigest(),
+            "BITACORA": self.bitacora,
+            "HUELLA": hashlib.sha256(self.script.read_bytes()).hexdigest() if huella is None else huella,
             "SECURITY": falsos["security"], "SHASUM": falsos["shasum"], "DATE": falsos["date"],
             "MKDIR": falsos["mkdir"]}))
+        self.copia.chmod(0o755)
 
     def limpiar(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def correr(self, *args):
-        # Incluye variables con el nombre de constantes del envoltorio: no deben llegar a Python.
-        entorno = {"PATH": str(self.vacio), "HOME": str(self.casa), "GEMINI_API_KEY": "llave-del-que-llama",
+    def correr(self, *args, extra=None, directo=False, opciones=()):
+        """Corre la copia con «bash [opciones] copia» o, con `directo`, por su shebang (#!/bin/bash -p).
+        El entorno incluye variables con el nombre de constantes del envoltorio: no deben llegar a Python."""
+        entorno = {"PATH": str(self.vacio), "HOME": "/tmp/home-del-que-llama", "GEMINI_API_KEY": "llave-del-que-llama",
                    "SECRETO_AJENO": "no-debe-pasar", "PYTHONPATH": str(self.dir), "SALIDA": "/tmp/fuera",
                    "SCRIPT": "/tmp/otro.py", "SHLVL": "7", "PWD": str(self.dir)}
-        return subprocess.run([BASH, str(self.copia), *map(str, args)], env=entorno, capture_output=True, text=True,
-                              timeout=30)
+        entorno.update(extra or {})
+        orden = [str(self.copia)] if directo else [BASH, *opciones, str(self.copia)]
+        return subprocess.run([*orden, *map(str, args)], env=entorno, capture_output=True, text=True, timeout=30)
 
     def llamadas_security(self):
         ruta = self.dir / "security.llamadas"
@@ -176,6 +183,7 @@ def lanzar_ok(fuente):
         assert p["env"].get("SHLVL", "0").isdigit() and p["env"].get("SHLVL") != "7", p["env"].get("SHLVL")
         assert p["env"]["GEMINI_API_KEY"] == LLAVE, "la llave del entorno no es la del llavero"
         assert p["env"]["HOME"] == str(b.casa) and p["env"]["PATH"] == "/usr/bin:/bin", p["env"]
+        assert (b.dir / "security.home").read_text().strip() == str(b.casa), "security no corre con HOME fijo"
         assert p["env"]["LANG"] == "en_US.UTF-8", p["env"]
         assert p["argv"] == ["-E", str(b.script), PROMPT, "--duration", "8", "--resolution", "720p",
                              "--aspect-ratio", "9:16", "--output", str(salida), "--strip-audio"], p["argv"]
@@ -356,12 +364,97 @@ def constantes_al_inicio(fuente):
         assert not sueltos, f"{comando} se busca en PATH: {sueltos}"
 
 
+# Entradas que un bucle con `compgen -e` y `unset` no ve o no puede quitar: nombres que no son identificadores,
+# funciones exportadas y opciones de bash. Solo un entorno vacío desde el inicio (exec -c) las deja fuera.
+HOSTILES = {"A-B": "inv", "x.y": "1", "BASH_FUNC_f%%": "() { echo f; }", "BASH_FUNC_exec%%": "() { :; }",
+            "SHELLOPTS": "xtrace", "BASHOPTS": "extglob", "BASH_ENV": "/nonexistent/bash_env"}
+
+
+def entorno_hostil(fuente):
+    """Corrido por su shebang (`#!/bin/bash -p`) con un entorno hostil armado desde Python, a Python le llegan
+    exactamente HOME, PATH, LANG y GEMINI_API_KEY, más SHLVL que bash recrea: nada del que llama. Cada entrada va
+    sola y luego todas juntas (BASH_FUNC_exec%% también rompería los falsos escritos en bash si llegara a ellos)."""
+    for extra in [{k: v} for k, v in HOSTILES.items()] + [HOSTILES]:
+        b = Banco(fuente)
+        try:
+            r = b.correr(*VALIDO, extra=extra, directo=True)
+            assert r.returncode == 0, (sorted(extra), r.returncode, r.stdout, r.stderr)
+            env = b.python()["env"]
+            assert set(env) in (PERMITIDAS, PERMITIDAS | DE_BASH), (sorted(extra), sorted(env))
+            assert env["GEMINI_API_KEY"] == LLAVE and env["HOME"] == str(b.casa), env
+            assert LLAVE not in r.stdout + r.stderr, "la llave aparece en la salida"
+        finally:
+            b.limpiar()
+
+
+def traza_sin_llave(fuente):
+    """Con «bash -x copia», «bash -xv copia» o «bash copia» y SHELLOPTS=xtrace exportado, la llave no aparece ni en
+    stdout ni en stderr: el proceso reejecutado no hereda trazas y apaga -x y -v."""
+    for opciones, extra in ((("-x",), {}), (("-x", "-v"), {}), ((), {"SHELLOPTS": "xtrace"})):
+        b = Banco(fuente)
+        try:
+            r = b.correr(*VALIDO, extra=extra, opciones=opciones)
+            assert r.returncode == 0, (opciones, extra, r.returncode, r.stderr)
+            assert b.python() is not None, (opciones, extra, "no se lanzó Python")
+            assert LLAVE not in r.stdout, (opciones, extra, "la llave aparece en stdout")
+            assert LLAVE not in r.stderr, (opciones, extra, "la llave aparece en stderr")
+        finally:
+            b.limpiar()
+
+
+def modo_p_en_el_shebang(fuente):
+    """Corrido por su shebang, el `-p` hace que bash no lea BASH_ENV antes del script (H3)."""
+    b = Banco(fuente)
+    try:
+        marca = b.dir / "bash_env.corrio"
+        bash_env = b.dir / "bash_env"
+        bash_env.write_text(f'echo corrio > "{marca}"\n')
+        r = b.correr(*VALIDO, extra={"BASH_ENV": str(bash_env)}, directo=True)
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        assert not marca.exists(), "bash leyó BASH_ENV: el shebang no tiene -p"
+    finally:
+        b.limpiar()
+
+
+def marca_a_mano(fuente):
+    """Si alguien pone la marca a mano, sin reejecutar, toda variable exportada del que llama se quita igual."""
+    b = Banco(fuente)
+    try:
+        r = b.correr("--estudio-gemini-entorno-vacio", *VALIDO)
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        env = b.python()["env"]
+        assert PERMITIDAS <= set(env) <= PERMITIDAS | DE_BASH, sorted(env)
+    finally:
+        b.limpiar()
+
+
+def huella_vacia_falla_cerrada(fuente):
+    """Con HUELLA vacía y shasum en fallo, sale con 4 «skill cambió» sin leer la llave (H4)."""
+    b = Banco(fuente, huella="")
+    try:
+        (b.dir / "shasum.falla").write_text("1")
+        r = b.correr(*VALIDO)
+        assert r.returncode == 4, (r.returncode, r.stderr)
+        assert "skill cambió" in r.stderr, r.stderr
+        assert b.llamadas_security() == [] and b.python() is None, "leyó la llave o lanzó Python"
+    finally:
+        b.limpiar()
+
+
 COMPROBACIONES = [lanzar_ok, sin_llave_en_argumentos, compatible_bash_32, lanzar_minimo, bitacora_sin_llave_ni_prompt, usos_no_permitidos, huella_cambiada,
-                  script_ausente, tope_diario, tope_solo_cuenta_hoy_y_lanzadas, sin_llave, constantes_al_inicio]
+                  script_ausente, tope_diario, tope_solo_cuenta_hoy_y_lanzadas, sin_llave, constantes_al_inicio,
+                  entorno_hostil, traza_sin_llave, modo_p_en_el_shebang, marca_a_mano, huella_vacia_falla_cerrada]
 
 # (comprobación, texto original, texto mutado): con la mutación, la comprobación debe fallar.
 MUTACIONES = [
-    (lanzar_ok, '    *) unset "$variable" 2> /dev/null ;;', '    *) : ;;'),
+    (marca_a_mano, '    *) unset "$variable" 2> /dev/null ;;', '    *) : ;;'),
+    (lanzar_ok, 'export HOME="$CASA" PATH=', 'export PATH='),
+    (entorno_hostil, 'exec -c /bin/bash -p "$0"', 'exec /bin/bash -p "$0"'),
+    (traza_sin_llave, '  exec -c /bin/bash -p "$0" "$MARCA_LIMPIO" "$@"\n  exit 2\nfi\nset +x +v\nshift\n',
+     '  set -- "$MARCA_LIMPIO" "$@"\nfi\nshift\n'),
+    (modo_p_en_el_shebang, "#!/bin/bash -p\n", "#!/bin/bash\n"),
+    (huella_vacia_falla_cerrada, 'if [ -z "$huella_valida" ] || [ -z "$suma" ] || [ "$suma" != "$HUELLA" ]; then',
+     'if [ "$suma" != "$HUELLA" ]; then'),
     (lanzar_ok, 'GEMINI_API_KEY="$llave"\n', 'GEMINI_API_KEY="$llave" CLAVE="$llave"\n'),
     (sin_llave_en_argumentos, 'GEMINI_API_KEY="$llave"\n', 'GEMINI_API_KEY="$("$DATE" "+$llave")"\n'),
     (compatible_bash_32, "llamadas=0\n", "declare -A vistas\nllamadas=0\n"),
@@ -376,7 +469,7 @@ MUTACIONES = [
     (usos_no_permitidos, "    *) uso ;;\n  esac\n  case", "    *) shift; continue ;;\n  esac\n  case"),
     (usos_no_permitidos, "        *..* |", "        *...* |"),
     (usos_no_permitidos, "        360p | 720p)", "        360p | 720p | 1080p)"),
-    (huella_cambiada, '[ "${suma%% *}" != "$HUELLA" ]', '[ -z "$HUELLA" ]'),
+    (huella_cambiada, '|| [ "$suma" != "$HUELLA" ]; then', '; then'),
     (script_ausente, '2> /dev/null)" || suma=""', '2> /dev/null)" || suma="$HUELLA"'),
     (tope_diario, 'if [ "$llamadas" -ge "$TOPE_DIARIO" ]', 'if [ "$llamadas" -gt "$TOPE_DIARIO" ]'),
     (tope_solo_cuenta_hoy_y_lanzadas, '[ "$codigo" = "0" ] && ', ''),
