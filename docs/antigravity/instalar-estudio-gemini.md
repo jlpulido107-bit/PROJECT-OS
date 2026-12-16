@@ -1,0 +1,158 @@
+# Instalar `estudio-gemini` — pasos del propietario
+
+El envoltorio [`estudio-gemini.sh`](estudio-gemini.sh) es la única puerta de la llave de Gemini hacia
+`generate_video.py` de `gemini-omni-flash-api` (DEC-POS-058, orden ORD-POS-214,
+[issue #471](https://github.com/jlpulido107-bit/PROJECT-OS/issues/471)). Hasta que lo copies a `~/bin/estudio-gemini`
+en «taller», nada cambia: sin envoltorio, el encargo es «sin envoltorio».
+
+Todo lo de esta guía lo haces tú. Ningún agente instala el envoltorio, toca el llavero, define `GEMINI_API_KEY` ni
+entra a Google Cloud. Aquí no va ninguna llave: ni en esta guía, ni en un issue, PR o NOTAS.
+
+## Qué hace
+
+```text
+estudio-gemini video <prompt> [--duration 3..10] [--resolution 360p|720p] [--aspect-ratio 9:16|16:9]
+                              [--output <ruta dentro de ~/estudio-salida>] [--strip-audio]
+```
+
+| Código | Cuándo | ¿Lee la llave? |
+| --- | --- | --- |
+| 2 | Cualquier otro uso: otra palabra en vez de `video`, otra opción (`--model`, `--batch`, `-i`…), `--opcion=valor`, un valor fuera de la lista o una ruta fuera de `~/estudio-salida` o con `..` | No |
+| 4 | «skill cambió»: el sha256 de `generate_video.py` no es `HUELLA` (o el archivo no está) | No |
+| 5 | «tope diario del envoltorio»: ya hubo 3 llamadas lanzadas hoy según la bitácora | No |
+| 6 | No pudo crear o escribir la bitácora | No (en el caso de crearla) |
+| 3 | «sin llave»: `security` falló o devolvió vacío | Lo intenta |
+| otro | Si todo pasa, se convierte en Python: el código es el de `generate_video.py` | Sí |
+
+Las comprobaciones van en ese orden: argumentos, huella, tope y llave. La llave va solo en el entorno de Python, que
+arranca con `env -i` y nada más que `HOME`, `PATH=/usr/bin:/bin`, `LANG` y `GEMINI_API_KEY`. Nunca se imprime ni se
+escribe en un archivo, y no va en los argumentos de Python.
+
+**La bitácora** es `~/estudio-gasto-bitacora/llamadas.tsv`, una línea por decisión, separada por tabuladores: fecha y
+hora, duración, resolución (`-` si no se dio) y código (`0` lanzada, `3` sin llave, `5` tope). Los usos rechazados
+con 2 no se anotan. No lleva la llave ni el prompt. El tope cuenta solo las líneas de hoy con código `0`.
+
+**Límite conocido:** mientras `env -i` arranca Python, la llave va en los argumentos de `env` durante un instante (un
+`ps` en ese momento la vería). Lo pide así la orden; está marcado como `atajo` en el script.
+
+## 1. Antes: ¿«taller» es administrador?
+
+En «taller»:
+
+```bash
+id -Gn
+```
+
+- **Si la lista trae `admin`** (así estaba el 2026-12-16, según DEC-POS-058): los procesos de «taller» pueden saltarse
+  el envoltorio. Es un barandal contra errores, y el control real del gasto es el del paso 5 (punto 7 de DEC-POS-058).
+  El candado 2a de [`candados.md`](../mac/candados.md) pide una cuenta estándar: cuando la corrijas, repite el paso 3.
+- **Si no trae `admin`:** instálalo con dueño root, como en el paso 3, para que «taller» no lo pueda cambiar.
+
+En los dos casos el paso 3 es el mismo; lo que cambia es cuánto protege.
+
+## 2. Ajustar las constantes
+
+Descarga la versión fusionada de [`estudio-gemini.sh`](estudio-gemini.sh), léela entera y ajusta solo el bloque de
+constantes del inicio. Todas son rutas absolutas: el envoltorio no busca nada en `PATH`.
+
+| Constante | Valor |
+| --- | --- |
+| `CASA` | La carpeta de «taller», `/Users/taller`. Va como `HOME` de Python. |
+| `PYTHON` | El intérprete con el que corre la skill, con ruta absoluta. Búscalo en «taller» con `command -v python3` y comprueba que es el que tiene sus dependencias. Con `-E`, Python ignora `PYTHONPATH`. |
+| `SCRIPT` | `/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py`, si está ahí. |
+| `SALIDA` | `/Users/taller/estudio-salida` (`~/estudio-salida`). |
+| `BITACORA` | `/Users/taller/estudio-gasto-bitacora` (`~/estudio-gasto-bitacora`). |
+| `HUELLA` | El sha256 de `SCRIPT`, de abajo. |
+| `SECURITY`, `SHASUM`, `ENV`, `DATE`, `MKDIR` | `/usr/bin/security`, `/usr/bin/shasum`, `/usr/bin/env`, `/bin/date`, `/bin/mkdir`: ya traen las de macOS. |
+
+La huella, después de leer `generate_video.py` y estar conforme con él:
+
+```bash
+shasum -a 256 /Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py
+```
+
+Copia solo la primera columna en `HUELLA`. Cada vez que la skill se actualice, el envoltorio dirá «skill cambió»
+hasta que vuelvas a leer el script y fijes la huella nueva.
+
+## 3. Instalar con dueño root y `chmod 755`
+
+Desde tu cuenta de propietario, con el archivo ya ajustado (aquí, `estudio-gemini.sh` en la carpeta actual):
+
+```bash
+sudo mkdir -p /Users/taller/bin
+sudo chown root:wheel /Users/taller/bin
+sudo chmod 755 /Users/taller/bin
+sudo cp estudio-gemini.sh /Users/taller/bin/estudio-gemini
+sudo chown root:wheel /Users/taller/bin/estudio-gemini
+sudo chmod 755 /Users/taller/bin/estudio-gemini
+```
+
+La carpeta también va con dueño root: si fuera de «taller», «taller» podría borrar el archivo y poner otro con el mismo
+nombre. Si `~/bin` ya tenía otros scripts de «taller» (como el del `git pull` horario), siguen funcionando: root solo
+le quita a «taller» el poder de cambiar lo que hay ahí.
+
+Para que la llame Antigravity, `~/bin/estudio-gemini` es la ruta que usa la skill de encargos (la cambia ORD-POS-215).
+
+## 4. `GEMINI_API_KEY` fuera de los perfiles de la shell
+
+La llave solo debe existir en el llavero y en el proceso que lanza el envoltorio. En «taller», esto no debe imprimir
+nada:
+
+```bash
+grep -n GEMINI_API_KEY ~/.zshrc ~/.zprofile ~/.zshenv ~/.bashrc ~/.bash_profile ~/.profile /etc/zshrc /etc/profile 2> /dev/null
+launchctl getenv GEMINI_API_KEY
+env | grep -c GEMINI_API_KEY
+```
+
+El último debe decir `0`. Si algo aparece, bórralo de ese perfil y abre una Terminal nueva.
+
+## 5. La llave restringida y la cuota en Google Cloud
+
+Antes de la primera corrida (punto 5 de DEC-POS-058), en la consola de Google Cloud, con tu cuenta:
+
+1. En *APIs y servicios → Credenciales*, abre la llave del Estudio y, en *Restricciones de API*, restringe la llave
+   solo a la API de Gemini (Generative Language API).
+2. En *IAM y administración → Cuotas*, pon una cuota diaria de solicitudes a esa API con una cifra concreta, y anota
+   la cifra y la fecha en la hoja «Estudio > Gasto».
+3. Si tienes presupuesto con alertas en la facturación, que avise por debajo del tope del mes del Estudio.
+
+Esto es lo que frena el gasto aunque algo se salte el envoltorio.
+
+## 6. Probar sin gastar
+
+En «taller», después de instalar:
+
+```bash
+~/bin/estudio-gemini otra; echo $?
+~/bin/estudio-gemini video prueba --duration 11; echo $?
+~/bin/estudio-gemini video prueba --model otro; echo $?
+```
+
+Cada una sale con 2 y el mensaje «uso no permitido», sin leer el llavero (no aparece el aviso de acceso al llavero).
+Ninguna llama a Gemini ni gasta. La primera llamada válida ya es una corrida con gasto: hazla solo dentro de un
+encargo, con los topes de la [skill de encargos](skill-encargos.md).
+
+Si quieres ver la huella sin gastar: cambia un carácter de `HUELLA` en una copia del envoltorio fuera de `~/bin`,
+córrela con `video prueba` y debe salir con 4, «skill cambió».
+
+## 7. Conciliar después de cada corrida
+
+Tras cada corrida, concilia tres cosas:
+
+- las líneas con código `0` de `~/estudio-gasto-bitacora/llamadas.tsv`;
+- lo que marca la consola de Google Cloud (solicitudes y costo del día);
+- lo anotado en «Estudio > Gasto».
+
+Si no cuadran, no hay otra corrida hasta aclararlo (DEC-POS-058, punto 5).
+
+## Revertir
+
+Para quitar el envoltorio, desde tu cuenta:
+
+```bash
+sudo rm /Users/taller/bin/estudio-gemini
+```
+
+Sin él, ningún encargo de video corre: quedan «sin envoltorio». Para cortar el gasto del todo, además deshabilita la
+llave en Google Cloud o borra la entrada `antigravity-estudio-gemini` del llavero. La bitácora
+`~/estudio-gasto-bitacora/` se queda: es el registro de lo que ya se gastó.
