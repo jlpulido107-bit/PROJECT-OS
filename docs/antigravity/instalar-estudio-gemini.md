@@ -20,20 +20,28 @@ estudio-gemini video <prompt> [--duration 3..10] [--resolution 360p|720p] [--asp
 | 2 | Cualquier otro uso: otra palabra en vez de `video`, otra opción (`--model`, `--batch`, `-i`…), `--opcion=valor`, un valor fuera de la lista o una ruta fuera de `~/estudio-salida` o con `..` | No |
 | 4 | «skill cambió»: el sha256 de `generate_video.py` no es `HUELLA` (o el archivo no está) | No |
 | 5 | «tope diario del envoltorio»: ya hubo 3 llamadas lanzadas hoy según la bitácora | No |
-| 6 | No pudo crear o escribir la bitácora | No (en el caso de crearla) |
+| 6 | «sin bitácora»: no pudo crear `~/estudio-gasto-bitacora/`, leer la fecha o anotar la llamada; no lanza Python (ver abajo) | No, salvo si falla al anotar la llamada, que va después de leerla |
 | 3 | «sin llave»: `security` falló o devolvió vacío | Lo intenta |
 | otro | Si todo pasa, se convierte en Python: el código es el de `generate_video.py` | Sí |
 
-Las comprobaciones van en ese orden: argumentos, huella, tope y llave. La llave va solo en el entorno de Python, que
-arranca con `env -i` y nada más que `HOME`, `PATH=/usr/bin:/bin`, `LANG` y `GEMINI_API_KEY`. Nunca se imprime ni se
-escribe en un archivo, y no va en los argumentos de Python.
+Las comprobaciones van en ese orden: argumentos, huella, tope y llave. Al empezar, el envoltorio quita con `unset`
+toda variable exportada salvo `HOME` y `LANG` (las de solo lectura no se pueden quitar y siguen). Al final pone con
+`export` solo `HOME`, `PATH=/usr/bin:/bin`, `LANG` y `GEMINI_API_KEY` y se convierte en Python con `exec`. Los dos son
+comandos internos de bash: ningún proceso recibe la llave en sus argumentos, y un `ps` no la ve. Python arranca con
+esas cuatro variables y `SHLVL`, que bash crea al hacer `exec` y no trae nada del que llama. La llave nunca se imprime
+ni se escribe en un archivo.
+
+**Código 6, «sin bitácora».** La orden no lo nombra: lo añade el envoltorio para no lanzar nada que no quede anotado.
+Sale con 6 si no puede crear `~/estudio-gasto-bitacora/`, si `date` falla o si no puede anotar la línea de la llamada
+justo antes de lanzarla. Ese último caso ya leyó la llave, pero no la usa. Si aparece, revisa el dueño y los permisos
+de `~/estudio-gasto-bitacora/` (debe poder escribir «taller») y el espacio en disco, y vuelve a probar con el paso 6.
 
 **La bitácora** es `~/estudio-gasto-bitacora/llamadas.tsv`, una línea por decisión, separada por tabuladores: fecha y
 hora, duración, resolución (`-` si no se dio) y código (`0` lanzada, `3` sin llave, `5` tope). Los usos rechazados
 con 2 no se anotan. No lleva la llave ni el prompt. El tope cuenta solo las líneas de hoy con código `0`.
 
-**Límite conocido:** mientras `env -i` arranca Python, la llave va en los argumentos de `env` durante un instante (un
-`ps` en ese momento la vería). Lo pide así la orden; está marcado como `atajo` en el script.
+El envoltorio es compatible con el bash 3.2 de macOS (`/bin/bash`): no usa nada de bash 4 o posterior, y una prueba lo
+vigila.
 
 ## 1. Antes: ¿«taller» es administrador?
 
@@ -63,7 +71,7 @@ constantes del inicio. Todas son rutas absolutas: el envoltorio no busca nada en
 | `SALIDA` | `/Users/taller/estudio-salida` (`~/estudio-salida`). |
 | `BITACORA` | `/Users/taller/estudio-gasto-bitacora` (`~/estudio-gasto-bitacora`). |
 | `HUELLA` | El sha256 de `SCRIPT`, de abajo. |
-| `SECURITY`, `SHASUM`, `ENV`, `DATE`, `MKDIR` | `/usr/bin/security`, `/usr/bin/shasum`, `/usr/bin/env`, `/bin/date`, `/bin/mkdir`: ya traen las de macOS. |
+| `SECURITY`, `SHASUM`, `DATE`, `MKDIR` | `/usr/bin/security`, `/usr/bin/shasum`, `/bin/date`, `/bin/mkdir`: ya traen las de macOS. |
 
 La huella, después de leer `generate_video.py` y estar conforme con él:
 

@@ -1,8 +1,10 @@
 """docs/antigravity/estudio-gemini.sh (ORD-POS-214, DEC-POS-058) con falsos: nunca toca el llavero ni Gemini.
 
 Cada prueba corre una copia del envoltorio cuyas constantes apuntan a falsos en una carpeta temporal: `security`
-devuelve una llave falsa, `shasum` calcula la huella con hashlib y `python` solo anota sus argumentos y su entorno.
-El PATH del que llama es una carpeta vacía, así que cualquier comando buscado en PATH fallaría.
+devuelve una llave falsa, `shasum` calcula la huella con hashlib, `date` y `mkdir` delegan en los reales y `python`
+solo anota sus argumentos y su entorno. Cada falso anota sus argumentos en `procesos.log`, para ver que ningún proceso
+lanzado recibe la llave en ellos (DEC-POS-058, punto 2). El PATH del que llama es una carpeta vacía, así que cualquier
+comando buscado en PATH fallaría.
 
 Cada comprobación tiene además una mutación del envoltorio que la hace fallar (`MUTACIONES`): así se ve que la prueba
 mira lo que dice mirar.
@@ -23,11 +25,32 @@ GUIA = ROOT / "docs" / "antigravity" / "instalar-estudio-gemini.md"
 BASH = shutil.which("bash")
 LLAVE = "LLAVE-FALSA-7f3a9c"
 PROMPT = "un vaso de agua sobre una mesa"
-CONSTANTES = ("CASA", "PYTHON", "SCRIPT", "SALIDA", "BITACORA", "HUELLA", "SECURITY", "SHASUM")
+CONSTANTES = ("CASA", "PYTHON", "SCRIPT", "SALIDA", "BITACORA", "HUELLA", "SECURITY", "SHASUM", "DATE", "MKDIR")
 PERMITIDAS = {"HOME", "PATH", "LANG", "GEMINI_API_KEY"}
+# bash crea SHLVL al hacer `exec` (adjust_shell_level), aunque se haya quitado: es la única que se tolera, numérica.
+DE_BASH = {"SHLVL"}
+# Construcciones de bash 4 o posterior que el bash 3.2 de macOS no tiene.
+BASH4 = [
+    (r"\b(declare|typeset|local)\s+-[a-zA-Z]*[AnN]", "arreglo asociativo o nameref (declare -A / -n)"),
+    (r"\b(mapfile|readarray|coproc)\b", "mapfile, readarray o coproc"),
+    (r"\$\{[^}]*(,,|\^\^|[^:],\}|\^\})", "${var,,} o ${var^^}"),
+    (r"\$\{[^}]*@[QEPAaKkUuL]\}", "${var@Q}"),
+    (r"\|&", "|&"),
+    (r"&>>", "&>>"),
+    (r";;&|;&", ";;& o ;&"),
+    (r"\b(globstar|lastpipe)\b", "shopt globstar o lastpipe"),
+    (r"\bdeclare\s+-g\b", "declare -g"),
+    (r"\bwait\s+-n\b", "wait -n"),
+    (r"\[\[?\s+-v\s", "test -v"),
+    (r"%\(", "printf %(...)T"),
+    (r"\$\{\w+\[-\d", "índice negativo"),
+    (r"\bEPOCH(SECONDS|REALTIME)\b", "EPOCHSECONDS"),
+    (r"\{[^{}\s]*\.\.[^{}\s]*\.\.[^{}\s]*\}", "{a..b..paso}"),
+]
 
 SECURITY_FALSO = f"""#!{BASH}
 printf '%s\\n' "$*" >> "{{dir}}/security.llamadas"
+printf 'security %s\\n' "$*" >> "{{dir}}/procesos.log"
 modo=""
 [ -f "{{dir}}/security.modo" ] && read -r modo < "{{dir}}/security.modo"
 case "$modo" in
@@ -39,12 +62,16 @@ esac
 SHASUM_FALSO = f"""#!{sys.executable}
 import hashlib, sys
 args = sys.argv[1:]
+with open("{{dir}}/procesos.log", "a") as f:
+    f.write("shasum " + " ".join(args) + "\\n")
 assert args[:2] == ["-a", "256"] and len(args) == 3, args
 with open(args[2], "rb") as f:
     print(hashlib.sha256(f.read()).hexdigest() + "  " + args[2])
 """
 PYTHON_FALSO = f"""#!{sys.executable}
 import json, os, sys
+with open("{{dir}}/procesos.log", "a") as f:
+    f.write("python " + " ".join(sys.argv[1:]) + "\\n")
 # El entorno con el que arrancó el proceso: Python puede añadir LC_CTYPE al arrancar (PEP 538), el envoltorio no.
 try:
     with open("/proc/self/environ", "rb") as f:
@@ -54,6 +81,15 @@ except OSError:
 with open("{{dir}}/python.json", "w") as f:
     json.dump({{"argv": sys.argv[1:], "env": env}}, f)
 print("python falso: listo")
+"""
+
+
+
+def delegado(nombre, real):
+    """Falso que anota sus argumentos y luego corre el comando real."""
+    return f"""#!{BASH}
+printf '{nombre} %s\\n' "$*" >> "{{dir}}/procesos.log"
+exec {real} "$@"
 """
 
 
@@ -77,7 +113,9 @@ class Banco:
         self.casa.mkdir()
         self.script.write_text("print('generate_video real: no debe correr')\n")
         falsos = {}
-        for nombre, plantilla in (("security", SECURITY_FALSO), ("shasum", SHASUM_FALSO), ("python", PYTHON_FALSO)):
+        for nombre, plantilla in (("security", SECURITY_FALSO), ("shasum", SHASUM_FALSO), ("python", PYTHON_FALSO),
+                                  ("date", delegado("date", shutil.which("date"))),
+                                  ("mkdir", delegado("mkdir", shutil.which("mkdir")))):
             ruta = self.dir / f"{nombre}-falso"
             ruta.write_text(plantilla.replace("{dir}", str(self.dir)))
             ruta.chmod(0o755)
@@ -88,19 +126,26 @@ class Banco:
         self.copia.write_text(con_constantes(fuente, {
             "CASA": self.casa, "PYTHON": falsos["python"], "SCRIPT": self.script, "SALIDA": self.salida,
             "BITACORA": self.bitacora, "HUELLA": hashlib.sha256(self.script.read_bytes()).hexdigest(),
-            "SECURITY": falsos["security"], "SHASUM": falsos["shasum"]}))
+            "SECURITY": falsos["security"], "SHASUM": falsos["shasum"], "DATE": falsos["date"],
+            "MKDIR": falsos["mkdir"]}))
 
     def limpiar(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def correr(self, *args):
+        # Incluye variables con el nombre de constantes del envoltorio: no deben llegar a Python.
         entorno = {"PATH": str(self.vacio), "HOME": str(self.casa), "GEMINI_API_KEY": "llave-del-que-llama",
-                   "SECRETO_AJENO": "no-debe-pasar", "PYTHONPATH": str(self.dir)}
+                   "SECRETO_AJENO": "no-debe-pasar", "PYTHONPATH": str(self.dir), "SALIDA": "/tmp/fuera",
+                   "SCRIPT": "/tmp/otro.py", "SHLVL": "7", "PWD": str(self.dir)}
         return subprocess.run([BASH, str(self.copia), *map(str, args)], env=entorno, capture_output=True, text=True,
                               timeout=30)
 
     def llamadas_security(self):
         ruta = self.dir / "security.llamadas"
+        return ruta.read_text().splitlines() if ruta.exists() else []
+
+    def procesos(self):
+        ruta = self.dir / "procesos.log"
         return ruta.read_text().splitlines() if ruta.exists() else []
 
     def python(self):
@@ -127,9 +172,11 @@ def lanzar_ok(fuente):
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
         p = b.python()
         assert p is not None, "no se lanzó Python"
-        assert set(p["env"]) == PERMITIDAS, sorted(p["env"])
+        assert PERMITIDAS <= set(p["env"]) <= PERMITIDAS | DE_BASH, sorted(p["env"])
+        assert p["env"].get("SHLVL", "0").isdigit() and p["env"].get("SHLVL") != "7", p["env"].get("SHLVL")
         assert p["env"]["GEMINI_API_KEY"] == LLAVE, "la llave del entorno no es la del llavero"
         assert p["env"]["HOME"] == str(b.casa) and p["env"]["PATH"] == "/usr/bin:/bin", p["env"]
+        assert p["env"]["LANG"] == "en_US.UTF-8", p["env"]
         assert p["argv"] == ["-E", str(b.script), PROMPT, "--duration", "8", "--resolution", "720p",
                              "--aspect-ratio", "9:16", "--output", str(salida), "--strip-audio"], p["argv"]
         assert b.llamadas_security() == ["find-generic-password -s antigravity-estudio-gemini -w"], \
@@ -140,6 +187,32 @@ def lanzar_ok(fuente):
             assert "llave-del-que-llama" not in texto, f"la variable del que llama aparece en {donde}"
     finally:
         b.limpiar()
+
+
+def sin_llave_en_argumentos(fuente):
+    """Ningún proceso que lanza el envoltorio (security, shasum, date, mkdir, python) recibe la llave en sus
+    argumentos, y todos son los falsos: no se lanza nada más."""
+    b = Banco(fuente)
+    try:
+        r = b.correr("video", PROMPT, "--duration", "4", "--output", b.salida / "a.mp4")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        procesos = b.procesos()
+        nombres = [l.split(" ", 1)[0] for l in procesos]
+        assert nombres[-1] == "python" and {"security", "shasum", "date", "mkdir"} <= set(nombres), procesos
+        assert set(nombres) <= {"security", "shasum", "date", "mkdir", "python"}, procesos
+        for linea in procesos:
+            assert LLAVE not in linea, f"la llave va en los argumentos de: {linea.split(' ', 1)[0]}"
+        assert b.python()["env"]["GEMINI_API_KEY"] == LLAVE, "la llave no llegó a Python"
+    finally:
+        b.limpiar()
+
+
+def compatible_bash_32(fuente):
+    """Sin construcciones de bash 4 o posterior (fuera de comentarios): el de «taller» es el bash 3.2 de macOS."""
+    codigo = "\n".join(l for l in fuente.splitlines() if not l.lstrip().startswith("#"))
+    for patron, que in BASH4:
+        hallado = re.search(patron, codigo)
+        assert not hallado, f"{que}: {hallado.group(0)!r}"
 
 
 def lanzar_minimo(fuente):
@@ -274,21 +347,26 @@ def constantes_al_inicio(fuente):
     assert re.search(r'^SECURITY="/usr/bin/security"$', cabeza, re.M), "security sin ruta absoluta"
     assert re.search(r'^SHASUM="/usr/bin/shasum"$', cabeza, re.M), "shasum sin ruta absoluta"
     cuerpo = fuente.split("# --- Fin de las constantes. ---", 1)[1]
-    assert re.search(r'exec "\$ENV" -i HOME=', cuerpo), "no lanza con exec y env -i"
-    assert '"$PYTHON" -E "$SCRIPT"' in cuerpo, "no lanza PYTHON -E SCRIPT"
+    assert re.search(r'^exec "\$PYTHON" -E "\$SCRIPT" "\$\{argumentos\[@\]\}"$', cuerpo, re.M), \
+        "no lanza con exec PYTHON -E SCRIPT"
+    assert not re.search(r"\benv\b\s+-i|\$ENV\b", cuerpo), "lanza con env"
     for comando in ("security", "shasum", "python3", "date", "mkdir", "env"):
         sueltos = [l for l in cuerpo.splitlines()
                    if re.match(rf"\s*(exec\s+)?{comando}\b", l) or re.search(rf"\$\(\s*{comando}\b", l)]
         assert not sueltos, f"{comando} se busca en PATH: {sueltos}"
 
 
-COMPROBACIONES = [lanzar_ok, lanzar_minimo, bitacora_sin_llave_ni_prompt, usos_no_permitidos, huella_cambiada,
+COMPROBACIONES = [lanzar_ok, sin_llave_en_argumentos, compatible_bash_32, lanzar_minimo, bitacora_sin_llave_ni_prompt, usos_no_permitidos, huella_cambiada,
                   script_ausente, tope_diario, tope_solo_cuenta_hoy_y_lanzadas, sin_llave, constantes_al_inicio]
 
 # (comprobación, texto original, texto mutado): con la mutación, la comprobación debe fallar.
 MUTACIONES = [
-    (lanzar_ok, 'exec "$ENV" -i HOME=', 'exec "$ENV" HOME='),
-    (lanzar_ok, 'GEMINI_API_KEY="$llave" \\\n', 'GEMINI_API_KEY="$llave" CLAVE="$llave" \\\n'),
+    (lanzar_ok, '    *) unset "$variable" 2> /dev/null ;;', '    *) : ;;'),
+    (lanzar_ok, 'GEMINI_API_KEY="$llave"\n', 'GEMINI_API_KEY="$llave" CLAVE="$llave"\n'),
+    (sin_llave_en_argumentos, 'GEMINI_API_KEY="$llave"\n', 'GEMINI_API_KEY="$("$DATE" "+$llave")"\n'),
+    (compatible_bash_32, "llamadas=0\n", "declare -A vistas\nllamadas=0\n"),
+    (compatible_bash_32, "llamadas=0\n", "mapfile -t lineas < /dev/null\nllamadas=0\n"),
+    (compatible_bash_32, '"$1" = "video"', '"${1,,}" = "video"'),
     (lanzar_ok, '"${argumentos[@]}"', '"${argumentos[@]}" --api-key "$llave"'),
     (lanzar_ok, 'anota 0 2> /dev/null ||', 'echo "$llave" >&2; anota 0 2> /dev/null ||'),
     (lanzar_minimo, '"${duracion:--}"', '"${duracion}"'),

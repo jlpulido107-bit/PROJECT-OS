@@ -11,6 +11,19 @@
 #         Si todo pasa, el proceso se convierte en generate_video.py y su código es el de Python.
 #
 # `-p` (modo privilegiado): no lee BASH_ENV ni ENV ni importa funciones o SHELLOPTS del entorno.
+# Compatible con bash 3.2, el de macOS: sin arreglos asociativos, mapfile, ${v,,}, declare -n, |& ni coproc.
+
+# --- Entorno mínimo, solo con comandos internos de bash: se quita toda variable exportada salvo HOME y LANG, antes
+# de las constantes, para que nada del que llama (ni una variable con el nombre de una constante) llegue a Python.
+# Las de solo lectura no se pueden quitar: `unset` falla en silencio y siguen. ---
+IFS=' 	
+'
+for variable in $(compgen -e); do
+  case "$variable" in
+    HOME | LANG) ;;
+    *) unset "$variable" 2> /dev/null ;;
+  esac
+done
 
 # --- Constantes: las ajusta el propietario al instalar. Todas son rutas absolutas; nada se busca en PATH. ---
 CASA="/Users/taller"
@@ -21,7 +34,6 @@ BITACORA="/Users/taller/estudio-gasto-bitacora"
 HUELLA="PONER_AQUI_EL_SHA256_DE_SCRIPT"
 SECURITY="/usr/bin/security"
 SHASUM="/usr/bin/shasum"
-ENV="/usr/bin/env"
 DATE="/bin/date"
 MKDIR="/bin/mkdir"
 # --- Fin de las constantes. ---
@@ -159,8 +171,8 @@ argumentos=("$prompt")
 [ -n "$salida" ] && argumentos+=(--output "$salida")
 [ -n "$sin_audio" ] && argumentos+=(--strip-audio)
 
-# atajo: `env -i` recibe la llave como NOMBRE=valor en sus propios argumentos durante el instante previo a convertirse
-# en Python (los argumentos de Python no la llevan). Lo pide el criterio 5 de ORD-POS-214; si se quiere cerrar esa
-# ventana, cambiar `env -i` por otro arranque sin argumentos con la llave.
-exec "$ENV" -i HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA" GEMINI_API_KEY="$llave" \
-  "$PYTHON" -E "$SCRIPT" "${argumentos[@]}"
+# 6. La llave va solo en el entorno de Python (DEC-POS-058, punto 2): `export` y `exec` son internos de bash, así que
+# ningún proceso la recibe en sus argumentos. Python arranca con HOME, PATH, LANG y GEMINI_API_KEY, más SHLVL, que
+# bash crea al hacer `exec` (no trae nada del que llama).
+export HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA" GEMINI_API_KEY="$llave"
+exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}"
