@@ -19,7 +19,7 @@ TAREA = {"proyectoId": "POS", "titulo": "Tarea de prueba", "tipo": "OPERATIVA", 
 # Encargo de Antigravity conforme a la convención (ORD-POS-180, docs/encargos-antigravity.md). Datos de ejemplo.
 INSTRUCCIONES = "skill: investigar\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: comparar tres proveedores."
 # De costo variable (skill de una categoría marcada «De costo variable»): con «modo: manual» y los tres topes.
-INSTRUCCIONES_VARIABLE = ("skill: gemini-api-cli\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
+INSTRUCCIONES_VARIABLE = ("skill: gemini-omni-flash-api\nentregar_en: Drive «ECO > Para revisar»\nObjetivo: cuatro fondos.\n"
                           "modo: manual\nlimite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1")
 ENCARGO = {**TAREA, "proyectoId": "ECO", "responsable": "Antigravity", "instrucciones": INSTRUCCIONES}
 # De costo fijo y fuera de «Investigación» (ORD-POS-198: la investigación no lleva topes ni «modo: manual»).
@@ -290,7 +290,7 @@ class TestPmAlta(unittest.TestCase):
             "la skill encargos": ({**ENCARGO, "instrucciones": "skill: encargos\nentregar_en: Drive «ECO»"}, "la skill «encargos» " + lista),
             "medios sin modo manual": (sin("modo: manual"), manual),
             "modo distinto de manual": (con("modo: manual", "modo: diario"), manual),
-            "medios sin topes": ({**ENCARGO, "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «ECO»\nmodo: manual"},
+            "medios sin topes": ({**ENCARGO, "instrucciones": "skill: gemini-omni-flash-api\nentregar_en: Drive «ECO»\nmodo: manual"},
                                  tope("limite_generaciones")),
             "sin limite_generaciones": (sin("limite_generaciones: 8"), tope("limite_generaciones")),
             "sin duracion_max_seg": (sin("duracion_max_seg: 30"), tope("duracion_max_seg")),
@@ -447,10 +447,13 @@ class TestPmAlta(unittest.TestCase):
         categorias = categorias_del_documento(documento)
         nombres = [n for skills, _ in categorias.values() for n in skills]
         variables = {n for skills, variable in categorias.values() if variable for n in skills}
-        self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "gemini-api-cli", "canva-product-ad", "canva-create-flyer"} <= set(nombres))
+        self.assertTrue({"eco", "investigar", "canva-instagram-post", "figma-use", "gemini-omni-flash-api", "canva-product-ad", "canva-create-flyer"} <= set(nombres))
         self.assertTrue(variables)
         # ORD-POS-204: `image-generator` no existe en «taller» y salió de la lista.
         self.assertNotIn("image-generator", nombres)
+        # ORD-POS-215 (DEC-POS-058): `gemini-api-cli` salió de la lista; la única de «Medios» es la de video.
+        self.assertNotIn("gemini-api-cli", nombres)
+        self.assertEqual(categorias["Medios"], (["gemini-omni-flash-api"], True))
         self.assertNotIn("investigar", variables)
         script = SCRIPT.read_text(encoding="utf-8")
         for nombre in nombres:
@@ -538,7 +541,7 @@ class TestPmAlta(unittest.TestCase):
         (copia / "docs" / "antigravity").mkdir(parents=True)
         (copia / "scripts" / "pm-alta.sh").write_text(script)
         doc = copia / "docs" / "antigravity" / "skill-encargos.md"
-        sin_topes = {**ENCARGO, "instrucciones": "skill: gemini-api-cli\nentregar_en: Drive «ECO»\nObjetivo: x"}
+        sin_topes = {**ENCARGO, "instrucciones": "skill: gemini-omni-flash-api\nentregar_en: Drive «ECO»\nObjetivo: x"}
         con_topes = {**ENCARGO, "instrucciones": INSTRUCCIONES_VARIABLE}
         renombrado = documento.replace("\n- Medios: ", "\n- Generativos: ")
         self.assertNotEqual(renombrado, documento)
@@ -549,9 +552,11 @@ class TestPmAlta(unittest.TestCase):
         self.assertIn("un encargo de costo variable lleva la línea «modo: manual»", r.stderr)
         self.assertEqual(self.ejecutar_json(con_topes, copia).returncode, 0)
         # La marca, en otra categoría, cambia qué es de costo variable.
-        movido = documento.replace(" De costo variable: usan la API de Gemini.", "").replace(
+        # ORD-POS-215: la prosa de «Medios» corta renglón; se quita entera.
+        movido = documento.replace(" De costo variable: usa la API de Gemini, solo para video y solo por el\n"
+                                   "  envoltorio (DEC-POS-058).", "").replace(
             "`canva-create-flyer` ❓.", "`canva-create-flyer` ❓. De costo variable: prueba.")
-        self.assertNotIn("De costo variable: usan", movido)
+        self.assertNotIn("De costo variable: usa", movido)
         doc.write_text(movido)
         self.assertEqual(self.ejecutar_json(sin_topes, copia).returncode, 0)
         r = self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia)
@@ -937,7 +942,7 @@ class TestPmAlta(unittest.TestCase):
         for nombre in categorias["Medios"][0]:
             with self.subTest(nombre):
                 datos = {**ENCARGO, "proyectoId": "BOT",
-                         "instrucciones": INSTRUCCIONES_VARIABLE.replace("gemini-api-cli", nombre).replace("«ECO > Para revisar»", "«Botillería»")}
+                         "instrucciones": INSTRUCCIONES_VARIABLE.replace("gemini-omni-flash-api", nombre).replace("«ECO > Para revisar»", "«Botillería»")}
                 self.assertNoSeEnvia(datos, "un encargo de BOT no usa una skill de la API de Gemini")
                 self.assertPasaIgual({**datos, "proyectoId": "ECO", "instrucciones": datos["instrucciones"].replace("«Botillería»", "«ECO»")})
 

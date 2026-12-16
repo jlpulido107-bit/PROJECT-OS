@@ -138,7 +138,7 @@ class TestOrdPos212(unittest.TestCase):
         ("convencion", r"\nAlcance: duplicar «Post base del lanzamiento» y editar solo la copia.", "", "6"),
         ("convencion", r"\nAlcance: duplicar «Portada base del catálogo» y editar solo la copia.", "", "6"),
         ("convencion", "también lo es crear un diseño en Canva desde un texto,", "también lo es generar en Canva,", "6"),
-        ("skill", "ORD-POS-209, ORD-POS-212 y", "ORD-POS-209 y", "7"),
+        ("skill", "ORD-POS-209, ORD-POS-212, ORD-POS-213", "ORD-POS-209, ORD-POS-213", "7"),
     ]
 
     def setUp(self):
