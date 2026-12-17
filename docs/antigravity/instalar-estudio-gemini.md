@@ -3,8 +3,11 @@
 El envoltorio [`estudio-gemini.sh`](estudio-gemini.sh) es la única puerta de la llave de Gemini hacia
 `generate_video.py` de `gemini-omni-flash-api` (DEC-POS-058, orden ORD-POS-214,
 [issue #471](https://github.com/jlpulido107-bit/PROJECT-OS/issues/471); la ajusta ORD-POS-218,
-[issue #478](https://github.com/jlpulido107-bit/PROJECT-OS/issues/478)). Si ya lo tenías instalado, al fusionar
-ORD-POS-218 repite los pasos 2, 3 y 6 con la versión nueva y fija la huella nueva, que ya cubre toda la skill. Hasta que lo copies a `~/bin/estudio-gemini`
+[issue #478](https://github.com/jlpulido107-bit/PROJECT-OS/issues/478), y ORD-POS-221,
+[issue #485](https://github.com/jlpulido107-bit/PROJECT-OS/issues/485)). Si ya lo tenías instalado, al fusionar
+ORD-POS-218 repite los pasos 2, 3 y 6 con la versión nueva y fija la huella nueva, que ya cubre toda la skill. Al
+fusionar ORD-POS-221, repítelos otra vez: la skill no cambia, así que la huella es la misma que ya tenías, pero el
+envoltorio nuevo trae la constante `VERSION_API` (ver «La versión de la API», abajo). Hasta que lo copies a `~/bin/estudio-gemini`
 en «taller», nada cambia: sin envoltorio, el encargo es «sin envoltorio».
 
 Todo lo de esta guía lo haces tú. Ningún agente instala el envoltorio, toca el llavero, define `GEMINI_API_KEY` ni
@@ -41,12 +44,14 @@ lectura como `SHELLOPTS`), y con `SHELLOPTS=allexport` tampoco se exportan las v
 `set +a` lo apaga antes de todo; quien la ponga a propósito podría
 pasar nombres raros (riesgo aceptado, DEC-POS-058 punto 7: el envoltorio frena errores, no a un adversario).
 
-Después fija `HOME=/Users/taller` (la constante `CASA`), `PATH` (la constante `RUTA_FIJA`) y `LANG`, de modo que
+Después fija `HOME=/Users/taller` (la constante `CASA`), `PATH` (la constante `RUTA_FIJA`), `LANG` y
+`GOOGLE_GENAI_API_VERSION` (la constante `VERSION_API`, `v1beta`), de modo que
 `security`, `shasum`, `find`, `sort`, `date`, `mkdir` y Python corren con ese `HOME` y no con el del que llama. Al
 final pone con `export` `GEMINI_API_KEY` y corre Python en un subproceso, con `exec` solo dentro de él, y espera su
 código. `export` y `exec` son comandos internos de bash: ningún proceso recibe la llave en sus argumentos, y un `ps` no
-la ve. Python arranca exactamente con `HOME`, `PATH`, `LANG` y `GEMINI_API_KEY`, más `SHLVL`, que bash pone solo: no
-trae nada del que llama. La llave nunca se imprime
+la ve. Python arranca exactamente con `HOME`, `PATH`, `LANG`, `GOOGLE_GENAI_API_VERSION` y `GEMINI_API_KEY`, más
+`SHLVL`, que bash pone solo: no trae nada del que llama. Aunque el que llama traiga `GOOGLE_GENAI_API_VERSION=v1`,
+Python recibe `v1beta`. La llave nunca se imprime
 ni se escribe en un archivo.
 
 **Código 6, «sin bitácora».** La orden no lo nombra: lo añade el envoltorio para no lanzar nada que no quede anotado.
@@ -93,6 +98,7 @@ constantes del inicio. Todas son rutas absolutas: el envoltorio no busca nada en
 | `BITACORA` | `/Users/taller/estudio-gasto-bitacora` (`~/estudio-gasto-bitacora`). |
 | `HUELLA` | La huella de todos los `.py` de `SCRIPTS`, de abajo. |
 | `SECURITY`, `SHASUM`, `DATE`, `MKDIR`, `FIND`, `SORT` | `/usr/bin/security`, `/usr/bin/shasum`, `/bin/date`, `/bin/mkdir`, `/usr/bin/find`, `/usr/bin/sort`: ya traen las de macOS. |
+| `VERSION_API` | `v1beta`. Es la versión de la API de Gemini que usa `generate_video.py`; va a Python como `GOOGLE_GENAI_API_VERSION`. No es una ruta. Déjala así salvo que la comprobación de abajo diga otra cosa. |
 | `RUTA_FIJA` | El `PATH` de todo lo que lanza, Python incluido: `/usr/bin:/bin:/opt/homebrew/opt/ffmpeg-full/bin`. El último es el `ffmpeg` completo de Homebrew que hay en «taller» (POS · Ideas, 2026-12-16), por si un script de la skill lo llama por su nombre. Compruébalo abajo. |
 
 **¿La skill llama a `ffmpeg`?** Antes de fijar la huella, busca en todos sus scripts, no solo en
@@ -110,6 +116,29 @@ ls -l /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg
   con 7).
 - Si lo llama con una ruta absoluta, comprueba que esa ruta existe en «taller».
 - Si lanza otro programa, comprueba que está en una carpeta de `RUTA_FIJA`, o añádela.
+
+**La versión de la API (ORD-POS-221).** `generate_video.py` crea el cliente de `google-genai` sin `api_version`, y
+`google-genai` la toma de la variable `GOOGLE_GENAI_API_VERSION`; sin ella usa `v1`. El 2026-12-17, BOT-042 salió con 7
+por un 404 de Gemini: «Model 'gemini-omni-1.2-flash' not found… set the API version to 'v1beta'». Ese modelo hoy solo
+existe en `v1beta`. Por eso el envoltorio fija `GOOGLE_GENAI_API_VERSION` desde la constante `VERSION_API`, sin
+tocar el script de la skill (lo protege la huella) y sin tomarla nunca del que llama.
+
+Para comprobar en qué versión está el modelo, en «taller». Listar modelos no genera nada ni gasta; la llave va por la
+entrada estándar de `curl`, así que no se imprime ni aparece en `ps`:
+
+```bash
+for version in v1beta v1; do
+  printf '%s: ' "$version"
+  security find-generic-password -s antigravity-estudio-gemini -w \
+    | sed 's/^/x-goog-api-key: /' \
+    | curl -sS -H @- "https://generativelanguage.googleapis.com/$version/models?pageSize=1000" \
+    | grep -c '"models/gemini-omni-1.2-flash"'
+done
+```
+
+Cada línea dice cuántas veces aparece el modelo en esa versión: `v1beta: 1` y `v1: 0` es lo que había el 2026-12-17,
+y entonces `VERSION_API` se queda en `v1beta`. Si un día aparece en `v1` y quieres usarla, cambia la constante y
+reinstala (paso 3). Si las dos dicen `0`, el modelo cambió de nombre: no reinstales y revisa la skill.
 
 **La huella**, después de leer todos los `.py` de la carpeta `scripts` y estar conforme con ellos. Es el sha256 de las
 líneas «sha256  ruta» de cada `.py`, en orden fijo de ruta; el envoltorio hace lo mismo. En «taller», este comando
