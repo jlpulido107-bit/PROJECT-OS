@@ -234,6 +234,15 @@ parámetros y su destino no es uno de esos, «no ejecutado», con el motivo «bo
   un enlace compartido.
 - Su nombre, su logo y sus materiales nunca pasan a un generador de imágenes, de video o de texto: editar una foto
   propia como dice arriba no es generar.
+- Video con Gemini (DEC-POS-060, que enmienda la regla de ORD-POS-207): de las skills de la API de Gemini, la
+  botillería solo usa `gemini-omni-flash-api`, solo para video, solo por el envoltorio `~/bin/estudio-gemini` y con
+  todo lo de la sección «Gasto». Su destino es solo `Drive «Botillería …»`. El prompt viene completo en el encargo, en
+  su única línea `Objetivo:`, una sola vez entre «», y al envoltorio le mandas exactamente ese texto entre «», sin
+  agregar ni quitar nada. Es abstracto: solo texturas, luz, materiales y ambientes. Ninguna de sus palabras, con o sin
+  mayúsculas y acentos, empieza por botell, bottl, etiquet, label, caj, box, botiller, mezcal, tequila, marca o brand,
+  ni siquiera para negarlas, y no lleva nada de la tienda: fotos, textos, logo, nombres ni datos. Si falla algo de
+  esto, «botillería sin cumplir». Lo generado es boceto: entra a una pieza solo si lo aprueba el propietario, y nada se
+  publica hasta resolver la consulta de COFEPRIS (BOT-014).
 
 Lo que muestre alcohol sigue además la sección «Alcohol».
 
@@ -376,7 +385,9 @@ Cada generación es una llamada al envoltorio, con este comando y solo con estas
   `duracion_max_seg`; `--resolution` `360p` o `720p`; `--aspect-ratio` `9:16` o `16:9`; `--output` dentro de
   `~/estudio-salida/`; y `--strip-audio`. Ninguna otra: ni otro modelo, ni lotes, ni extensiones, ni una imagen o un
   video de entrada (DEC-POS-058, punto 3).
-- El prompt es texto tuyo: ningún material propio, de la botillería o de una entrega, llega al generador.
+- El prompt es texto tuyo: ningún material propio, de la botillería o de una entrega, llega al generador. La
+  excepción es la botillería (DEC-POS-060, sección «Botillería»): su prompt no lo escribes tú, es exactamente el texto
+  entre «» de la línea `Objetivo:` del encargo, y lo mandas sin agregar ni quitar nada.
 - Si el envoltorio rechaza el comando, no lo reintentas con otras opciones para saltarte el rechazo.
 - Si sale con 3, no pudo leer la llave: el motivo es «sin llave». Si sale con 4, el script de la skill cambió: el
   motivo es «skill cambió». Si sale con 5, ya hubo 3 llamadas hoy: el motivo es «tope diario del envoltorio».

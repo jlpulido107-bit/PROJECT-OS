@@ -283,10 +283,15 @@ class TestPmAltaConEditarVideo(unittest.TestCase):
         self.assertEqual(self.alta(self.ejemplo, documento).returncode, 0)
 
     def test_el_script_no_cambia(self):
-        salida = subprocess.run(["git", "diff", "--quiet", "origin/main", "--", "scripts/pm-alta.sh"], cwd=ROOT)
+        # ORD-POS-217 cambia pm-alta.sh a propósito (DEC-POS-060): lo que se comprueba es el commit de ORD-POS-216.
+        commit = subprocess.run(["git", "log", "--format=%H", "-1", "--grep=^\\[ORD-POS-216\\]", "HEAD"],
+                                cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        if not commit:
+            self.skipTest("sin el commit de ORD-POS-216 en la historia para comparar")
+        salida = subprocess.run(["git", "diff", "--quiet", f"{commit}^", commit, "--", "scripts/pm-alta.sh"], cwd=ROOT)
         if salida.returncode not in (0, 1):
-            self.skipTest("sin origin/main para comparar")
-        self.assertEqual(salida.returncode, 0, "esta orden no cambia scripts/pm-alta.sh")
+            self.skipTest("sin el padre del commit de ORD-POS-216 para comparar")
+        self.assertEqual(salida.returncode, 0, "ORD-POS-216 no cambia scripts/pm-alta.sh")
 
 
 if __name__ == "__main__":

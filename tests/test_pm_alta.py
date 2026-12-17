@@ -943,7 +943,8 @@ class TestPmAlta(unittest.TestCase):
             with self.subTest(origen, proyecto=proyecto):
                 self.assertPasaIgual({**self.con_destino(destino, proyecto), "descripcion": origen})
         categorias = categorias_del_documento(DOC_SKILLS.read_text(encoding="utf-8"))
-        for nombre in categorias["Medios"][0]:
+        # ORD-POS-217: gemini-omni-flash-api tiene su excepción (DEC-POS-060), probada en TestOrdPos217.
+        for nombre in [n for n in categorias["Medios"][0] if n != "gemini-omni-flash-api"]:
             with self.subTest(nombre):
                 datos = {**ENCARGO, "proyectoId": "BOT",
                          "instrucciones": INSTRUCCIONES_VARIABLE.replace("gemini-omni-flash-api", nombre).replace("«ECO > Para revisar»", "«Botillería»")}
@@ -1320,3 +1321,114 @@ class TestOrdPos211(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ORD-POS-217 (DEC-POS-060): las instrucciones de BOT-042, tal como las rechazó el alta el 2026-12-16 (PAQ-2026-12-16-05).
+PROMPT_BOT_042 = ("Vertical video, 8 seconds, abstract macro footage. A slow beam of warm side light glides across the fibrous "
+                  "texture of a cut agave leaf, then over the matte grain of unglazed terracotta clay, then over the crinkled "
+                  "fibers of brown kraft paper. Shallow depth of field, soft natural film grain, deep near-black shadows with "
+                  "warm cream highlights. One continuous, very slow camera drift, no cuts. Quiet, tactile, workshop mood. No "
+                  "text, no letters, no numbers, no logos, no people, no hands, no faces, no liquid, no man-made objects.")
+OBJETIVO_BOT_042 = ("Objetivo: un clip de ambiente abstracto que abre el video piloto de las cajas de regalo, generado con este "
+                    "prompt en inglés, tal cual y sin agregarle nada. «" + PROMPT_BOT_042 + "»")
+INSTRUCCIONES_BOT_042 = "\n".join((
+    "skill: gemini-omni-flash-api",
+    "entregar_en: Drive «Botillería > Para revisar»",
+    OBJETIVO_BOT_042,
+    "Alcance: una sola generación vertical, de 8 segundos, en 720p y sin audio.",
+    "Límite: al generador no llega ningún nombre, marca, foto ni material de la tienda, solo ese prompt.",
+    "Límite: si el clip muestra letras, manos, caras u objetos hechos por personas, lo dice en el reporte con el segundo en "
+    "que aparecen, y no genera otro.",
+    "modo: manual", "limite_generaciones: 1", "duracion_max_seg: 8", "costo_max_usd: 5"))
+BOT_042 = {**TAREA, "proyectoId": "BOT", "responsable": "Antigravity", "titulo": "Clip de ambiente abstracto",
+           "criterioTerminado": "Un video nuevo con el ID de la tarea.", "instrucciones": INSTRUCCIONES_BOT_042}
+DEC_060 = "un encargo de BOT con gemini-omni-flash-api (DEC-POS-060)"
+# Criterio 2: cada palabra prohibida, en español y en inglés, con mayúsculas y acentos.
+PALABRAS_060 = ("botella", "Botellas", "BOTELLA", "bottle", "Bottles", "etiqueta", "Etiquetas", "étiquette", "label",
+                "LABELS", "caja", "Cajas", "cajón", "box", "Boxes", "botillería", "Botillería", "BOTILLERIA", "mezcal",
+                "Mézcal", "tequila", "TEQUILA", "marca", "Marcas", "márca", "brand", "Brands", "branding")
+
+
+class TestOrdPos217(unittest.TestCase):
+    # Los ayudantes de TestPmAlta, sin volver a correr sus pruebas.
+    setUp, escribir, ejecutar_json, enviado = TestPmAlta.setUp, TestPmAlta.escribir, TestPmAlta.ejecutar_json, TestPmAlta.enviado
+    assertPasaIgual, assertNoSeEnvia = TestPmAlta.assertPasaIgual, TestPmAlta.assertNoSeEnvia
+    copia_con_documento = TestPmAlta.copia_con_documento
+
+    def bot(self, instrucciones=INSTRUCCIONES_BOT_042, proyecto="BOT"):
+        return {**BOT_042, "proyectoId": proyecto, "instrucciones": instrucciones}
+
+    def test_c3_bot_042_pasa(self):
+        self.assertPasaIgual(BOT_042)
+
+    def test_c2_palabras_prohibidas_en_el_prompt(self):
+        for palabra in PALABRAS_060:
+            with self.subTest(palabra):
+                instr = INSTRUCCIONES_BOT_042.replace("brown kraft paper", f"brown {palabra} paper")
+                self.assertNoSeEnvia(self.bot(instr), "el prompt entre «» no nombra botellas")
+                # Un ECO con lo mismo pasa igual que hoy (criterio 3).
+                self.assertPasaIgual(self.bot(instr.replace("«Botillería > Para revisar»", "«ECO > Para revisar»"), "ECO"))
+        # Fuera del texto entre «» (como «cajas» del propio BOT-042) no cuentan; dentro, solo al principio de una palabra.
+        self.assertPasaIgual(self.bot(INSTRUCCIONES_BOT_042.replace("kraft paper", "kraft paper, unboxed")))
+
+    def test_c2_destino_solo_drive(self):
+        instr = INSTRUCCIONES_BOT_042.replace("Drive «Botillería > Para revisar»", "Canva «Botillería > Para revisar»")
+        self.assertNoSeEnvia(self.bot(instr), f"{DEC_060} entrega solo en Drive «Botillería …»")
+
+    def test_c2_un_solo_texto_entre_comillas(self):
+        casos = {
+            "dos textos": (OBJETIVO_BOT_042 + " Y otro «Slow light.»", "una sola vez entre «»"),
+            "sin «»": (OBJETIVO_BOT_042.replace("«", "").replace("»", ""), "una sola vez entre «»"),
+            "vacío": (OBJETIVO_BOT_042.split("«")[0] + "«   »", "que no está vacío"),
+            "solo abre": (OBJETIVO_BOT_042.replace("»", ""), "una sola vez entre «»"),
+        }
+        for nombre, (objetivo, mensaje) in casos.items():
+            with self.subTest(nombre):
+                self.assertNoSeEnvia(self.bot(INSTRUCCIONES_BOT_042.replace(OBJETIVO_BOT_042, objetivo)), mensaje)
+
+    def test_c2_prompt_en_alcance(self):
+        instr = INSTRUCCIONES_BOT_042.replace(OBJETIVO_BOT_042, "Objetivo: un clip de ambiente abstracto.").replace(
+            "Alcance: una sola generación", "Alcance: «" + PROMPT_BOT_042 + "» una sola generación")
+        r = self.ejecutar_json(self.bot(instr))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("una sola vez entre «»", r.stderr)
+        self.assertIn("lleva «» solo en la línea «Objetivo:»", r.stderr)
+        # Con el prompt también en `Objetivo:`, el de `Alcance:` sigue rechazando.
+        doble = INSTRUCCIONES_BOT_042.replace("Alcance: una sola generación", "Alcance: «Slow light.» una sola generación")
+        self.assertNoSeEnvia(self.bot(doble), "lleva «» solo en la línea «Objetivo:»")
+
+    def test_c2_dos_lineas_objetivo(self):
+        instr = INSTRUCCIONES_BOT_042 + "\nObjetivo: otro clip."
+        self.assertNoSeEnvia(self.bot(instr), "lleva una sola línea «Objetivo:»")
+        sin = INSTRUCCIONES_BOT_042.replace(OBJETIVO_BOT_042 + "\n", "")
+        self.assertNoSeEnvia(self.bot(sin), "lleva una sola línea «Objetivo:»")
+
+    def test_c3_eco_con_lo_mismo_pasa(self):
+        eco = INSTRUCCIONES_BOT_042.replace("«Botillería > Para revisar»", "«ECO > Para revisar»")
+        self.assertPasaIgual(self.bot(eco, "ECO"))
+        self.assertPasaIgual(self.bot(eco.replace("Drive «ECO", "Canva «ECO"), "ECO"))
+        self.assertPasaIgual(self.bot(eco.replace(OBJETIVO_BOT_042, "Objetivo: cuatro fondos."), "ECO"))
+
+    def test_c1_otra_skill_de_gemini_sigue_rechazando(self):
+        documento = DOC_SKILLS.read_text(encoding="utf-8")
+        otra = documento.replace("- Medios: `gemini-omni-flash-api`.", "- Medios: `gemini-omni-flash-api`, `gemini-otra-api`.")
+        self.assertNotEqual(otra, documento)
+        copia = self.copia_con_documento(otra)
+        instr = INSTRUCCIONES_BOT_042.replace("skill: gemini-omni-flash-api", "skill: gemini-otra-api")
+        r = self.ejecutar_json(self.bot(instr), copia)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("instrucciones: un encargo de BOT no usa una skill de la API de Gemini", r.stderr)
+        self.assertNotIn("DEC-POS-060", r.stderr)
+        # Si la categoría de Gemini no se puede leer, tampoco pasa gemini-omni-flash-api.
+        r = self.ejecutar_json(BOT_042, self.copia_con_documento(documento.replace("API de Gemini", "API de G")))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("no se pudo leer cuáles son de docs/antigravity/skill-encargos.md", r.stderr)
+        # Sin la viñeta DEC-POS-060 de «Botillería», no hay excepción: BOT-042 vuelve al rechazo de ORD-POS-207.
+        sin_vineta = documento.replace("(DEC-POS-060, que enmienda", "(DEC-POS-06x, que enmienda")
+        self.assertNotEqual(sin_vineta, documento)
+        r = self.ejecutar_json(BOT_042, self.copia_con_documento(sin_vineta))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("instrucciones: un encargo de BOT no usa una skill de la API de Gemini", r.stderr)
+        # gemini-api-cli sigue fuera de la lista blanca.
+        self.assertNoSeEnvia(self.bot(INSTRUCCIONES_BOT_042.replace("gemini-omni-flash-api", "gemini-api-cli")),
+                             "no está en la lista blanca")

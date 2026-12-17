@@ -46,6 +46,8 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 # ORD-POS-207 (ronda 3): «Botillería» seguida de espacio o guion; destino «Estudio…» reservado; Figma solo «Marketing >
 # Para revisar» y nunca BOT; `Origen:` sin IDs de otro proyecto; BOT sin skills de la API de Gemini; temas de SIG en título,
 # descripción, criterio y destino; claves no reservadas y tablas desde la línea 3; tramos del destino; costos con Decimal.
+# ORD-POS-217 (DEC-POS-060): BOT puede usar la skill de video de Gemini que nombra la viñeta DEC-POS-060 del documento,
+# solo con destino Drive «Botillería …» y un prompt abstracto, una sola vez entre «», en la línea `Objetivo:`.
 # El script solo rechaza: lo que cumple se envía tal cual, con el mismo cuerpo.
 # ORD-POS-207: un JSON inválido (sintaxis, raíz que no es objeto, «\ud800» suelto) sale con el código 2 y un mensaje
 # propio, antes de que jq lo lea.
@@ -273,9 +275,37 @@ if destino:
 
 # ORD-POS-207: la botillería no usa las skills de la API de Gemini: las de la categoría de costo variable que «usan la API de
 # Gemini», según la lista blanca del documento (no se copia aquí su nombre).
-if datos.get("proyectoId") == "BOT" and (not gemini or skill in gemini):
+# ORD-POS-217 (DEC-POS-060): la única excepción es la skill que nombra la viñeta «DEC-POS-060» de la sección «Botillería»
+# del documento, si además es de esa categoría; con destino Drive «Botillería …» y su prompt completo, abstracto y una
+# sola vez entre «» en la única línea `Objetivo:`. Sin esa viñeta, no hay excepción.
+botilleria_doc = documento.split("\n## Botillería\n")
+botilleria_doc = botilleria_doc[1].split("\n## ")[0] if len(botilleria_doc) > 1 else ""
+vineta_060 = next((v for v in re.split(r"\n(?=- )", botilleria_doc) if v.startswith("- ") and "DEC-POS-060" in v), "")
+video_bot = [n for n in re.findall(f"`({NOMBRE})`", vineta_060) if n in gemini][:1]
+PROHIBIDAS_PROMPT = ("botell", "bottl", "etiquet", "label", "caj", "box", "botiller", "mezcal", "tequila", "marca", "brand")
+if datos.get("proyectoId") == "BOT" and (not gemini or skill in gemini) and skill not in video_bot:
     falta("instrucciones: un encargo de BOT no usa una skill de la API de Gemini"
           + ("" if gemini else "; no se pudo leer cuáles son de docs/antigravity/skill-encargos.md"))
+elif datos.get("proyectoId") == "BOT" and skill in video_bot:
+    dec = f"instrucciones: un encargo de BOT con {skill} (DEC-POS-060)"
+    if not (destino and destino[1] == "Drive"):
+        falta(f"{dec} entrega solo en Drive «Botillería …»")
+    objetivos = [l for l in instr[2:] if clave(l, "objetivo")]
+    otras = [l for l in instr[2:] if not clave(l, "objetivo") and ("«" in l or "»" in l)]
+    prompt = re.fullmatch(r"Objetivo: [^«»]*«([^«»]*)»[^«»]*", objetivos[0]) if len(objetivos) == 1 else None
+    if len(objetivos) != 1:
+        falta(f"{dec} lleva una sola línea «Objetivo:», con el prompt entre «»")
+    elif not prompt:
+        falta(f"{dec} lleva el prompt en la línea «Objetivo:», una sola vez entre «»: ni sin «» ni con dos textos")
+    elif not prompt[1].strip():
+        falta(f"{dec} lleva un prompt entre «» que no está vacío")
+    if otras:
+        falta(f"{dec} lleva «» solo en la línea «Objetivo:»: el prompt no va en otra línea")
+    if prompt:
+        malas = sorted({p for p in re.findall("[a-z]+", esqueleto(prompt[1])) if p.startswith(PROHIBIDAS_PROMPT)})
+        if malas:
+            falta(f"{dec}: el prompt entre «» no nombra botellas, etiquetas, cajas, la botillería, su marca ni sus "
+                  f"productos, en español ni en inglés ({', '.join(malas)})")
 
 parametros = instr[2:]
 con_topes = any(clave(l, "|".join(TOPES)) for l in parametros)
