@@ -352,7 +352,8 @@ class TestPmAlta(unittest.TestCase):
         ruta = "instrucciones: el destino no lleva «/», «..» ni una URL entre las comillas; las subcarpetas van con « > »"
         bot = "instrucciones: un encargo de BOT entrega en un destino que empieza por «Botillería»"
         solo_bot = "proyectoId: un destino «Botillería…» es solo de BOT"
-        inv = "instrucciones: una skill de investigación"
+        # ORD-POS-219: el mensaje nombra la skill, porque el párrafo de editar-video también es de costo fijo y solo Drive.
+        inv = lambda nombre: f"instrucciones: la skill «{nombre}»"
         entero = lambda k: f"instrucciones: un encargo de costo variable lleva una sola línea «{k}: <entero de 1 a {RANGOS[k]}>»"
         costo = "«costo_max_usd: <número mayor que cero y no mayor que el tope mensual de US$ 20>»"
         fuera = {
@@ -378,12 +379,12 @@ class TestPmAlta(unittest.TestCase):
             "ECO con destino de la botillería": (destino("Drive «Botillería > Para revisar»"), solo_bot),
             "POS con botillería en minúsculas": (destino("Canva «botilleria»", "POS", "canva-instagram-post"), solo_bot),
             # Criterio 4: «Investigación» solo en Drive, sin topes ni «modo: manual».
-            "eco con destino Canva": (destino("Canva «ECO»", skill="eco"), inv + " solo entrega en Drive «carpeta»"),
-            "investigar en Figma": (destino("Figma «ECO»"), inv + " solo entrega en Drive «carpeta»"),
+            "eco con destino Canva": (destino("Canva «ECO»", skill="eco"), inv("eco") + " solo entrega en Drive «carpeta»"),
+            "investigar en Figma": (destino("Figma «ECO»"), inv("investigar") + " solo entrega en Drive «carpeta»"),
             "investigar con topes": ({**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO»\nmodo: manual\n"
-                                     "limite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1"}, inv + " es de costo fijo"),
-            "eco con un tope": ({**ENCARGO, "instrucciones": "skill: eco\nentregar_en: Drive «ECO»\ncosto_max_usd: 1"}, inv + " es de costo fijo"),
-            "investigar con modo manual": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nmodo: manual"}, inv + " no lleva «modo: manual»"),
+                                     "limite_generaciones: 8\nduracion_max_seg: 30\ncosto_max_usd: 1"}, inv("investigar") + " es de costo fijo"),
+            "eco con un tope": ({**ENCARGO, "instrucciones": "skill: eco\nentregar_en: Drive «ECO»\ncosto_max_usd: 1"}, inv("eco") + " es de costo fijo"),
+            "investigar con modo manual": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\nmodo: manual"}, inv("investigar") + " es de costo fijo: no lleva «modo: manual»"),
             # Criterio 5: enteros mayores que cero y costo hasta el tope mensual.
             "generaciones decimales": (variable("limite_generaciones: 8", "limite_generaciones: 0.5"), entero("limite_generaciones")),
             "generaciones 8.0": (variable("limite_generaciones: 8", "limite_generaciones: 8.0"), entero("limite_generaciones")),
@@ -511,7 +512,7 @@ class TestPmAlta(unittest.TestCase):
             "tope con viñeta en Canva": ({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA + "\n- costo_max_usd: 1"},
                                          "un encargo de costo variable lleva la línea «modo: manual»"),
             "tope con viñeta en investigación": ({**ENCARGO, "instrucciones": INSTRUCCIONES + "\n- costo_max_usd: 1"},
-                                                 "una skill de investigación es de costo fijo"),
+                                                 "la skill «investigar» es de costo fijo"),
         }
         for nombre, (datos, mensaje) in casos.items():
             with self.subTest(nombre):
@@ -820,7 +821,7 @@ class TestPmAlta(unittest.TestCase):
         self.assertNotIn("Investigación", script)
         self.assertIn("Un encargo con `eco` o `investigar`:", documento)
         en_canva = {**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Canva «ECO»"}
-        solo_drive = "instrucciones: una skill de investigación solo entrega en Drive «carpeta»"
+        solo_drive = "instrucciones: la skill «investigar» solo entrega en Drive «carpeta»"
         # Renombrar la categoría no cambia nada.
         copia = self.copia_con_documento(documento.replace("\n- Investigación: ", "\n- Estudios: "))
         self.assertRechazado(self.ejecutar_json(en_canva, copia), solo_drive)
@@ -829,21 +830,31 @@ class TestPmAlta(unittest.TestCase):
         self.assertEqual(self.ejecutar_json(en_canva, copia).returncode, 0)
         copia = self.copia_con_documento(documento.replace("Un encargo con `eco` o `investigar`:",
                                                            "Un encargo con `eco`, `investigar` o `canva-instagram-post`:"))
-        self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia), solo_drive)
-        # Sin el párrafo, o sin sus marcas, todo encargo se rechaza; una tarea que no es encargo pasa.
+        self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia),
+                             "la skill «canva-instagram-post» solo entrega en Drive «carpeta»")
+        # Sin ningún párrafo, o con un párrafo sin ninguna de sus dos marcas, todo encargo se rechaza; una tarea que no es
+        # encargo pasa. ORD-POS-216: «Skills permitidas» trae también el párrafo «Un encargo con `editar-video`:»; sin
+        # párrafo es sin ninguno de los dos.
         sin = "no se pudo leer de docs/antigravity/skill-encargos.md qué skills son de costo fijo y solo Drive"
-        # ORD-POS-216: «Skills permitidas» trae también el párrafo «Un encargo con `editar-video`:»; sin párrafo es sin
-        # ninguno de los dos. Sin solo el de `eco` e `investigar`, el script lee el de `editar-video` (límite en la convención).
         sin_parrafos = documento.replace("Un encargo con `eco` o `investigar`:", "Con eco o investigar:")
         sin_parrafos = sin_parrafos.replace("Un encargo con `editar-video`:", "Con editar-video:")
-        for nombre, cambiado in {"sin párrafo": sin_parrafos,
-                                 "sin costo fijo": documento.replace("- Es de costo fijo.", "- Es barato."),
-                                 "sin solo Drive": documento.replace("- Solo entrega en `Drive «…»`.", "- Entrega donde sea.")}.items():
+        sin_marcas = documento.replace("- Es de costo fijo.", "- Es barato.").replace("- Solo entrega en `Drive «…»`.",
+                                                                                      "- Entrega donde sea.")
+        for nombre, cambiado in {"sin párrafo": sin_parrafos, "sin ninguna marca": sin_marcas}.items():
             with self.subTest(nombre):
                 self.assertNotEqual(cambiado, documento)
                 copia = self.copia_con_documento(cambiado)
                 self.assertRechazado(self.ejecutar_json({**ENCARGO, "instrucciones": INSTRUCCIONES_CANVA}, copia), sin)
                 self.assertEqual(self.ejecutar_json(TAREA, copia).returncode, 0)
+        # ORD-POS-219: cada marca vale por sí sola. Sin «Es de costo fijo», el párrafo sigue siendo de solo Drive; sin
+        # «Solo entrega en `Drive», sigue siendo de costo fijo.
+        con_topes = {**ENCARGO, "instrucciones": "skill: investigar\nentregar_en: Drive «ECO»\n" + INSTRUCCIONES_VARIABLE.split("\n", 3)[3]}
+        copia = self.copia_con_documento(documento.replace("- Es de costo fijo.", "- Es barato."))
+        self.assertRechazado(self.ejecutar_json(en_canva, copia), solo_drive)
+        self.assertEqual(self.ejecutar_json(con_topes, copia).returncode, 0)
+        copia = self.copia_con_documento(documento.replace("- Solo entrega en `Drive «…»`.", "- Entrega donde sea."))
+        self.assertEqual(self.ejecutar_json(en_canva, copia).returncode, 0)
+        self.assertRechazado(self.ejecutar_json(con_topes, copia), "la skill «investigar» es de costo fijo")
 
     def test_encargo_de_antigravity_informa_todas_las_faltas_a_la_vez(self):
         self.escribir({**TAREA, "proyectoId": "SIG", "responsable": "ANTIGRAVITY", "horasEstimadas": "2", "fechaPlan": "2026-12-01",
@@ -1251,12 +1262,13 @@ class TestOrdPos211(unittest.TestCase):
             with self.subTest(origen):
                 self.rechaza(raiz, {**ENCARGO, "descripcion": origen}, otro)
         for origen in ("Origen: DEC-POS-054", "Origen: ORD-POS-211", "Origen: PAQ-2026-12-12-05", "Origen: ECO046",
-                       "Origen: ECO 46 y DEC-BOT-001", "Origen: ENT-0007", "Origen: «2026-11-27 posts»", "Origen: repos 2"):
+                       "Origen: ECO 46 y DEC-ECO-001", "Origen: ENT-0007", "Origen: «2026-11-27 posts»", "Origen: repos 2"):
             with self.subTest(origen):
                 self.pasa(raiz, {**ENCARGO, "descripcion": origen})
-        # Mutaciones: sin quitar DEC-, ORD- y PAQ-, «DEC-POS-054» se rechaza; con el separador de ORD-POS-207, «BOT028» pasa;
+        # Mutaciones: sin quitar los IDs exentos, «DEC-POS-054» se rechaza; con el separador de ORD-POS-207, «BOT028» pasa;
         # con el de la ronda 1 (a lo sumo 3 signos), «BOT  -  028» pasa; con cualquier separador tras ORD, «ord. BOT-028» pasa.
-        copia = self.copia((" if not m[1]}", "}"))
+        # ORD-POS-219: «DEC-BOT-001» ya no exime (BOT no es un proyecto de DECISIONES); el caso que pasa es «DEC-ECO-001».
+        copia = self.copia(('re.sub(EXENTOS, " ", esqueleto(l))', "esqueleto(l)"))
         r = self.correr(copia, {**ENCARGO, "descripcion": "Origen: DEC-POS-054"})
         self.assertEqual(r.returncode, 2)
         self.mutacion_deja_pasar([("[^a-z0-9]*[0-9]+\",", "\\\\s*[-_]\\\\s*[0-9]+\",")],
@@ -1264,9 +1276,8 @@ class TestOrdPos211(unittest.TestCase):
         self.mutacion_deja_pasar([("[^a-z0-9]*[0-9]+\",", "[^a-z0-9]{{0,3}}[0-9]+\",")],
                                  [{**ENCARGO, "descripcion": o} for o in ("Origen: BOT  -  028", "Origen: BOT   -028",
                                                                           "Origen: BOT    _028")])
-        self.mutacion_deja_pasar([("(dec|ord|paq)-)?", "(dec|ord|paq)[^a-z0-9]{{0,3}})?")],
-                                 [{**ENCARGO, "descripcion": o} for o in ("Origen: ord. BOT-028", "Origen: ORD BOT-028",
-                                                                          "Origen: paq: BOT_028")])
+        # ORD-POS-219: la mutación de «(dec|ord|paq)-» ya no tiene dónde aplicarse; las de EXENTOS están en
+        # tests/test_ord_pos_219.py, con «ord. BOT-028», «ORD BOT-028» y «paq: BOT_028».
 
     # Criterio 5: SIG en todo el encargo.
     def test_c5_sig_en_todo_el_encargo(self):

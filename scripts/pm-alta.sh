@@ -39,9 +39,9 @@ skill_doc="$(dirname "$0")/../docs/antigravity/skill-encargos.md"
 #   titulo y criterioTerminado, y en descripcion salvo una sola línea «Origen:»;
 # - «Botillería» se reconoce como palabra completa, y el destino no lleva «/», «\», «:», «%», «@» ni «..»;
 # - limite_generaciones va de 1 a 50 y duracion_max_seg de 1 a 600;
-# - la lista blanca, la marca «De costo variable:», las skills de costo fijo y solo Drive (el párrafo «Un encargo con
-#   `…`:» de «Skills permitidas») y el tope mensual (sección «Gasto») se leen de docs/antigravity/skill-encargos.md;
-#   nunca se copian aquí. Si no se pueden leer, todo encargo se rechaza;
+# - la lista blanca, la marca «De costo variable:», las skills de costo fijo y las de solo Drive (los párrafos «Un
+#   encargo con `…`:» de «Skills permitidas») y el tope mensual (sección «Gasto») se leen de
+#   docs/antigravity/skill-encargos.md; nunca se copian aquí. Si no se pueden leer, todo encargo se rechaza;
 # - --repetir comprueba el .enviado.json igual que un alta nueva antes de reenviarlo.
 # ORD-POS-207 (ronda 3): «Botillería» seguida de espacio o guion; destino «Estudio…» reservado; Figma solo «Marketing >
 # Para revisar» y nunca BOT; `Origen:` sin IDs de otro proyecto; BOT sin skills de la API de Gemini; temas de SIG en título,
@@ -182,8 +182,8 @@ for k in ("horasEstimadas", "fechaPlan"):
     if datos.get(k) not in (None, ""):
         falta(f"{k}: un encargo va sin horas ni fecha de plan")
 
-# Lo que se lee del documento: lista blanca, marca «De costo variable:», skills de costo fijo y solo Drive, tope mensual.
-lista, variable, fijas, tope_mes, gemini = {}, [], None, None, []
+# Lo que se lee del documento: lista blanca, marca «De costo variable:», skills de costo fijo y de solo Drive, tope mensual.
+lista, variable, fijas, solo_drive, tope_mes, gemini = {}, [], None, None, None, []
 try:
     with open(sys.argv[2], encoding="utf-8") as f:
         documento = f.read()
@@ -211,8 +211,10 @@ if "## Skills permitidas" in renglones_doc:
                     variable += lista[m[1]]
                     if "API de Gemini" in m[2]:  # ORD-POS-207: la categoría que la lista marca así, no su nombre
                         gemini += lista[m[1]]
-    # Las skills de costo fijo y solo Drive: las que nombra el párrafo «Un encargo con `a` o `b`:», si sus viñetas dicen
-    # «Es de costo fijo» y «Solo entrega en `Drive». Las marca el documento, no el nombre de su categoría.
+    # Las skills de costo fijo y las de solo Drive: las que nombra cada párrafo «Un encargo con `a` o `b`:», según digan
+    # sus viñetas «Es de costo fijo» o «Solo entrega en `Drive». Las marca el documento, no el nombre de su categoría.
+    # ORD-POS-219: se leen todos los párrafos, no solo el primero, y cada marca vale por sí sola. Un párrafo sin ninguna
+    # de las dos no se puede leer: todo encargo se rechaza, como sin ningún párrafo.
     for i, l in enumerate(seccion):
         m = re.fullmatch(f"Un encargo con (`{NOMBRE}`(?:(?:, | o | y )`{NOMBRE}`)*):", l)
         if m:
@@ -220,9 +222,16 @@ if "## Skills permitidas" in renglones_doc:
             while resto and resto[0] == "":
                 resto = resto[1:]
             vinetas = " ".join(resto[:next((j for j, x in enumerate(resto) if not x.startswith(("- ", "  "))), len(resto))])
-            if "Es de costo fijo" in vinetas and "Solo entrega en `Drive" in vinetas:
-                fijas = re.findall(f"`({NOMBRE})`", m[1])
-            break
+            nombres = re.findall(f"`({NOMBRE})`", m[1])
+            if fijas is None:
+                fijas, solo_drive = [], []
+            if "Es de costo fijo" in vinetas:
+                fijas += nombres
+            if "Solo entrega en `Drive" in vinetas:
+                solo_drive += nombres
+            if "Es de costo fijo" not in vinetas and "Solo entrega en `Drive" not in vinetas:
+                fijas = solo_drive = None
+                break
 gasto = documento.split("\n## Gasto\n")
 if len(gasto) > 1:
     m = re.search(r"US\$ ([0-9]+(?:\.[0-9]+)?)", gasto[1].split("\n## ")[0])
@@ -232,8 +241,8 @@ if not variable:
     falta("no se pudo leer de docs/antigravity/skill-encargos.md qué categoría es «De costo variable»")
 if fijas is None:
     falta("no se pudo leer de docs/antigravity/skill-encargos.md qué skills son de costo fijo y solo Drive "
-          "(el párrafo «Un encargo con `…`:» de «Skills permitidas»)")
-fijas = fijas or []
+          "(los párrafos «Un encargo con `…`:» de «Skills permitidas»)")
+fijas, solo_drive = fijas or [], solo_drive or []
 for k in ("skill", "entregar_en"):
     if sum(clave(l, k) for l in instr) > 1:
         falta(f"instrucciones: una sola línea «{k}:»; hay más de una")
@@ -310,13 +319,14 @@ elif datos.get("proyectoId") == "BOT" and skill in video_bot:
 parametros = instr[2:]
 con_topes = any(clave(l, "|".join(TOPES)) for l in parametros)
 modos = [l for l in parametros if clave(l, "modo")]
+# ORD-POS-219: cada marca de su párrafo por separado; el mensaje nombra la skill.
+if skill in solo_drive and destino and destino[1] != "Drive":
+    falta(f"instrucciones: la skill «{skill}» solo entrega en Drive «carpeta»")
 if skill in fijas:
-    if destino and destino[1] != "Drive":
-        falta("instrucciones: una skill de investigación solo entrega en Drive «carpeta»")
     if con_topes:
-        falta("instrucciones: una skill de investigación es de costo fijo: sin limite_generaciones, duracion_max_seg ni costo_max_usd")
+        falta(f"instrucciones: la skill «{skill}» es de costo fijo: sin limite_generaciones, duracion_max_seg ni costo_max_usd")
     if modos:
-        falta("instrucciones: una skill de investigación no lleva «modo: manual»")
+        falta(f"instrucciones: la skill «{skill}» es de costo fijo: no lleva «modo: manual»")
 else:
     if len(modos) > 1 or any(not re.fullmatch(r"\s*modo: manual\s*", l) for l in modos):
         falta("instrucciones: a lo sumo una línea de modo, y solo «modo: manual»")
@@ -399,13 +409,17 @@ for l in descripcion:
 
 # ORD-POS-207: `Origen:` no nombra el ID de una tarea de otro proyecto (skill-encargos.md, comprobación 13).
 # ORD-POS-211: con cualquier separador, de cualquier largo, o sin ninguno («BOT028», «BOT 028», «BOT.028», «BOT  -  028»);
-# «DEC-», «ORD-» y «PAQ-» delante, con guion, no son tareas («DEC-POS-054»), pero no esconden la que venga después
-# («DEC-POS-054 BOT-028»); con otro separador («ord. BOT-028», «paq: BOT_028») no esconden nada.
+# ORD-POS-219 (decisión del propietario sobre el H1 del SEGUNDO de 211): solo eximen las formas reales, completas y
+# separadas de lo demás: DEC-PRY-NNN y ORD-PRY-NNN (PRY: POS, SIG o ECO, los de DECISIONES y ORDENES_CODEX; tres o más
+# dígitos) y PAQ-AAAA-MM-DD-NN. Se quitan antes de buscar tareas; «ORD-BOT-028», «PAQ-BOT-028», «8ORD-BOT-028» u
+# «ORD-ORD-BOT-028» no son ninguna de ellas, y su «BOT-028» cuenta. Lo que no eximen no esconde nada.
 # atajo: lee como tarea cualquier «ECO 3» o «POS. 2» de la prosa de «Origen:»; si molesta, pedir el ID con guion.
+PRY = "|".join(p.casefold() for p in ("POS", "SIG", "ECO"))
+EXENTOS = rf"(?<![a-z0-9-])(?:(?:dec|ord)-(?:{PRY})-[0-9]{{3,}}|paq-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}-[0-9]{{2}})(?![a-z0-9-])"
 for l in origenes:
     prefijos = "|".join(p.casefold() for p in PROYECTOS + ("SIG",))
-    ids = {m[2].upper() for m in re.finditer(rf"(?<![a-z])(?:(dec|ord|paq)-)?({prefijos})[^a-z0-9]*[0-9]+",
-                                             esqueleto(l)) if not m[1]}
+    ids = {m[1].upper() for m in re.finditer(rf"(?<![a-z])({prefijos})[^a-z0-9]*[0-9]+",
+                                             re.sub(EXENTOS, " ", esqueleto(l)))}
     if ids - {datos.get("proyectoId")}:
         falta(f"descripcion: «Origen:» nombra una tarea de otro proyecto ({', '.join(sorted(ids - {datos.get('proyectoId')}))})")
 
