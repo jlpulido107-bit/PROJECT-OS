@@ -260,11 +260,14 @@ Límites conocidos:
   quien arma el paquete.
 - El script no sabe qué skills tiene Antigravity en «taller»: uno de la lista blanca que no exista ahí lo rechaza
   Antigravity.
-- El script lee solo el primer párrafo ``Un encargo con `…`:`` de «Skills permitidas», el de `eco` e `investigar`. El
-  de `editar-video` (ORD-POS-216) no lo ve, así que no le aplica sus reglas: un encargo de `editar-video` con destino
-  en Canva o Figma, o con los parámetros del gasto y `modo: manual`, puede pasar. Lo rechaza la skill de Antigravity;
-  esta orden no cambia el script. Y si el párrafo de `eco` e `investigar` desapareciera, el script ya no rechazaría todo
-  encargo: tomaría el de `editar-video` como el primero.
+- El script lee todos los párrafos ``Un encargo con `…`:`` de «Skills permitidas» (ORD-POS-219). A las skills que
+  nombra cada uno les aplica sus marcas, cada una por sí sola: con «Es de costo fijo», nada de los tres parámetros del
+  gasto ni `modo: manual`; con «Solo entrega en `Drive», nada de Canva ni Figma. Así, un encargo de `editar-video` con
+  destino en Canva o Figma, o con los topes, se rechaza. Sin ningún párrafo, o con uno que no trae ninguna de las dos
+  marcas, rechaza todo encargo.
+- En `Origen:`, solo eximen los IDs reales, completos y separados del resto: `DEC-PRY-NNN` y `ORD-PRY-NNN` (POS,
+  SIG o ECO) y `PAQ-AAAA-MM-DD-NN` (ORD-POS-219). `ORD-BOT-028`, `PAQ-BOT-028` u `ORD-ORD-BOT-028` no lo son: su
+  `BOT-028` cuenta como tarea de BOT.
 - El script no sabe si el destino existe, ni si un encargo habla de la botillería en el título, la descripción o los
   parámetros sin ser de `BOT`: los comprueba la skill.
 - Los encargos necesitan la columna `INSTRUCCIONES` de `TAREAS` ([migración](migracion-instrucciones.md)). Sin ella la

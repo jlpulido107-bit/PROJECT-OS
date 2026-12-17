@@ -32,7 +32,10 @@ SKILL_VIDEO = ROOT / "docs" / "antigravity" / "skill-editar-video.md"
 GUIA = ROOT / "docs" / "antigravity" / "instalar-ffmpeg.md"
 FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg"
 FFPROBE = "/opt/homebrew/opt/ffmpeg-full/bin/ffprobe"
-FILTROS = "grep -E ' (ass|drawtext|overlay|subtitles) '"
+# ORD-POS-219: la comprobación exige los cuatro filtros, cada uno por su nombre (el grep -E pasaba con uno solo).
+FILTROS = (f"filtros=$({FFMPEG} -hide_banner -filters | awk '{{print $2}}')\n"
+           "for f in ass drawtext overlay subtitles; do printf '%s\\n' \"$filtros\" | grep -qx \"$f\" "
+           "&& echo \"está $f\" || echo \"falta $f\"; done")
 
 
 def parrafo_editar_video(skill):
@@ -96,7 +99,7 @@ def incumplidas_216(skill, video, convencion, guia):
     # Las rutas absolutas de `ffmpeg-full` y los cuatro filtros (anexo de POS · Ideas).
     exige("1-ruta", "Nunca buscas `ffmpeg` en `PATH` ni usas otro binario", v)
     comprobar = bloques_bash(video)[:1]
-    if comprobar != [f"test -x {FFMPEG} && test -x {FFPROBE}\n{FFMPEG} -hide_banner -filters | {FILTROS}\n"]:
+    if comprobar != [f"test -x {FFMPEG} && test -x {FFPROBE}\n{FILTROS}\n"]:
         fallas.append("1-ruta: el primer comando no comprueba los dos binarios de `ffmpeg-full` y los cuatro filtros")
     for linea in (l.strip() for b in bloques_bash(video) for l in b.splitlines()):
         if re.match(r"(?:\S+=\S+ )*(?:ffmpeg|ffprobe|brew)\b", linea):
@@ -143,8 +146,9 @@ def incumplidas_216(skill, video, convencion, guia):
     exige("4-instalar", "HOMEBREW_NO_ANALYTICS=1 brew install ffmpeg-full", guia)
     exige("4-instalar", "Homebrew es de **tu cuenta**, no de «taller»: todo se hace desde tu cuenta", g)
     exige("4-instalar", "Nunca le cambies el dueño a Homebrew con `chown` hacia «taller».", g)
-    for linea in (FFMPEG + " -version", FFPROBE + " -version", FFMPEG + " -hide_banner -filters | " + FILTROS):
+    for linea in (FFMPEG + " -version", FFPROBE + " -version"):
         exige("4-comprobar", linea, guia)
+    exige("4-comprobar", FILTROS, g)
     exige("4-comprobar", "Anota en tus notas la ruta y la versión", g)
     exige("4-sin-brew", "### Si Homebrew no está", guia)
     exige("4-sin-brew", "No lo instales desde una página que no sea la oficial ni con un script que te pase un agente", g)
@@ -205,7 +209,7 @@ class TestOrdPos216(unittest.TestCase):
         ("guia", "HOMEBREW_NO_ANALYTICS=1 brew install ffmpeg-full", "brew install ffmpeg", "4-instalar"),
         ("guia", "Nunca le cambies el dueño a Homebrew con `chown` hacia «taller».", "", "4-instalar"),
         ("guia", "/opt/homebrew/opt/ffmpeg-full/bin/ffprobe -version", "", "4-comprobar"),
-        ("guia", "| grep -E ' (ass|drawtext|overlay|subtitles) '", "| grep drawtext", "4-comprobar"),
+        ("guia", "for f in ass drawtext overlay subtitles;", "for f in drawtext;", "4-comprobar"),
         ("guia", "Anota en tus notas la ruta y la versión", "Mira", "4-comprobar"),
         ("guia", "### Si Homebrew no está", "### Otros casos", "4-sin-brew"),
         ("guia", "brew uninstall ffmpeg-full", "brew cleanup", "4-quitar"),

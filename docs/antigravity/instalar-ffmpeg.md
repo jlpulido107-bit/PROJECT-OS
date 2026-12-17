@@ -63,11 +63,12 @@ Anota en tus notas la ruta y la versión que salgan aquí:
 ls -l /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg /opt/homebrew/opt/ffmpeg-full/bin/ffprobe
 /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -version
 /opt/homebrew/opt/ffmpeg-full/bin/ffprobe -version
-/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -hide_banner -filters | grep -E ' (ass|drawtext|overlay|subtitles) '
+filtros=$(/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -hide_banner -filters | awk '{print $2}')
+for f in ass drawtext overlay subtitles; do printf '%s\n' "$filtros" | grep -qx "$f" && echo "está $f" || echo "falta $f"; done
 ```
 
-La última línea debe listar los cuatro filtros: `ass`, `drawtext`, `overlay` y `subtitles`. Si falta uno, la skill
-dirá «sin ffmpeg».
+Las dos últimas líneas deben decir «está» para los cuatro filtros: `ass`, `drawtext`, `overlay` y `subtitles`. Si
+alguno dice «falta», la skill dirá «sin ffmpeg».
 
 Después, ya como «taller» (sal de tu cuenta con `exit`), comprueba que «taller» puede correrlos, sin instalar nada:
 
@@ -93,8 +94,15 @@ Desde tu cuenta:
 ```bash
 su -l <tu cuenta>
 brew uninstall ffmpeg-full
-brew autoremove        # quita las dependencias que solo usaba ffmpeg-full
 ls /opt/homebrew/opt/ffmpeg-full 2>/dev/null || echo quitado
+```
+
+Las dependencias que instaló `ffmpeg-full` se quedan. **Cuidado con `brew autoremove`:** no quita solo las de
+`ffmpeg-full`, sino todas las dependencias huérfanas de tu Homebrew, también las que dejaron otras fórmulas. Si quieres
+correrlo, primero mira qué quitaría, y córrelo solo si la lista no trae nada que uses:
+
+```bash
+brew autoremove --dry-run
 ```
 
 Sin FFmpeg, los encargos de `editar-video` vuelven a «no ejecutado», «sin ffmpeg». Si además quieres sacar la skill,

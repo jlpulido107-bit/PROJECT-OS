@@ -27,6 +27,9 @@ Solo esto, con `ffmpeg` y `ffprobe` (DEC-POS-059, punto 1):
   fuente sintética). La única imagen fija que puedes crear es un fondo de color liso para la tarjeta final.
 - No descargas nada de internet ni usas una URL como entrada: ni en el comando, ni en una lista de `concat`, ni en un
   `.srt`.
+- No usas los filtros `movie` ni `amovie` de `ffmpeg`: abren archivos por su cuenta, fuera de `-protocol_whitelist`.
+  Cada archivo entra con su propio `-i`. Los filtros `subtitles` y `ass` solo leen archivos de la copia local,
+  `~/estudio-edicion/<ID de la tarea>/`, con una ruta sin protocolo.
 - No instalas, actualizas ni quitas nada: ni `ffmpeg`, ni Homebrew, ni fuentes, ni otro programa. La instalación es
   del propietario (DEC-POS-059, punto 6).
 - No tocas los originales de la carpeta: ni los editas, ni los mueves, ni los borras.
@@ -47,15 +50,16 @@ Usas siempre estas dos rutas absolutas, las de la fórmula `ffmpeg-full` de Home
 - `/opt/homebrew/opt/ffmpeg-full/bin/ffprobe`
 
 Nunca buscas `ffmpeg` en `PATH` ni usas otro binario, aunque exista. Antes de tocar nada compruebas que están y que
-traen los cuatro filtros que necesitas:
+traen los cuatro filtros que necesitas, cada uno por su nombre:
 
 ```bash
 test -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg && test -x /opt/homebrew/opt/ffmpeg-full/bin/ffprobe
-/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -hide_banner -filters | grep -E ' (ass|drawtext|overlay|subtitles) '
+filtros=$(/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -hide_banner -filters | awk '{print $2}')
+for f in ass drawtext overlay subtitles; do printf '%s\n' "$filtros" | grep -qx "$f" && echo "está $f" || echo "falta $f"; done
 ```
 
-Si falta uno de los dos binarios, o falta alguno de los filtros `ass`, `drawtext`, `overlay` y `subtitles`, el encargo
-es «no ejecutado», con el motivo «sin ffmpeg». No lo instalas ni buscas otro camino: lo dices en el reporte y el
+La comprobación exige los cuatro: debe decir «está» para `ass`, `drawtext`, `overlay` y `subtitles`. Si falta uno de
+los dos binarios, o dice «falta» para alguno de los cuatro filtros, el encargo es «no ejecutado», con el motivo «sin ffmpeg». No lo instalas ni buscas otro camino: lo dices en el reporte y el
 propietario sigue la guía de instalación (`docs/antigravity/instalar-ffmpeg.md` en PROJECT-OS).
 
 ## Insumos
@@ -97,7 +101,8 @@ cd ~/estudio-edicion/<ID de la tarea>/
 ```
 
 Para `drawtext` y `subtitles`, la fuente es un archivo de la copia o de las fuentes del sistema (`fontfile=` o
-`fontsdir=` con esa ruta), nunca otra.
+`fontsdir=` con esa ruta), nunca otra. El `.srt` o `.ass` de `subtitles` y `ass` es un archivo de
+`~/estudio-edicion/<ID de la tarea>/`, nunca de otra ruta. En el `-filter_complex` no van `movie` ni `amovie`.
 
 ## Rastro
 
