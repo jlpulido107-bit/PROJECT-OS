@@ -281,6 +281,16 @@ class TestMacVerificar(unittest.TestCase):
         self.instalado.parent.symlink_to(real.parent)
         self.falla_solo("5.", "su carpeta: es un enlace simbólico")
 
+    # ORD-POS-220: lo instalado con la plantilla vieja (sin el candado de conectores) ya no pasa el punto 5.
+    def test_managed_settings_sin_candado_de_conectores(self):
+        linea = '  "disableClaudeAiConnectors": true,\n'
+        original = PLANTILLA.read_text()
+        self.assertEqual(original.count(linea), 1)
+        self.instalado.write_text(original.replace(linea, ""))
+        self.falla_solo("5.", "distinto de la plantilla")
+        shutil.copyfile(PLANTILLA, self.instalado)
+        self.assertEqual(self.ejecutar().returncode, 0)
+
     def test_plantilla_alterna(self):
         otra = self.tmp / "otra.json"
         otra.write_text("{}\n")
@@ -322,13 +332,18 @@ class TestPlantilla(unittest.TestCase):
         self.assertEqual(set(sandbox["filesystem"]), {"denyRead"})
         self.assertEqual(sandbox["filesystem"]["denyRead"], ["~/.clasprc.json", "~/.config/gcloud"])
 
+    # ORD-POS-220: Claude Code en «taller» no carga los conectores de claude.ai de la cuenta.
+    def test_sin_conectores_de_claude_ai(self):
+        self.assertIs(self.datos["disableClaudeAiConnectors"], True)
+
     def test_solo_claves_conocidas(self):
-        self.assertEqual(set(self.datos), {"permissions", "sandbox"})
+        self.assertEqual(set(self.datos), {"disableClaudeAiConnectors", "permissions", "sandbox"})
 
     def test_guia_cita_las_fuentes(self):
         guia = (ROOT / "docs" / "mac" / "candados.md").read_text()
         for texto in ("DEC-POS-034", "DEC-POS-040", "mac-verificar.sh", "managed-settings.plantilla.json",
-                      "/Library/Application Support/ClaudeCode/managed-settings.json"):
+                      "/Library/Application Support/ClaudeCode/managed-settings.json", "disableClaudeAiConnectors",
+                      "https://code.claude.com/docs/en/mcp#disable-claude-ai-connectors", "/mcp", "/status"):
             self.assertIn(texto, guia)
 
 
