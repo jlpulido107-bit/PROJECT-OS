@@ -12,6 +12,9 @@ mira lo que dice mirar.
 ORD-POS-218: la huella cubre todos los .py de la carpeta de scripts de la skill (`huella_de`), RUTA_FIJA es una
 constante con el ffmpeg completo de Homebrew, la reejecución apaga allexport, el tope cuenta una última línea sin salto
 y las líneas con CRLF, y el envoltorio ya no hace exec de Python: si Python sale con otro código que 0, sale con 7.
+
+ORD-POS-221: Python recibe además GOOGLE_GENAI_API_VERSION=v1beta, de la constante VERSION_API, nunca del que llama
+(el entorno del que llama trae GOOGLE_GENAI_API_VERSION=v1 en todas las pruebas).
 """
 import hashlib
 import json
@@ -32,7 +35,8 @@ PROMPT = "un vaso de agua sobre una mesa"
 CONSTANTES = ("CASA", "PYTHON", "SCRIPTS", "SCRIPT", "SALIDA", "BITACORA", "HUELLA", "SECURITY", "SHASUM", "DATE",
               "MKDIR", "FIND", "SORT", "RUTA_FIJA")
 RUTA_FIJA = "/usr/bin:/bin:/opt/homebrew/opt/ffmpeg-full/bin"
-PERMITIDAS = {"HOME", "PATH", "LANG", "GEMINI_API_KEY"}
+VERSION_API = "v1beta"
+PERMITIDAS = {"HOME", "PATH", "LANG", "GOOGLE_GENAI_API_VERSION", "GEMINI_API_KEY"}
 # bash crea SHLVL al hacer `exec` (adjust_shell_level), aunque se haya quitado: es la única que se tolera, numérica.
 DE_BASH = {"SHLVL"}
 # Construcciones de bash 4 o posterior que el bash 3.2 de macOS no tiene.
@@ -175,7 +179,8 @@ class Banco:
         El entorno incluye variables con el nombre de constantes del envoltorio: no deben llegar a Python."""
         entorno = {"PATH": str(self.vacio), "HOME": "/tmp/home-del-que-llama", "GEMINI_API_KEY": "llave-del-que-llama",
                    "SECRETO_AJENO": "no-debe-pasar", "PYTHONPATH": str(self.dir), "SALIDA": "/tmp/fuera",
-                   "SCRIPT": "/tmp/otro.py", "SHLVL": "7", "PWD": str(self.dir)}
+                   "SCRIPT": "/tmp/otro.py", "SHLVL": "7", "PWD": str(self.dir), "GOOGLE_GENAI_API_VERSION": "v1",
+                   "VERSION_API": "v1"}
         entorno.update(extra or {})
         orden = [str(self.copia)] if directo else [BASH, *opciones, str(self.copia)]
         return subprocess.run([*orden, *map(str, args)], env=entorno, capture_output=True, text=True, timeout=30)
@@ -203,7 +208,7 @@ class Banco:
 # --- Comprobaciones. Cada una recibe el texto del envoltorio y falla con AssertionError. ---
 
 def lanzar_ok(fuente):
-    """Con todo bien: Python recibe la llave solo en el entorno, con las 4 variables permitidas y nada más."""
+    """Con todo bien: Python recibe la llave solo en el entorno, con las 5 variables permitidas y nada más."""
     b = Banco(fuente)
     try:
         salida = b.salida / "encargo-1" / "video.mp4"
@@ -218,6 +223,7 @@ def lanzar_ok(fuente):
         assert p["env"]["HOME"] == str(b.casa) and p["env"]["PATH"] == RUTA_FIJA, p["env"]
         assert (b.dir / "security.home").read_text().strip() == str(b.casa), "security no corre con HOME fijo"
         assert p["env"]["LANG"] == "en_US.UTF-8", p["env"]
+        assert p["env"]["GOOGLE_GENAI_API_VERSION"] == VERSION_API, p["env"]
         assert p["argv"] == ["-E", str(b.script), PROMPT, "--duration", "8", "--resolution", "720p",
                              "--aspect-ratio", "9:16", "--output", str(salida), "--strip-audio"], p["argv"]
         assert b.llamadas_security() == ["find-generic-password -s antigravity-estudio-gemini -w"], \
@@ -430,7 +436,7 @@ HOSTILES = {"A-B": "inv", "x.y": "1", "BASH_FUNC_f%%": "() { echo f; }", "BASH_F
 
 def entorno_hostil(fuente):
     """Corrido por su shebang (`#!/bin/bash -p`) con un entorno hostil armado desde Python, a Python le llegan
-    exactamente HOME, PATH, LANG y GEMINI_API_KEY, más SHLVL que bash recrea: nada del que llama. Cada entrada va
+    exactamente HOME, PATH, LANG, GOOGLE_GENAI_API_VERSION y GEMINI_API_KEY, más SHLVL que bash recrea: nada del que llama. Cada entrada va
     sola y luego todas juntas (BASH_FUNC_exec%% también rompería los falsos escritos en bash si llegara a ellos)."""
     for extra in [{k: v} for k, v in HOSTILES.items()] + [HOSTILES]:
         b = Banco(fuente)
@@ -518,7 +524,7 @@ def python_falla_sale_con_7(fuente):
 
 def marca_a_mano_con_allexport(fuente):
     """ORD-POS-218, criterio 3: con la marca puesta a mano y SHELLOPTS=allexport, a Python solo le llegan HOME, PATH,
-    LANG y GEMINI_API_KEY (más SHLVL): ni la llave en otra variable, ni el prompt, ni las variables del envoltorio."""
+    LANG, GOOGLE_GENAI_API_VERSION y GEMINI_API_KEY (más SHLVL): ni la llave en otra variable, ni el prompt, ni las variables del envoltorio."""
     b = Banco(fuente)
     try:
         r = b.correr("--estudio-gemini-entorno-vacio", *VALIDO, extra={"SHELLOPTS": "allexport"})
@@ -557,11 +563,34 @@ def anota_tras_linea_sin_salto(fuente):
         b.limpiar()
 
 
+def version_api_fija(fuente):
+    """ORD-POS-221: VERSION_API="v1beta" vive en el bloque de constantes y va a Python como GOOGLE_GENAI_API_VERSION.
+    Con GOOGLE_GENAI_API_VERSION=v1 en el entorno del que llama (por bash, por su shebang y con la marca a mano), Python
+    recibe v1beta; y el envoltorio nunca lee esa variable, solo la constante."""
+    cabeza, cuerpo = fuente.split("# --- Fin de las constantes. ---", 1)
+    assert re.search(rf'^VERSION_API="{VERSION_API}"$', cabeza, re.M), "falta VERSION_API=v1beta en las constantes"
+    assert "VERSION_API=" not in cuerpo, "VERSION_API se redefine fuera de las constantes"
+    assert re.search(r'^export HOME="\$CASA" PATH="\$RUTA_FIJA" LANG="\$IDIOMA" '
+                     r'GOOGLE_GENAI_API_VERSION="\$VERSION_API"$', cuerpo, re.M), \
+        "GOOGLE_GENAI_API_VERSION no se exporta desde VERSION_API junto con HOME, PATH y LANG"
+    assert not re.search(r"\$\{?GOOGLE_GENAI_API_VERSION\b", fuente), "se lee GOOGLE_GENAI_API_VERSION del que llama"
+    for args, directo in ((VALIDO, False), (VALIDO, True), (("--estudio-gemini-entorno-vacio", *VALIDO), False)):
+        b = Banco(fuente)
+        try:
+            r = b.correr(*args, directo=directo, extra={"GOOGLE_GENAI_API_VERSION": "v1"})
+            assert r.returncode == 0, (args[0], directo, r.returncode, r.stderr)
+            env = b.python()["env"]
+            assert env.get("GOOGLE_GENAI_API_VERSION") == VERSION_API, (args[0], directo, env)
+            assert PERMITIDAS <= set(env) <= PERMITIDAS | DE_BASH, sorted(env)
+        finally:
+            b.limpiar()
+
+
 COMPROBACIONES = [lanzar_ok, sin_llave_en_argumentos, compatible_bash_32, lanzar_minimo, bitacora_sin_llave_ni_prompt, usos_no_permitidos, huella_cambiada,
                   script_ausente, tope_diario, tope_solo_cuenta_hoy_y_lanzadas, sin_llave, constantes_al_inicio,
                   entorno_hostil, traza_sin_llave, modo_p_en_el_shebang, marca_a_mano, huella_vacia_falla_cerrada,
                   huella_de_toda_la_skill, python_falla_sale_con_7, marca_a_mano_con_allexport,
-                  tope_con_crlf_y_sin_salto, anota_tras_linea_sin_salto]
+                  tope_con_crlf_y_sin_salto, anota_tras_linea_sin_salto, version_api_fija]
 
 # (comprobación, texto original, texto mutado): con la mutación, la comprobación debe fallar.
 MUTACIONES = [
@@ -607,6 +636,13 @@ MUTACIONES = [
      'exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}"\n'),
     (constantes_al_inicio, '( exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}" )\n', 'exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}"\n'),
     (marca_a_mano_con_allexport, ' || export -n "$variable" 2> /dev/null ;;', " ;;"),
+    # ORD-POS-221: quitar el export, cambiar la constante, tomar la variable del que llama o pasar otra a Python.
+    (version_api_fija, ' GOOGLE_GENAI_API_VERSION="$VERSION_API"\n', "\n"),
+    (lanzar_ok, ' GOOGLE_GENAI_API_VERSION="$VERSION_API"\n', "\n"),
+    (version_api_fija, 'VERSION_API="v1beta"\n', 'VERSION_API="v1"\n'),
+    (version_api_fija, 'GOOGLE_GENAI_API_VERSION="$VERSION_API"\n',
+     'GOOGLE_GENAI_API_VERSION="${GOOGLE_GENAI_API_VERSION:-$VERSION_API}"\n'),
+    (lanzar_ok, 'GOOGLE_GENAI_API_VERSION="$VERSION_API"\n', 'GOOGLE_GENAI_API_VERSION="$VERSION_API" OTRA="x"\n'),
 ]
 
 

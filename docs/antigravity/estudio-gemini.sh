@@ -42,7 +42,8 @@ for variable in $(compgen -e); do
 done
 unset PWD OLDPWD
 
-# --- Constantes: las ajusta el propietario al instalar. Todas son rutas absolutas; nada se busca en PATH. ---
+# --- Constantes: las ajusta el propietario al instalar. Todas son rutas absolutas, salvo VERSION_API; nada se busca
+# en PATH. ---
 CASA="/Users/taller"
 PYTHON="/usr/bin/python3"
 SCRIPTS="/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts"
@@ -58,6 +59,9 @@ FIND="/usr/bin/find"
 SORT="/usr/bin/sort"
 # PATH de todo lo que se lanza, Python incluido: el ffmpeg completo de Homebrew va al final (ORD-POS-218).
 RUTA_FIJA="/usr/bin:/bin:/opt/homebrew/opt/ffmpeg-full/bin"
+# Versión de la API de Gemini que usa google-genai en Python (ORD-POS-221): va como GOOGLE_GENAI_API_VERSION. Sin ella
+# usa v1, y el 2026-12-17 gemini-omni-1.2-flash dio 404 ahí: hoy solo existe en v1beta. Nunca se toma del que llama.
+VERSION_API="v1beta"
 # --- Fin de las constantes. ---
 
 SERVICIO="antigravity-estudio-gemini"
@@ -68,9 +72,9 @@ set -u
 umask 077
 
 # Todo proceso que se lanza desde aquí (security, shasum, find, sort, date, mkdir y Python) corre con este HOME fijo,
-# este PATH y este LANG: nada viene del que llama (H5). Python recibe además GEMINI_API_KEY y nada más, salvo SHLVL,
-# que bash exporta solo.
-export HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA"
+# este PATH, este LANG y esta GOOGLE_GENAI_API_VERSION (la constante VERSION_API, ORD-POS-221): nada viene del que
+# llama (H5). Python recibe además GEMINI_API_KEY y nada más, salvo SHLVL, que bash exporta solo.
+export HOME="$CASA" PATH="$RUTA_FIJA" LANG="$IDIOMA" GOOGLE_GENAI_API_VERSION="$VERSION_API"
 
 uso() {
   echo "estudio-gemini: uso no permitido. Solo: estudio-gemini video <prompt> [--duration 3..10]" \
@@ -234,10 +238,10 @@ argumentos=("$prompt")
 [ -n "$sin_audio" ] && argumentos+=(--strip-audio)
 
 # 6. La llave va solo en el entorno de Python (DEC-POS-058, punto 2): `export` es interno de bash, así que ningún
-# proceso la recibe en sus argumentos. Python arranca con HOME, PATH, LANG y GEMINI_API_KEY, más SHLVL, que bash
-# exporta solo; nada viene del que llama, por la reejecución con entorno vacío del inicio. El envoltorio ya no se
-# convierte en Python (ORD-POS-218): lo corre en un subproceso y espera su código; si no es 0, sale con 7, que no se
-# confunde con sus rechazos. El `exec` va solo dentro del subproceso, para que bash no añada `_` al entorno de Python.
+# proceso la recibe en sus argumentos. Python arranca con HOME, PATH, LANG, GOOGLE_GENAI_API_VERSION y GEMINI_API_KEY,
+# más SHLVL, que bash exporta solo; nada viene del que llama, por la reejecución con entorno vacío del inicio. El
+# envoltorio ya no se convierte en Python (ORD-POS-218): lo corre en un subproceso y espera su código; si no es 0, sale
+# con 7, que no se confunde con sus rechazos. El `exec` va solo dentro del subproceso, para que bash no añada `_` al entorno de Python.
 export GEMINI_API_KEY="$llave"
 ( exec "$PYTHON" -E "$SCRIPT" "${argumentos[@]}" )
 codigo_python=$?
