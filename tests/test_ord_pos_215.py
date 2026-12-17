@@ -253,7 +253,7 @@ class TestOrdPos215(unittest.TestCase):
         ("convencion", "El reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida",
          "El reporte de un encargo de video", "5"),
         # Encabezado.
-        ("skill", "ORD-POS-213, ORD-POS-215 y ORD-POS-216)", "ORD-POS-213 y ORD-POS-216)", "6"),
+        ("skill", "ORD-POS-213, ORD-POS-215, ORD-POS-216", "ORD-POS-213, ORD-POS-216", "6"),
     ]
 
     def setUp(self):

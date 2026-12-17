@@ -130,7 +130,9 @@ la usa solo a través del envoltorio `~/bin/estudio-gemini`, que el propietario 
 con `~/bin/estudio-gemini video …` y solo sus opciones permitidas. Nunca lee la entrada `antigravity-estudio-gemini` ni
 ninguna otra llave de Gemini del llavero: su único acceso al llavero es el comando fijo de la ruta de lectura de
 encargos, que no cambia. Nunca define `GEMINI_API_KEY` y nunca llama `generate_video.py` directo. Sin el envoltorio, el encargo es «no ejecutado», con el
-motivo «sin envoltorio»; si el envoltorio sale con 4, «skill cambió», y con 5, «tope diario del envoltorio». Con 2 es «argumento no
+motivo «sin envoltorio»; si el envoltorio sale con 4, «skill cambió», y con 5, «tope diario del envoltorio». Si
+sale con 7, «falló la generación»: puede haber gasto, así que registra en «Estudio > Gasto» el costo estimado de esa
+llamada y lo dice en el reporte, para conciliarlo. Con 2 es «argumento no
 permitido», y con 6, «sin bitácora». Cada llamada lleva `--output` dentro de `~/estudio-salida/`, con el ID de la tarea en el nombre. El
 reporte de un encargo de video trae las líneas de la bitácora del envoltorio de esa corrida, para conciliarlas con
 «Estudio > Gasto».

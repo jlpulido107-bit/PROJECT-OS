@@ -196,7 +196,7 @@ class TestOrdPos216(unittest.TestCase):
         ("skill", "- Nunca ejecutas uno de `editar-video`:", "- Ejecutas uno de `editar-video`:", "2-diaria"),
         ("skill", "Para cada encargo de `editar-video`, da la lista", "Para cada encargo de `editar-video`, resume la lista",
          "2-reporte"),
-        ("skill", "ORD-POS-215 y ORD-POS-216)", "ORD-POS-215)", "2"),
+        ("skill", "ORD-POS-215, ORD-POS-216 y", "ORD-POS-215 y", "2"),
         # 3. La convención.
         ("convencion", '"instrucciones": "skill: editar-video\\n', '"instrucciones": "skill: investigar\\n', "3"),
         ("convencion", "entregar_en: Drive «Marketing > Video piloto»", "entregar_en: Canva «Marketing > Video piloto»",
