@@ -34,6 +34,43 @@ Formato de managed-settings de Claude Code, consultado el 2026-11-22 en su docum
 
 Las reglas de managed-settings ganan a las del usuario y a las del repositorio; ninguna de las dos las afloja.
 
+### Sin los conectores de claude.ai (ORD-POS-220)
+
+Fuente: [issue #479](https://github.com/jlpulido107-bit/PROJECT-OS/issues/479). El 2026-12-16 el propietario vio en
+«taller» 17 servidores MCP en Claude Code, casi todos conectores de claude.ai que llegan de su cuenta (Gmail, Sheets,
+Drive, Calendar…) y que pueden escribir. DEC-POS-034 y 040 piden que en «taller» no se escriba en hojas, NOTAS ni
+repositorios, así que la plantilla los apaga todos con una clave en la raíz:
+
+```json
+"disableClaudeAiConnectors": true
+```
+
+Según la documentación oficial, consultada el 2026-12-17
+([Disable claude.ai connectors](https://code.claude.com/docs/en/mcp#disable-claude-ai-connectors) y
+[managed MCP](https://code.claude.com/docs/en/managed-mcp)), esa clave apaga los conectores de claude.ai que Claude Code
+trae por su cuenta. Se eligió en lugar de `deniedMcpServers` por nombre porque el nombre de cada conector es el que
+muestra claude.ai, puede cambiar y la documentación avisa de que no es un control de seguridad.
+
+Límites:
+
+- Solo apaga los conectores de claude.ai. No toca los servidores MCP que «taller» añada en su `~/.claude.json`, en un
+  `.mcp.json` o por plugins: esos se ven en `/mcp` y, si escriben, se quitan a mano.
+- Los conectores que entrega un host en la nube o la app de escritorio siguen su propia vía; esta plantilla es para el
+  Claude Code de terminal en «taller». **Hipótesis:** no se probó en la Mac que la variable
+  `ENABLE_CLAUDEAI_MCP_SERVERS` de «taller» no los vuelva a encender; `/mcp` lo muestra (pasos de abajo).
+- Los conectores de Antigravity y su Gmail de cotizaciones no cambian con esto.
+
+Pasos del propietario, después de fusionar:
+
+1. Desde **su cuenta** (no desde «taller») y en la raíz del repositorio actualizado, repite la instalación con sudo de
+   [Cómo instalar](#cómo-instalar-propietario-con-sudo): el archivo queda de root, con permisos 644.
+2. En «taller», cierra **todas** las sesiones de Claude Code y vuelve a abrirlo: la configuración se lee al arrancar.
+3. Comprueba en «taller»:
+   - `/mcp`: no aparece ningún servidor cuyo nombre empiece por `claude.ai` (por ejemplo `claude.ai Gmail`).
+   - `/status`: en «Setting sources» aparece `Enterprise managed settings (file)`.
+4. Desde tu cuenta, `bash scripts/mac-verificar.sh`: el punto 5 da OK solo si lo instalado es la plantilla nueva; con
+   la vieja da `FALLA 5. managed-settings instalado pero distinto de la plantilla`.
+
 ### Límites que conviene saber
 
 - Las reglas `Bash(...)` comparan el texto del comando: la documentación avisa de que no son una frontera de
