@@ -804,7 +804,8 @@ class TestOrdPos197(unittest.TestCase):
     def test_criterio_3_la_llave_es_una_entrada_con_nombre(self):
         tres = self.capa("3")
         for frase in ("la entrada del llavero de «taller» con servicio `antigravity-estudio-gemini`",
-                      "Cualquier otra llave de Gemini, otra entrada del llavero o una variable de entorno queda prohibida",
+                      # ORD-POS-218 (DELTA de 215): la prohibición se acota a Gemini, sin «otra entrada del llavero».
+                      "Cualquier otra llave de Gemini queda prohibida, esté en el llavero o en una variable de entorno",
                       # ORD-POS-215: la entrada la lee solo el envoltorio; sin él, no hay gasto.
                       "Sin el envoltorio, «no ejecutado», con el motivo «sin envoltorio»: sin envoltorio no hay gasto."):
             self.assertIn(frase, tres)

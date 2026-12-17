@@ -2,7 +2,9 @@
 
 El envoltorio [`estudio-gemini.sh`](estudio-gemini.sh) es la única puerta de la llave de Gemini hacia
 `generate_video.py` de `gemini-omni-flash-api` (DEC-POS-058, orden ORD-POS-214,
-[issue #471](https://github.com/jlpulido107-bit/PROJECT-OS/issues/471)). Hasta que lo copies a `~/bin/estudio-gemini`
+[issue #471](https://github.com/jlpulido107-bit/PROJECT-OS/issues/471); la ajusta ORD-POS-218,
+[issue #478](https://github.com/jlpulido107-bit/PROJECT-OS/issues/478)). Si ya lo tenías instalado, al fusionar
+ORD-POS-218 repite los pasos 2, 3 y 6 con la versión nueva y fija la huella nueva, que ya cubre toda la skill. Hasta que lo copies a `~/bin/estudio-gemini`
 en «taller», nada cambia: sin envoltorio, el encargo es «sin envoltorio».
 
 Todo lo de esta guía lo haces tú. Ningún agente instala el envoltorio, toca el llavero, define `GEMINI_API_KEY` ni
@@ -18,26 +20,33 @@ estudio-gemini video <prompt> [--duration 3..10] [--resolution 360p|720p] [--asp
 | Código | Cuándo | ¿Lee la llave? |
 | --- | --- | --- |
 | 2 | Cualquier otro uso: otra palabra en vez de `video`, otra opción (`--model`, `--batch`, `-i`…), `--opcion=valor`, un valor fuera de la lista o una ruta fuera de `~/estudio-salida` o con `..` | No |
-| 4 | «skill cambió»: el sha256 de `generate_video.py` no es `HUELLA`, el archivo no está, `shasum` falla o no da nada, o `HUELLA` no son 64 hexadecimales (vacía, por ejemplo) | No |
+| 4 | «skill cambió»: la huella de los `.py` de la carpeta `scripts` de la skill no es `HUELLA` (cambió, se añadió o se quitó cualquiera de ellos), `generate_video.py` no está entre ellos, `find`, `sort` o `shasum` fallan o no dan nada, o `HUELLA` no son 64 hexadecimales (vacía, por ejemplo) | No |
 | 5 | «tope diario del envoltorio»: ya hubo 3 llamadas lanzadas hoy según la bitácora | No |
 | 6 | «sin bitácora»: no pudo crear `~/estudio-gasto-bitacora/`, leer la fecha o anotar la llamada; no lanza Python (ver abajo) | No, salvo si falla al anotar la llamada, que va después de leerla |
 | 3 | «sin llave»: `security` falló o devolvió vacío | Lo intenta |
-| otro | Si todo pasa, se convierte en Python: el código es el de `generate_video.py` | Sí |
+| 7 | «falló la generación»: lanzó `generate_video.py` y este salió con un código distinto de 0. **Puede haber gasto**: la llamada ya quedó anotada con `0` en la bitácora | Sí |
+| 0 | Lanzó `generate_video.py` y este salió con 0 | Sí |
+
+El envoltorio ya no se convierte en Python: lo corre y espera su código (ORD-POS-218). Así un 2 a 6 siempre es un
+rechazo del envoltorio, y nunca el código de Python, que llega como 7.
 
 Las comprobaciones van en ese orden: argumentos, huella, tope y llave. Antes de todo, el envoltorio se reejecuta a sí
 mismo con `exec -c /bin/bash -p` (interno de bash, también en el bash 3.2 de macOS): un bash nuevo con el entorno
-vacío y sin trazas, que además apaga `-x` y `-v`. Así no le llega nada del que llama: ni variables con nombres raros
+vacío y sin trazas, que además apaga `-x`, `-v` y `allexport` (`set +x +v +a`). Así no le llega nada del que llama: ni variables con nombres raros
 (`A-B`, `x.y`), ni funciones exportadas (`BASH_FUNC_…`), ni `SHELLOPTS`, `BASHOPTS`, `BASH_ENV`, `-x` o `-v`, y
 `bash -x estudio-gemini …` no imprime la llave. Para no repetirse en bucle, la reejecución lleva como primer argumento
 la marca fija `--estudio-gemini-entorno-vacio`, que el segundo proceso quita antes de validar los argumentos. Si
-alguien la pone a mano, se quita igual toda variable exportada con nombre normal; quien la ponga a propósito podría
+alguien la pone a mano, se quita igual toda variable exportada con nombre normal (o se deja de exportar, si es de solo
+lectura como `SHELLOPTS`), y con `SHELLOPTS=allexport` tampoco se exportan las variables del envoltorio, porque
+`set +a` lo apaga antes de todo; quien la ponga a propósito podría
 pasar nombres raros (riesgo aceptado, DEC-POS-058 punto 7: el envoltorio frena errores, no a un adversario).
 
-Después fija `HOME=/Users/taller` (la constante `CASA`), `PATH=/usr/bin:/bin` y `LANG`, de modo que `security`,
-`shasum`, `date`, `mkdir` y Python corren con ese `HOME` y no con el del que llama. Al final pone con `export`
-`GEMINI_API_KEY` y se convierte en Python con `exec`. Los dos son comandos internos de bash: ningún proceso recibe la
-llave en sus argumentos, y un `ps` no la ve. Python arranca exactamente con `HOME`, `PATH`, `LANG` y
-`GEMINI_API_KEY`, más `SHLVL`, que bash recrea al hacer `exec`: no trae nada del que llama. La llave nunca se imprime
+Después fija `HOME=/Users/taller` (la constante `CASA`), `PATH` (la constante `RUTA_FIJA`) y `LANG`, de modo que
+`security`, `shasum`, `find`, `sort`, `date`, `mkdir` y Python corren con ese `HOME` y no con el del que llama. Al
+final pone con `export` `GEMINI_API_KEY` y corre Python en un subproceso, con `exec` solo dentro de él, y espera su
+código. `export` y `exec` son comandos internos de bash: ningún proceso recibe la llave en sus argumentos, y un `ps` no
+la ve. Python arranca exactamente con `HOME`, `PATH`, `LANG` y `GEMINI_API_KEY`, más `SHLVL`, que bash pone solo: no
+trae nada del que llama. La llave nunca se imprime
 ni se escribe en un archivo.
 
 **Código 6, «sin bitácora».** La orden no lo nombra: lo añade el envoltorio para no lanzar nada que no quede anotado.
@@ -47,7 +56,9 @@ de `~/estudio-gasto-bitacora/` (debe poder escribir «taller») y el espacio en 
 
 **La bitácora** es `~/estudio-gasto-bitacora/llamadas.tsv`, una línea por decisión, separada por tabuladores: fecha y
 hora, duración, resolución (`-` si no se dio) y código (`0` lanzada, `3` sin llave, `5` tope). Los usos rechazados
-con 2 no se anotan. No lleva la llave ni el prompt. El tope cuenta solo las líneas de hoy con código `0`.
+con 2 no se anotan, y una llamada que sale con 7 queda con su `0`, porque se lanzó. No lleva la llave ni el prompt. El
+tope cuenta solo las líneas de hoy con código `0`, también una última línea sin salto final y las líneas con CRLF (por
+si alguien la editó a mano); si la última no tenía salto, el envoltorio lo pone antes de anotar.
 
 El envoltorio es compatible con el bash 3.2 de macOS (`/bin/bash`): no usa nada de bash 4 o posterior, y una prueba lo
 vigila.
@@ -76,20 +87,42 @@ constantes del inicio. Todas son rutas absolutas: el envoltorio no busca nada en
 | --- | --- |
 | `CASA` | La carpeta de «taller», `/Users/taller`. Es el `HOME` fijo con el que corren `security`, `shasum`, `date`, `mkdir` y Python; el `HOME` del que llama no cuenta. |
 | `PYTHON` | El intérprete con el que corre la skill, con ruta absoluta. Búscalo en «taller» con `command -v python3` y comprueba que es el que tiene sus dependencias. Con `-E`, Python ignora `PYTHONPATH`. |
-| `SCRIPT` | `/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py`, si está ahí. |
+| `SCRIPTS` | La carpeta `scripts` de la skill: `/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts`, si está ahí. La huella cubre todos sus `.py`. |
+| `SCRIPT` | `generate_video.py`, dentro de `SCRIPTS`: `/Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py`, si está ahí. |
 | `SALIDA` | `/Users/taller/estudio-salida` (`~/estudio-salida`). |
 | `BITACORA` | `/Users/taller/estudio-gasto-bitacora` (`~/estudio-gasto-bitacora`). |
-| `HUELLA` | El sha256 de `SCRIPT`, de abajo. |
-| `SECURITY`, `SHASUM`, `DATE`, `MKDIR` | `/usr/bin/security`, `/usr/bin/shasum`, `/bin/date`, `/bin/mkdir`: ya traen las de macOS. |
+| `HUELLA` | La huella de todos los `.py` de `SCRIPTS`, de abajo. |
+| `SECURITY`, `SHASUM`, `DATE`, `MKDIR`, `FIND`, `SORT` | `/usr/bin/security`, `/usr/bin/shasum`, `/bin/date`, `/bin/mkdir`, `/usr/bin/find`, `/usr/bin/sort`: ya traen las de macOS. |
+| `RUTA_FIJA` | El `PATH` de todo lo que lanza, Python incluido: `/usr/bin:/bin:/opt/homebrew/opt/ffmpeg-full/bin`. El último es el `ffmpeg` completo de Homebrew que hay en «taller» (POS · Ideas, 2026-12-16), por si un script de la skill lo llama por su nombre. Compruébalo abajo. |
 
-La huella, después de leer `generate_video.py` y estar conforme con él:
+**¿La skill llama a `ffmpeg`?** Antes de fijar la huella, busca en todos sus scripts, no solo en
+`generate_video.py`, porque la skill de medios trae más:
 
 ```bash
-shasum -a 256 /Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py
+grep -rn -E "ffmpeg|ffprobe|subprocess|os\.system|shutil\.which" /Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts --include='*.py'
+ls -l /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg
 ```
 
-Copia solo la primera columna en `HUELLA`. Cada vez que la skill se actualice, el envoltorio dirá «skill cambió»
-hasta que vuelvas a leer el script y fijes la huella nueva.
+- Si el `grep` no imprime nada, ningún script lanza programas: `RUTA_FIJA` puede quedarse así.
+- Si llama `ffmpeg` (o `ffprobe`) por su nombre, lo encuentra en `/opt/homebrew/opt/ffmpeg-full/bin`, que el `ls`
+  confirma. Si el `ls` dice que no existe, busca la ruta real con `ls -d /opt/homebrew/opt/ffmpeg*/bin` y ponla en
+  `RUTA_FIJA` en lugar de esa; sin ella, una llamada con `--strip-audio` podría fallar **después** de gastar (sale
+  con 7).
+- Si lo llama con una ruta absoluta, comprueba que esa ruta existe en «taller».
+- Si lanza otro programa, comprueba que está en una carpeta de `RUTA_FIJA`, o añádela.
+
+**La huella**, después de leer todos los `.py` de la carpeta `scripts` y estar conforme con ellos. Es el sha256 de las
+líneas «sha256  ruta» de cada `.py`, en orden fijo de ruta; el envoltorio hace lo mismo. En «taller», este comando
+exacto:
+
+```bash
+find /Users/taller/.gemini/config/plugins/gemini-api/skills/gemini-omni-flash-api/scripts -name '*.py' \( -type f -o -type l \) | LC_ALL=C sort | while IFS= read -r archivo; do shasum -a 256 "$archivo"; done | shasum -a 256
+```
+
+Copia solo la primera columna (64 hexadecimales; la segunda es `-`) en `HUELLA`. La ruta de la carpeta tiene que ser
+la misma que pones en `SCRIPTS`, letra por letra, porque entra en la huella. Si cambia, se añade o se quita
+cualquier `.py` de la carpeta, el envoltorio dirá «skill cambió» (sale con 4) hasta que vuelvas a leerlos y fijes la
+huella nueva.
 
 ## 3. Instalar con dueño root y `chmod 755`
 
@@ -107,6 +140,13 @@ sudo chmod 755 /Users/taller/bin/estudio-gemini
 La carpeta también va con dueño root: si fuera de «taller», «taller» podría borrar el archivo y poner otro con el mismo
 nombre. Si `~/bin` ya tenía otros scripts de «taller» (como el del `git pull` horario), siguen funcionando: root solo
 le quita a «taller» el poder de cambiar lo que hay ahí.
+
+**Qué protege y qué no.** El dueño root impide que «taller» edite `~/bin/estudio-gemini` o lo cambie por otro archivo
+*dentro* de esa carpeta. No impide más: `/Users/taller` es de «taller», así que «taller» puede renombrar `~/bin`
+entera y crear otra `~/bin` suya con otro `estudio-gemini`; tampoco protege los scripts de la skill (ahí avisa la
+huella, con 4) ni la bitácora, que «taller» puede borrar; y si «taller» es administrador, nada de esto lo frena. Es un
+barandal contra errores, no contra un proceso de «taller» que quiera saltárselo. **El freno real del gasto es la llave
+restringida con su cuota** (paso 5), más la conciliación del paso 7.
 
 Para que la llame Antigravity, `~/bin/estudio-gemini` es la ruta que usa la skill de encargos (la cambia ORD-POS-215).
 
@@ -133,7 +173,8 @@ Antes de la primera corrida (punto 5 de DEC-POS-058), en la consola de Google Cl
    la cifra y la fecha en la hoja «Estudio > Gasto».
 3. Si tienes presupuesto con alertas en la facturación, que avise por debajo del tope del mes del Estudio.
 
-Esto es lo que frena el gasto aunque algo se salte el envoltorio.
+Esto es lo que frena el gasto aunque algo se salte el envoltorio: la llave restringida con su cuota es el freno real,
+no `~/bin` ni el tope diario del envoltorio.
 
 ## 6. Probar sin gastar
 
@@ -150,13 +191,14 @@ Ninguna llama a Gemini ni gasta. La primera llamada válida ya es una corrida co
 encargo, con los topes de la [skill de encargos](skill-encargos.md).
 
 Si quieres ver la huella sin gastar: cambia un carácter de `HUELLA` en una copia del envoltorio fuera de `~/bin`,
-córrela con `video prueba` y debe salir con 4, «skill cambió».
+córrela con `video prueba` y debe salir con 4, «skill cambió». Con la huella correcta no lo pruebes así: ya lanzaría.
 
 ## 7. Conciliar después de cada corrida
 
 Tras cada corrida, concilia tres cosas:
 
-- las líneas con código `0` de `~/estudio-gasto-bitacora/llamadas.tsv`;
+- las líneas con código `0` de `~/estudio-gasto-bitacora/llamadas.tsv`, también las de llamadas que salieron con 7
+  («falló la generación»), que Antigravity registra en «Estudio > Gasto» con su costo estimado;
 - lo que marca la consola de Google Cloud (solicitudes y costo del día);
 - lo anotado en «Estudio > Gasto».
 
