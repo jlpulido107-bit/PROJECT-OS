@@ -6,6 +6,7 @@ import { construirPipeline, PIPE_TABS, type PipelineVista, type PipeTab } from '
 import { construirTabulador, type TabuladorVista } from './pipeline-tabulador'
 import type { BandejaVista } from './pipeline-bandeja-gemini'
 import { construirSemana, SEMANA_TABS, type SemanaTab, type SemanaVista } from './eco-semana'
+import { construirFichas, FICHA_TABS, type FichaTab, type Fichas } from './eco-ficha'
 import { leerTabla, mapear, type Bloque, type Fila } from './tabla'
 
 export type { Bloque, Fila } from './tabla'
@@ -22,12 +23,13 @@ export type { Bloque, Fila } from './tabla'
  */
 export const ECO_TABS = ['AMZ_CORRIDAS', 'SCORING', 'AMZ_RESUMEN', 'UNIT_ECONOMICS', 'ML_TRENDS_ANALISIS_AUTO', 'PRODUCTS'] as const
 export type EcoTab = (typeof ECO_TABS)[number]
-export type EcoRaw = Partial<Record<EcoTab | PipeTab | SemanaTab, unknown[][]>>
+export type EcoRaw = Partial<Record<EcoTab | PipeTab | SemanaTab | FichaTab, unknown[][]>>
 /**
- * Lo que pide el lector en un solo batchGet: /eco, las pestañas PIPE_* del pipeline (ORD-POS-097) y las de «ECO esta
- * semana» (ORD-POS-159). Solo se piden las que existen, así que siguen siendo como máximo 2 lecturas.
+ * Lo que pide el lector en un solo batchGet: /eco, las pestañas PIPE_* del pipeline (ORD-POS-097), las de «ECO esta
+ * semana» (ORD-POS-159) y AMZ_NICHO_TOP para la ficha de decisión (ORD-POS-222). Solo se piden las que existen, así que
+ * siguen siendo como máximo 2 lecturas.
  */
-export const ECO_LECTURA = [...ECO_TABS, ...PIPE_TABS, ...SEMANA_TABS] as const
+export const ECO_LECTURA = [...ECO_TABS, ...PIPE_TABS, ...SEMANA_TABS, ...FICHA_TABS] as const
 
 /**
  * ❓ Por confirmar en la activación (diseño §3.2 y §9): nombre de la columna de ID de idea en SCORING y
@@ -299,6 +301,8 @@ export interface EcoVista {
   bandejaGemini: BandejaVista
   /** «ECO esta semana» (/eco/semana, ORD-POS-159): solo lectura; cada bloque resuelve su estado y no afecta a /eco. */
   semana: SemanaVista
+  /** «Ficha de decisión» por idea (ORD-POS-222): solo lectura, calculada en cada carga de lo que ya se leyó. */
+  fichas: Fichas
 }
 
 /** Cada bloque resuelve su propio estado (diseño §4): un bloque con problema no impide pintar los demás. */
@@ -315,5 +319,6 @@ export function construirEco(raw: EcoRaw, now: number, bandejaGemini: BandejaVis
     nombres,
     bandejaGemini,
     semana: construirSemana(raw, raw.PIPE_PRODUCTOS, now),
+    fichas: construirFichas(raw, now),
   }
 }
