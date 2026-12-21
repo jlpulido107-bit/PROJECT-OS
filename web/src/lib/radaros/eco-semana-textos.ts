@@ -127,8 +127,11 @@ export const FICHA_FECHA_DATOS = (fecha: string, dias: number) =>
 /** Resumen del veredicto (ORD-POS-223 criterio 1): cantidad, costo máximo y tope de IVA. */
 const PUESTA = 'puesta en México, con flete e impuestos'
 export const FICHA_RESUMEN = {
-  dos: (n: number, sinIva: string, conIva: string) =>
-    `Pide ${n.toLocaleString('es-MX')} piezas a ${sinIva} MXN o menos cada una (${conIva} si recuperas el IVA), ${PUESTA}.`,
+  /** `nConIva`: piezas que caben al costo con IVA cuando no son las mismas; null si son las mismas. */
+  dos: (n: number, sinIva: string, conIva: string, nConIva: number | null = null) =>
+    `Pide ${n.toLocaleString('es-MX')} piezas a ${sinIva} MXN o menos cada una (${
+      nConIva === null ? `${conIva} si recuperas el IVA` : `con ${conIva}, si recuperas el IVA, caben ${nConIva.toLocaleString('es-MX')}`
+    }), ${PUESTA}.`,
   uno: (n: number, costo: string) => `Pide ${n.toLocaleString('es-MX')} piezas a ${costo} MXN o menos cada una, ${PUESTA}.`,
 } as const
 /** «¿Cuál es tu caso?» antes de la cuenta (ORD-POS-223 criterio 2). */

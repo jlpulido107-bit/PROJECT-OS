@@ -194,11 +194,18 @@ export function riesgoLote(
 /**
  * Resumen del veredicto (criterio 1): cantidad, costo máximo y tope de IVA. Con los dos escenarios va primero el más
  * prudente (sin IVA, el menor) y entre paréntesis el otro; con uno, solo el suyo. null si falta la cantidad o el costo.
+ * `piezas` son las del escenario que encabeza (o las de la cotización); `piezasConIva`, las que caben al costo con IVA
+ * cuando son otras (ORD-POS-223, H1): así cada cantidad va con su costo y no se mezclan escenarios.
  */
-export function resumenFicha(piezas: number | null, sinIva: number | null, conIva: number | null, mostrar: { conIva: boolean; sinIva: boolean }): string | null {
+export function resumenFicha(
+  piezas: number | null, sinIva: number | null, conIva: number | null, mostrar: { conIva: boolean; sinIva: boolean }, piezasConIva: number | null = null,
+): string | null {
   if (piezas === null || piezas <= 0) return null
   const [con, sin] = [mostrar.conIva ? conIva : null, mostrar.sinIva ? sinIva : null]
-  if (con !== null && sin !== null) return FICHA_RESUMEN.dos(piezas, formatoMxn(sin), formatoMxn(con))
+  if (con !== null && sin !== null) {
+    const otras = piezasConIva !== null && piezasConIva > 0 && piezasConIva !== piezas ? piezasConIva : null
+    return FICHA_RESUMEN.dos(piezas, formatoMxn(sin), formatoMxn(con), otras)
+  }
   const uno = sin ?? con
   return uno === null ? null : FICHA_RESUMEN.uno(piezas, formatoMxn(uno))
 }
@@ -325,7 +332,10 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
     const cuenta = cuentaCosto({ precio, comision, fba: numeroCelda(r?.FBA_MXN), costoMaxDictamen: numeroCelda(d?.COSTO_MAX_MXN), porcentajes })
     const base = iva.conIva ? cuenta.conIva : cuenta.sinIva
     const ventasMes = numeroCelda(r?.DEMANDA_VENTAS_MES) ?? numeroCelda(r?.VENTAS_MES)
-    const riesgo = riesgoLote(ventasMes, base.costoMax, base.ganancia, tope, cotizacion)
+    // El lote y las piezas van al costo del escenario que encabeza el resumen: sin IVA si se muestra (el más prudente).
+    const prudente = iva.sinIva ? cuenta.sinIva : cuenta.conIva
+    const riesgo = riesgoLote(ventasMes, prudente.costoMax, base.ganancia, tope, cotizacion)
+    const piezasConIva = iva.conIva && iva.sinIva ? riesgoLote(ventasMes, cuenta.conIva.costoMax, null, tope, cotizacion).recomendadas : null
     const { mal, diferencio } = problemas(d)
     const motivoKill = d ? (CRITERIOS.filter((k) => codigo(d[`${k}_ESTADO`]) === 'FALLA').map((k) => TEXTO_FALLA[k])[0] ?? null) : null
     const k4 = codigo(d?.K4_ESTADO)
@@ -342,7 +352,7 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
         conDictamen: d !== undefined, veredicto: d?.VEREDICTO ?? null, motivoKill, precio, costoMax: base.costoMax, cotizacion,
         pasaTope: riesgo.pasaTope, costoLote: riesgo.costoLote, tope, piezasDentro: riesgo.piezasDentro,
       }),
-      resumen: decide ? resumenFicha(riesgo.recomendadas, cuenta.sinIva.costoMax, cuenta.conIva.costoMax, iva) : null,
+      resumen: decide ? resumenFicha(riesgo.recomendadas, cuenta.sinIva.costoMax, cuenta.conIva.costoMax, iva, piezasConIva) : null,
     }
   }
   return { de }

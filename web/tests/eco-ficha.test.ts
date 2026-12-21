@@ -188,7 +188,8 @@ describe('ficha completa de EC-016', () => {
     expect(f.vende.ventasMes).toBe(15)
     expect(f.pagar.conIva?.costoMax).toBe(136.51)
     expect(f.pagar.sinIva?.costoMax).toBe(86.33)
-    expect(f.riesgo).toMatchObject({ lote: 45, costoLote: 6142.95, tope: 5000, pasaTope: true, moqMax: 219 })
+    // Sin IVA_ACREDITABLE el lote va al costo del escenario que encabeza el resumen, el prudente (H1 de ORD-POS-223).
+    expect(f.riesgo).toMatchObject({ lote: 45, costoPieza: 86.33, costoLote: 3884.85, tope: 5000, pasaTope: false, recomendadas: 45, moqMax: 219 })
     expect(f.enlace).toBe('https://github.com/x/NOTAS/blob/main/ec-016.md')
     expect(f.diferencio[0]).toMatch(/Hay espacio/)
   })
@@ -196,9 +197,13 @@ describe('ficha completa de EC-016', () => {
     const g = construirFichas(RAW, NOW).de('EC-016', 120)
     expect(g.riesgo).toMatchObject({ costoLote: 5400, exceso: 400, piezasDentro: 41 })
     expect(g.resumen).toBe('Pide 41 piezas a 86.33 MXN o menos cada una (136.51 si recuperas el IVA), puesta en México, con flete e impuestos.')
-    expect(f.resumen).toBe('Pide 36 piezas a 86.33 MXN o menos cada una (136.51 si recuperas el IVA), puesta en México, con flete e impuestos.')
+    expect(f.resumen).toBe('Pide 45 piezas a 86.33 MXN o menos cada una (con 136.51, si recuperas el IVA, caben 36), puesta en México, con flete e impuestos.')
     const sinTope = construirFichas({ ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR']] }, NOW).de('EC-016', null)
-    expect(sinTope.resumen).toMatch(/^Pide 45 piezas a 86\.33 MXN/)
+    expect(sinTope.resumen).toBe('Pide 45 piezas a 86.33 MXN o menos cada una (136.51 si recuperas el IVA), puesta en México, con flete e impuestos.')
+    // Tope que tampoco alcanza al prudente: cada cantidad con su costo (3000 / 86.33 → 34; 3000 / 136.51 → 21).
+    const corto = construirFichas({ ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR'], ['TOPE_PERDIDA_MXN', '3000']] }, NOW).de('EC-016', null)
+    expect(corto.riesgo).toMatchObject({ costoLote: 3884.85, exceso: 884.85, piezasDentro: 34, recomendadas: 34 })
+    expect(corto.resumen).toBe('Pide 34 piezas a 86.33 MXN o menos cada una (con 136.51, si recuperas el IVA, caben 21), puesta en México, con flete e impuestos.')
   })
   it('ORD-POS-223 criterio 1: con IVA_ACREDITABLE SI o NO, solo el suyo; KILL o sin dictamen, sin resumen', () => {
     const con = (v: string) => construirFichas({ ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR'], ['IVA_ACREDITABLE', v], ['TOPE_PERDIDA_MXN', '5000']] }, NOW).de('EC-016', null)
@@ -261,8 +266,8 @@ describe('pantalla v2 de ORD-POS-223 con EC-016', () => {
   const conCot = html(120)
   it('criterio 1: el resumen va arriba, antes de la primera pregunta, con el más prudente primero', () => {
     const t = texto(sinCot)
-    expect(t).toContain('Pide 36 piezas a 86.33 MXN o menos cada una (136.51 si recuperas el IVA), puesta en México, con flete e impuestos.')
-    expect(t.indexOf('Pide 36 piezas')).toBeLessThan(t.indexOf(PREGUNTAS_FICHA.vende))
+    expect(t).toContain('Pide 45 piezas a 86.33 MXN o menos cada una (con 136.51, si recuperas el IVA, caben 36), puesta en México, con flete e impuestos.')
+    expect(t.indexOf('Pide 45 piezas')).toBeLessThan(t.indexOf(PREGUNTAS_FICHA.vende))
   })
   it('criterio 2: «¿Cuál es tu caso?» antes de la cuenta y, sin parámetro, primero la cuenta sin IVA', () => {
     const t = texto(sinCot)
@@ -270,9 +275,11 @@ describe('pantalla v2 de ORD-POS-223 con EC-016', () => {
     expect(t.indexOf('Si no recuperas el IVA')).toBeLessThan(t.indexOf('Si recuperas el IVA (con IVA acreditable)'))
   })
   it('criterio 3: riesgo con sujeto y la cuenta, sin cotización y con la de 120; nunca sugiere subir el tope', () => {
-    expect(texto(sinCot)).toContain('El lote de prueba cuesta 6,142.95 MXN (45 piezas × 136.51, lo máximo que puedes pagar). Son 1,142.95 MXN más de lo que aceptas perder (5,000.00 MXN). Pide 36 piezas o negocia el precio.')
+    expect(texto(sinCot)).toContain('El lote de prueba cuesta 3,884.85 MXN (45 piezas × 86.33, lo máximo que puedes pagar). Está dentro de lo que aceptas perder (5,000.00 MXN).')
+    const corto = html(null, { ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR'], ['TOPE_PERDIDA_MXN', '3000']] })
+    expect(texto(corto)).toContain('El lote de prueba cuesta 3,884.85 MXN (45 piezas × 86.33, lo máximo que puedes pagar). Son 884.85 MXN más de lo que aceptas perder (3,000.00 MXN). Pide 34 piezas o negocia el precio.')
     expect(texto(conCot)).toContain('El lote de prueba cuesta 5,400.00 MXN (45 piezas × 120.00, el precio de la mejor cotización). Son 400.00 MXN más de lo que aceptas perder (5,000.00 MXN). Pide 41 piezas o negocia el precio.')
-    for (const h of [sinCot, conCot]) expect(texto(h)).not.toMatch(/tope de pérdida mayor|sube (tu|el) tope/)
+    for (const h of [sinCot, conCot, corto]) expect(texto(h)).not.toMatch(/tope de pérdida mayor|sube (tu|el) tope/)
     const holgado = html(120, { ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR'], ['TOPE_PERDIDA_MXN', '7000']] })
     expect(texto(holgado)).toContain('Está dentro de lo que aceptas perder (7,000.00 MXN).')
   })
@@ -299,7 +306,7 @@ describe('pantalla v2 de ORD-POS-223 con EC-016', () => {
   it('criterio 7: los montos no se parten (MXN pegado con espacio duro y clase sin salto)', () => {
     // En las frases, espacio duro antes de MXN; en las cifras sueltas, la clase `monto` (sin salto de renglón).
     const frases = sinCot.replace(/<span class="mono monto">[^<]*<\/span>/g, '')
-    expect(frases).toContain('6,142.95\u00a0MXN')
+    expect(frases).toContain('3,884.85\u00a0MXN')
     expect(frases).not.toMatch(/\d MXN/)
     expect(sinCot).toContain('<span class="mono monto">136.51 MXN</span>')
     const css = readFileSync(path.join(__dirname, '..', 'src', 'app', 'globals.css'), 'utf8')
