@@ -1,22 +1,26 @@
 import type { ReactNode } from 'react'
-import type { Escenario, Ficha } from '@/lib/radaros/eco-ficha'
+import { K3_MIN, type Escenario, type Ficha } from '@/lib/radaros/eco-ficha'
 import {
-  FICHA_COTIZACION_APAGADA, FICHA_CUENTA_NO_CUADRA, FICHA_DATOS_VIEJOS, FICHA_ETIQUETAS as E, FICHA_INVESTIGACION, FICHA_MOQ,
-  FICHA_MOQ_AYUDA, FICHA_SIN_DATO, FICHA_SIN_INVESTIGACION, FICHA_SIN_SEMANA, PREGUNTAS_FICHA as P,
+  FICHA_CAPITAL, FICHA_CASO, FICHA_COTIZACION_APAGADA, FICHA_CUENTA_NO_CUADRA, FICHA_DATOS_VIEJOS, FICHA_ETIQUETAS as E, FICHA_FECHA_DATOS,
+  FICHA_INVESTIGACION, FICHA_RIESGO, FICHA_SIN_DATO, FICHA_SIN_INVESTIGACION, FICHA_SIN_SEMANA, PREGUNTAS_FICHA as P,
 } from '@/lib/radaros/eco-semana-textos'
 import { formatoMxn } from '@/lib/radaros/pipeline-tabulador'
 
 /**
- * «Ficha de decisión» de una idea de /eco (ORD-POS-222): las seis preguntas en palabras, el veredicto en una frase y el
- * dato que lo cambiaría. Solo pinta lo que calcula `construirFichas`; sin dato, «Sin dato» (nunca 0). Textos de
- * eco-semana-textos.ts; el único código en pantalla es el ID, en gris.
+ * «Ficha de decisión» de una idea de /eco (ORD-POS-222; v2 en ORD-POS-223): el veredicto arriba como resumen (cuántas
+ * piezas, a qué costo y con cuál tope de IVA), las seis preguntas en palabras y el tope del capital al final, aparte.
+ * Solo pinta lo que calcula `construirFichas`; sin dato, «Sin dato» (nunca 0). Textos de eco-semana-textos.ts; el único
+ * código en pantalla es el ID, en gris.
  */
 
 function Sin() {
   return <span className="muted">{FICHA_SIN_DATO}</span>
 }
-const mxn = (v: number | null): ReactNode => (v === null ? <Sin /> : <span className="mono">{formatoMxn(v)} MXN</span>)
-const entero = (v: number | null): ReactNode => (v === null ? <Sin /> : <span className="mono">{v.toLocaleString('es-MX')}</span>)
+const mxn = (v: number | null): ReactNode => (v === null ? <Sin /> : <span className="mono monto">{formatoMxn(v)} MXN</span>)
+const entero = (v: number | null): ReactNode => (v === null ? <Sin /> : <span className="mono monto">{v.toLocaleString('es-MX')}</span>)
+/** Que «MXN» nunca quede solo en otro renglón (criterio 7): espacio duro antes de la unidad. */
+const sinPartir = (s: string) => s.replace(/ MXN/g, '\u00a0MXN')
+const fecha = (ms: number) => new Date(ms).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function Pregunta({ titulo, children }: { titulo: string; children: ReactNode }) {
   return <section className="ficha-pregunta"><h5>{titulo}</h5>{children}</section>
@@ -34,28 +38,36 @@ function Cuenta({ titulo, e }: { titulo: string; e: Escenario }) {
   )
 }
 
-function Enlace({ href }: { href: string | null }) {
-  return href
-    ? <p className="small"><a href={href} target="_blank" rel="noopener noreferrer">{FICHA_INVESTIGACION}</a></p>
-    : <p className="small muted">{FICHA_SIN_INVESTIGACION}</p>
-}
-
 function Lista({ lineas }: { lineas: string[] }) {
   return lineas.length ? <ul>{lineas.map((l) => <li key={l}>{l}</li>)}</ul> : <p>{E.nada}</p>
 }
 
+function TextoRiesgo({ r }: { r: Ficha['riesgo'] }) {
+  if (r.lote === null || r.costoPieza === null || r.costoLote === null) return null
+  const lineas = [FICHA_RIESGO.lote(formatoMxn(r.costoLote), r.lote.toLocaleString('es-MX'), formatoMxn(r.costoPieza), r.conCotizacion)]
+  if (r.tope !== null && r.pasaTope !== null) {
+    const tope = `${formatoMxn(r.tope)} MXN`
+    lineas.push(r.pasaTope
+      ? FICHA_RIESGO.pasa(formatoMxn(r.exceso), tope, r.piezasDentro !== null && r.piezasDentro > 0 ? r.piezasDentro.toLocaleString('es-MX') : null)
+      : FICHA_RIESGO.dentro(tope))
+  }
+  return <p className="ficha-riesgo">{sinPartir(lineas.join(' '))}</p>
+}
+
 export function FichaDecision({ f, cotizacionApagada }: { f: Ficha; cotizacionApagada: boolean }) {
-  const { compite: c, riesgo: r } = f
+  const { compite: c, riesgo: r, pagar } = f
+  const dos = pagar.conIva !== null && pagar.sinIva !== null
   return (
     <div className="ficha-decision">
       <p className="small">
-        {E.semana}: {f.semana ?? <Sin />} <span className="small muted mono">{f.id}</span>
+        {f.fechaDatos !== null && f.dias !== null ? FICHA_FECHA_DATOS(fecha(f.fechaDatos), f.dias) : FICHA_SIN_SEMANA}{' '}
+        <span className="small muted mono">{f.id}</span>
       </p>
-      {f.semana === null ? <p className="small muted">{FICHA_SIN_SEMANA}</p> : null}
       {f.vieja && f.dias !== null ? <div className="alert alert-warn" role="status"><p>{FICHA_DATOS_VIEJOS(f.dias)}</p></div> : null}
       <div className="card ficha-veredicto">
-        <p><strong>{E.veredicto}:</strong> {f.veredicto.frase}</p>
-        <p className="small"><strong>{E.cambia}:</strong> {f.veredicto.cambia}</p>
+        <p><strong>{E.veredicto}:</strong> {sinPartir(f.veredicto.frase)}</p>
+        {f.resumen ? <p className="ficha-resumen"><strong>{sinPartir(f.resumen)}</strong></p> : null}
+        <p className="small"><strong>{E.cambia}:</strong> {sinPartir(f.veredicto.cambia)}</p>
         {cotizacionApagada ? <p className="small muted">{FICHA_COTIZACION_APAGADA}</p> : null}
       </div>
       <Pregunta titulo={P.vende}>
@@ -68,12 +80,17 @@ export function FichaDecision({ f, cotizacionApagada }: { f: Ficha; cotizacionAp
             {E.lider}: {c.lider.titulo ?? <Sin />} · {entero(c.lider.resenas)} {E.resenas} · {E.precio} {mxn(c.lider.precio)}
           </p>
         ) : <p className="muted">{E.sinTop}</p>}
-        {c.pocas !== null ? <p>{E.pocas(c.pocas, c.total)}</p> : null}
+        {c.pocas !== null ? <p>{E.pocas(c.pocas, c.total, K3_MIN)}</p> : null}
       </Pregunta>
       <Pregunta titulo={P.pagar}>
-        {f.pagar.conIva ? <Cuenta titulo={E.conIva} e={f.pagar.conIva} /> : null}
-        {f.pagar.sinIva ? <Cuenta titulo={E.sinIva} e={f.pagar.sinIva} /> : null}
-        {f.pagar.cuadra ? null : <p className="small muted">{FICHA_CUENTA_NO_CUADRA}</p>}
+        {pagar.conIva || pagar.sinIva ? (
+          <p className="small"><strong>{FICHA_CASO.titulo}</strong> {dos ? FICHA_CASO.dos : pagar.conIva ? FICHA_CASO.soloCon : FICHA_CASO.soloSin}</p>
+        ) : null}
+        <div className="ficha-cuentas">
+          {pagar.sinIva ? <Cuenta titulo={E.sinIva} e={pagar.sinIva} /> : null}
+          {pagar.conIva ? <Cuenta titulo={E.conIva} e={pagar.conIva} /> : null}
+        </div>
+        {pagar.cuadra ? null : <p className="small muted">{FICHA_CUENTA_NO_CUADRA}</p>}
       </Pregunta>
       <Pregunta titulo={P.riesgo}>
         <dl className="meta">
@@ -81,18 +98,23 @@ export function FichaDecision({ f, cotizacionApagada }: { f: Ficha; cotizacionAp
           <div><dt>{E.costoLote}</dt><dd>{mxn(r.costoLote)}</dd></div>
           <div><dt>{E.ganancia}</dt><dd>{mxn(r.gananciaMensual)}</dd></div>
           <div><dt>{E.tope}</dt><dd>{mxn(r.tope)}</dd></div>
-          <div><dt>{FICHA_MOQ}</dt><dd>{r.moqMax === null ? <Sin /> : <>{entero(r.moqMax)} {E.piezas}</>} <span className="small muted">{FICHA_MOQ_AYUDA}</span></dd></div>
         </dl>
-        {r.pasaTope === null ? null : <p>{r.pasaTope ? E.pasaTope : E.noPasaTope}</p>}
+        <TextoRiesgo r={r} />
       </Pregunta>
       <Pregunta titulo={P.mal}>
         {f.semana === null ? <p className="muted">{FICHA_SIN_DATO}</p> : <Lista lineas={f.mal} />}
-        <Enlace href={f.enlace} />
       </Pregunta>
       <Pregunta titulo={P.diferencio}>
         {f.semana === null ? <p className="muted">{FICHA_SIN_DATO}</p> : <Lista lineas={f.diferencio} />}
-        <Enlace href={f.enlace} />
       </Pregunta>
+      {f.enlace
+        ? <p className="small"><a href={f.enlace} target="_blank" rel="noopener noreferrer">{FICHA_INVESTIGACION}</a></p>
+        : <p className="small muted">{FICHA_SIN_INVESTIGACION}</p>}
+      {r.moqMax !== null ? (
+        <p className="small muted ficha-capital">
+          {FICHA_CAPITAL(r.moqMax.toLocaleString('es-MX'), r.recomendadas === null ? null : r.recomendadas.toLocaleString('es-MX'))}
+        </p>
+      ) : null}
     </div>
   )
 }

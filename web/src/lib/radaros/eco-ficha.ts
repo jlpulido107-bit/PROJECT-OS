@@ -1,8 +1,8 @@
 import { normalizeCode } from '../parse'
 import { numeroCelda } from './eco-semana'
 import {
-  CRITERIOS, FICHA_ETIQUETAS as E, FICHA_HAY_ESPACIO, TEXTO_AVISO_PRECIO, TEXTO_ESTABILIDAD, TEXTO_FALLA, TEXTO_FALLA_GENERICO, TEXTO_FALTA, VEREDICTO_FICHA,
-  type Criterio,
+  CRITERIOS, FICHA_ETIQUETAS as E, FICHA_HAY_ESPACIO, FICHA_RESUMEN, TEXTO_AVISO_PRECIO, TEXTO_ESTABILIDAD, TEXTO_FALLA, TEXTO_FALLA_GENERICO, TEXTO_FALTA,
+  VEREDICTO_FICHA, type Criterio,
 } from './eco-semana-textos'
 import { formatoMxn, leerParametros, PORCENTAJES_DEFECTO, type Parametros } from './pipeline-tabulador'
 import { leerTabla, type Fila } from './tabla'
@@ -26,6 +26,8 @@ export const MESES_LOTE = 3
 export const DIAS_VIGENCIA = 14
 /** Una reseña «pocas» es menos de esto (el mismo umbral de K3 en RADAROS). */
 export const RESENAS_POCAS = 100
+/** Cuántos del top con pocas reseñas hacen falta para que haya espacio (K_K3_MIN por defecto en RADAROS, docs/dictamen.md §6). */
+export const K3_MIN = 3
 /** Diferencia tolerada entre la cuenta renglón por renglón y el COSTO_MAX_MXN del dictamen. */
 const TOLERANCIA_MXN = 1
 
@@ -49,6 +51,8 @@ export interface Escenario {
 export interface Ficha {
   id: string
   semana: string | null
+  /** Lunes (UTC, ms) de la semana de los datos; null sin semana. */
+  fechaDatos: number | null
   /** Días desde el lunes de la semana de los datos; null sin semana. */
   dias: number | null
   vieja: boolean
@@ -61,21 +65,33 @@ export interface Ficha {
     cuadra: boolean
     porcentajes: { ppc: number; devoluciones: number; margen: number }
   }
-  riesgo: {
-    lote: number | null
-    costoPieza: number | null
-    costoLote: number | null
-    gananciaMensual: number | null
-    tope: number | null
-    /** null si falta el costo del lote o el tope. */
-    pasaTope: boolean | null
-    moqMax: number | null
-  }
+  riesgo: Riesgo & { moqMax: number | null }
   mal: string[]
   diferencio: string[]
   /** NOTAS_URL_<ID> de PIPE_PARAMETROS, solo si es https. */
   enlace: string | null
   veredicto: { frase: string; cambia: string }
+  /** Resumen de arriba: cuántas piezas pedir, a qué costo máximo y con cuál tope de IVA; null si no hay qué pedir. */
+  resumen: string | null
+}
+
+export interface Riesgo {
+  /** Lote de prueba: tres meses de ventas. */
+  lote: number | null
+  /** Precio por pieza con que se calcula el lote: la mejor cotización si la hay; si no, el costo máximo. */
+  costoPieza: number | null
+  conCotizacion: boolean
+  costoLote: number | null
+  gananciaMensual: number | null
+  tope: number | null
+  /** null si falta el costo del lote o el tope. */
+  pasaTope: boolean | null
+  /** Cuánto pasa el lote de lo que aceptas perder; null si no lo pasa. */
+  exceso: number | null
+  /** Piezas que caben en el tope: piso de tope ÷ precio por pieza; null si no pasa el tope. */
+  piezasDentro: number | null
+  /** Las que se recomienda pedir: las del lote, o las que caben en el tope si el lote lo pasa. */
+  recomendadas: number | null
 }
 
 const codigo = (v: string | null | undefined) => normalizeCode(v ?? null)
@@ -120,28 +136,71 @@ export function cuentaCosto(entrada: {
     { etiqueta: E.renglonDevoluciones(pct(p.devoluciones)), mxn: de(p.devoluciones, precio) },
     { etiqueta: conIva ? E.renglonMargenPrecio(pct(p.margen)) : E.renglonMargenIngreso(pct(p.margen)), mxn: margen },
   ]
-  const margenCon = de(p.margen, precio)
-  const margenSin = de(p.margen, ingreso)
   const sinIvaMax = max !== null && precio !== null && ingreso !== null ? centavos(max - (1 - p.margen) * (precio - ingreso)) : null
   const calculado = precio !== null && comision !== null && fba !== null ? precio - comision - fba - (p.ppc + p.devoluciones + p.margen) * precio : null
   return {
-    conIva: { renglones: comunes(precio, true, margenCon), costoMax: max, ganancia: margenCon },
-    sinIva: { renglones: comunes(ingreso, false, margenSin), costoMax: sinIvaMax, ganancia: margenSin },
+    conIva: cuadrar(comunes(precio, true, de(p.margen, precio)), max),
+    sinIva: cuadrar(comunes(ingreso, false, de(p.margen, ingreso)), sinIvaMax),
     cuadra: calculado === null || max === null || Math.abs(calculado - max) <= TOLERANCIA_MXN,
   }
 }
 
+/** Redondeo que se absorbe en la ganancia: más que esto es diferencia con el filtro y va en su propio renglón. */
+const REDONDEO_MXN = 0.05
+
+/**
+ * Criterio 5 de ORD-POS-223: los renglones suman exactamente el total mostrado. Cada renglón se redondea a centavos, así
+ * que la suma puede diferir del costo máximo por uno o dos centavos: eso se absorbe en la ganancia (el último renglón).
+ * Si la diferencia es mayor (el dictamen no cuadra con las tarifas), se muestra aparte, porque manda el dictamen.
+ */
+function cuadrar(renglones: Renglon[], costoMax: number | null): Escenario {
+  const ganancia = renglones.at(-1)!.mxn
+  if (costoMax === null || renglones.some((r) => r.mxn === null)) return { renglones, costoMax, ganancia }
+  const [base, ...menos] = renglones.map((r) => Math.round(r.mxn! * 100))
+  const diferencia = base! - menos.reduce((a, b) => a + b, 0) - Math.round(costoMax * 100)
+  if (diferencia === 0) return { renglones, costoMax, ganancia }
+  if (Math.abs(diferencia) <= REDONDEO_MXN * 100) {
+    const ajustada = (Math.round(ganancia! * 100) + diferencia) / 100
+    return { renglones: [...renglones.slice(0, -1), { ...renglones.at(-1)!, mxn: ajustada }], costoMax, ganancia: ajustada }
+  }
+  return { renglones: [...renglones, { etiqueta: E.renglonDiferencia, mxn: diferencia / 100 }], costoMax, ganancia }
+}
+
 const pct = (f: number) => `${Number((f * 100).toFixed(2))} %`
 
-/** Lote de prueba, su costo y la ganancia del mes (criterio 3). */
-export function riesgoLote(ventasMes: number | null, costoPieza: number | null, gananciaPieza: number | null, tope: number | null) {
+/**
+ * Lote de prueba, su costo y la ganancia del mes (ORD-POS-222 criterio 3; ORD-POS-223 criterio 3): con cotización, el
+ * lote se cuenta a su precio; sin ella, al costo máximo. Si pasa el tope, cuánto lo pasa y cuántas piezas caben en él.
+ */
+export function riesgoLote(
+  ventasMes: number | null, costoMax: number | null, gananciaPieza: number | null, tope: number | null, cotizacion: number | null = null,
+): Riesgo {
   const lote = ventasMes === null || ventasMes <= 0 ? null : Math.ceil(ventasMes * MESES_LOTE)
+  const conCotizacion = cotizacion !== null && cotizacion > 0
+  const costoPieza = conCotizacion ? cotizacion : costoMax
   const costoLote = lote === null || costoPieza === null ? null : centavos(lote * costoPieza)
+  const pasaTope = costoLote === null || tope === null ? null : costoLote > tope
+  const piezasDentro = pasaTope && costoPieza !== null && costoPieza > 0 ? Math.floor(tope! / costoPieza) : null
   return {
-    lote, costoPieza, costoLote,
+    lote, costoPieza, conCotizacion, costoLote,
     gananciaMensual: ventasMes === null || ventasMes <= 0 || gananciaPieza === null ? null : centavos(ventasMes * gananciaPieza),
-    tope, pasaTope: costoLote === null || tope === null ? null : costoLote > tope,
+    tope, pasaTope,
+    exceso: pasaTope ? centavos(costoLote! - tope!) : null,
+    piezasDentro,
+    recomendadas: piezasDentro !== null && piezasDentro > 0 ? piezasDentro : lote,
   }
+}
+
+/**
+ * Resumen del veredicto (criterio 1): cantidad, costo máximo y tope de IVA. Con los dos escenarios va primero el más
+ * prudente (sin IVA, el menor) y entre paréntesis el otro; con uno, solo el suyo. null si falta la cantidad o el costo.
+ */
+export function resumenFicha(piezas: number | null, sinIva: number | null, conIva: number | null, mostrar: { conIva: boolean; sinIva: boolean }): string | null {
+  if (piezas === null || piezas <= 0) return null
+  const [con, sin] = [mostrar.conIva ? conIva : null, mostrar.sinIva ? sinIva : null]
+  if (con !== null && sin !== null) return FICHA_RESUMEN.dos(piezas, formatoMxn(sin), formatoMxn(con))
+  const uno = sin ?? con
+  return uno === null ? null : FICHA_RESUMEN.uno(piezas, formatoMxn(uno))
 }
 
 /** Top 10 de AMZ_NICHO_TOP de un ID: su semana más reciente; líder = más reseñas (criterio 4). */
@@ -170,6 +229,8 @@ export interface EntradaVeredicto {
   pasaTope: boolean | null
   costoLote: number | null
   tope: number | null
+  /** Piezas que caben en el tope de pérdida cuando el lote lo pasa. */
+  piezasDentro?: number | null
 }
 
 /**
@@ -183,7 +244,7 @@ export function veredictoFicha(e: EntradaVeredicto): { frase: string; cambia: st
   const tope = formatoMxn(e.costoMax)
   if (e.cotizacion === null) return VEREDICTO_FICHA.sinCosto(tope)
   if (e.cotizacion > e.costoMax) return VEREDICTO_FICHA.arriba(formatoMxn(e.cotizacion - e.costoMax), tope)
-  if (e.pasaTope && e.costoLote !== null && e.tope !== null) return VEREDICTO_FICHA.riesgo(formatoMxn(e.costoLote), formatoMxn(e.tope))
+  if (e.pasaTope && e.costoLote !== null && e.tope !== null) return VEREDICTO_FICHA.riesgo(formatoMxn(e.costoLote), formatoMxn(e.tope), e.piezasDentro ?? null)
   return VEREDICTO_FICHA.conviene(formatoMxn(e.costoMax - e.cotizacion))
 }
 
@@ -264,12 +325,13 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
     const cuenta = cuentaCosto({ precio, comision, fba: numeroCelda(r?.FBA_MXN), costoMaxDictamen: numeroCelda(d?.COSTO_MAX_MXN), porcentajes })
     const base = iva.conIva ? cuenta.conIva : cuenta.sinIva
     const ventasMes = numeroCelda(r?.DEMANDA_VENTAS_MES) ?? numeroCelda(r?.VENTAS_MES)
-    const riesgo = riesgoLote(ventasMes, base.costoMax, base.ganancia, tope)
+    const riesgo = riesgoLote(ventasMes, base.costoMax, base.ganancia, tope, cotizacion)
     const { mal, diferencio } = problemas(d)
     const motivoKill = d ? (CRITERIOS.filter((k) => codigo(d[`${k}_ESTADO`]) === 'FALLA').map((k) => TEXTO_FALLA[k])[0] ?? null) : null
     const k4 = codigo(d?.K4_ESTADO)
+    const decide = d !== undefined && codigo(d.VEREDICTO) !== 'KILL' && precio !== null
     return {
-      id, semana, dias, vieja: dias !== null && dias > DIAS_VIGENCIA,
+      id, semana, fechaDatos: lunes, dias, vieja: dias !== null && dias > DIAS_VIGENCIA,
       vende: { ventasMes, estabilidad: k4 ? (TEXTO_ESTABILIDAD[k4] ?? null) : null },
       compite: competencia(nicho.filter((f) => f.ID === id)),
       pagar: { conIva: iva.conIva ? cuenta.conIva : null, sinIva: iva.sinIva ? cuenta.sinIva : null, cuadra: cuenta.cuadra, porcentajes },
@@ -278,8 +340,9 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
       enlace: enlaceSeguro(params.texto(`NOTAS_URL_${id}`)),
       veredicto: veredictoFicha({
         conDictamen: d !== undefined, veredicto: d?.VEREDICTO ?? null, motivoKill, precio, costoMax: base.costoMax, cotizacion,
-        pasaTope: riesgo.pasaTope, costoLote: riesgo.costoLote, tope,
+        pasaTope: riesgo.pasaTope, costoLote: riesgo.costoLote, tope, piezasDentro: riesgo.piezasDentro,
       }),
+      resumen: decide ? resumenFicha(riesgo.recomendadas, cuenta.sinIva.costoMax, cuenta.conIva.costoMax, iva) : null,
     }
   }
   return { de }
