@@ -219,6 +219,33 @@ describe('ficha completa de EC-016', () => {
     expect(g.riesgo.costoLote).toBe(3884.85)
     expect(g.riesgo.tope).toBeNull()
   })
+  describe('ORD-POS-223, ronda 2: ningún número mezcla escenarios (sin IVA_ACREDITABLE, SI y NO)', () => {
+    const con = (iva: string | null, cot: number | null = null) => construirFichas({
+      ...RAW, PIPE_PARAMETROS: [['CLAVE', 'VALOR'], ['TOPE_PERDIDA_MXN', '7000'], ...(iva === null ? [] : [['IVA_ACREDITABLE', iva]])],
+    }, NOW).de('EC-016', cot)
+    const casos = [
+      { iva: null, ganancia: 1568.25, enPantalla: '1,568.25', max: '86.33', costoLote: 3884.85 },
+      { iva: 'SI', ganancia: 1819.2, enPantalla: '1,819.20', max: '136.51', costoLote: 6142.95 },
+      { iva: 'NO', ganancia: 1568.25, enPantalla: '1,568.25', max: '86.33', costoLote: 3884.85 },
+    ]
+    it.each(casos)('IVA_ACREDITABLE $iva: ganancia al mes $enPantalla, con el lote y el veredicto a $max', ({ iva, ganancia, enPantalla, max, costoLote }) => {
+      const g = con(iva)
+      expect(g.riesgo).toMatchObject({ gananciaMensual: ganancia, costoLote })
+      expect(g.resumen).toContain(`a ${max} MXN o menos`)
+      expect(g.veredicto.frase).toBe(`Puede convenir, pero falta el costo: pide cotizaciones de hasta ${max} MXN por pieza puesta en México.`)
+      expect(g.veredicto.cambia).toBe(`Una cotización de hasta ${max} MXN por pieza.`)
+      const h = renderToStaticMarkup(createElement(FichaDecision, { f: g, cotizacionApagada: false }))
+      expect(h).toContain(`<dt>Ganancia al mes si se vende igual</dt><dd><span class="mono monto">${enPantalla} MXN</span></dd>`)
+    })
+    it('con cotización de 120, el veredicto la compara con el costo del escenario que se muestra', () => {
+      for (const iva of [null, 'NO']) {
+        expect(con(iva, 120).veredicto.frase).toBe('No conviene con la mejor cotización: cuesta 33.67 MXN más de lo que puedes pagar.')
+        expect(con(iva, 120).riesgo.gananciaMensual).toBe(1568.25)
+      }
+      expect(con('SI', 120).veredicto.frase).toBe('Conviene: la mejor cotización está 16.51 MXN debajo de lo que puedes pagar.')
+      expect(con('SI', 120).riesgo.gananciaMensual).toBe(1819.2)
+    })
+  })
   it('datos de más de 14 días: aviso', () => {
     expect(construirFichas(RAW, NOW).de('EC-020', null)).toMatchObject({ semana: '2026-W46', vieja: true })
   })

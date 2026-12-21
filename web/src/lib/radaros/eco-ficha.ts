@@ -229,7 +229,7 @@ export interface EntradaVeredicto {
   veredicto: string | null
   motivoKill: string | null
   precio: number | null
-  /** Costo máximo con el que se decide: el del escenario con IVA si se muestra; si no, el sin IVA. */
+  /** Costo máximo con el que se decide: el del escenario sin IVA si se muestra (el más prudente); si no, el con IVA. */
   costoMax: number | null
   /** Costo por pieza de la mejor cotización (tabulador); null sin cotización. */
   cotizacion: number | null
@@ -330,11 +330,10 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
       comision = centavos(precio * (r?.COMISION_PCT?.trim().endsWith('%') ? pctCom / 100 : pctCom))
     }
     const cuenta = cuentaCosto({ precio, comision, fba: numeroCelda(r?.FBA_MXN), costoMaxDictamen: numeroCelda(d?.COSTO_MAX_MXN), porcentajes })
-    const base = iva.conIva ? cuenta.conIva : cuenta.sinIva
     const ventasMes = numeroCelda(r?.DEMANDA_VENTAS_MES) ?? numeroCelda(r?.VENTAS_MES)
-    // El lote y las piezas van al costo del escenario que encabeza el resumen: sin IVA si se muestra (el más prudente).
+    // Lote, piezas, ganancia y veredicto salen del escenario que encabeza el resumen: sin IVA si se muestra (el más prudente).
     const prudente = iva.sinIva ? cuenta.sinIva : cuenta.conIva
-    const riesgo = riesgoLote(ventasMes, prudente.costoMax, base.ganancia, tope, cotizacion)
+    const riesgo = riesgoLote(ventasMes, prudente.costoMax, prudente.ganancia, tope, cotizacion)
     const piezasConIva = iva.conIva && iva.sinIva ? riesgoLote(ventasMes, cuenta.conIva.costoMax, null, tope, cotizacion).recomendadas : null
     const { mal, diferencio } = problemas(d)
     const motivoKill = d ? (CRITERIOS.filter((k) => codigo(d[`${k}_ESTADO`]) === 'FALLA').map((k) => TEXTO_FALLA[k])[0] ?? null) : null
@@ -349,7 +348,7 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
       mal, diferencio,
       enlace: enlaceSeguro(params.texto(`NOTAS_URL_${id}`)),
       veredicto: veredictoFicha({
-        conDictamen: d !== undefined, veredicto: d?.VEREDICTO ?? null, motivoKill, precio, costoMax: base.costoMax, cotizacion,
+        conDictamen: d !== undefined, veredicto: d?.VEREDICTO ?? null, motivoKill, precio, costoMax: prudente.costoMax, cotizacion,
         pasaTope: riesgo.pasaTope, costoLote: riesgo.costoLote, tope, piezasDentro: riesgo.piezasDentro,
       }),
       resumen: decide ? resumenFicha(riesgo.recomendadas, cuenta.sinIva.costoMax, cuenta.conIva.costoMax, iva, piezasConIva) : null,
