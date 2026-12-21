@@ -118,8 +118,37 @@ export const FICHA_SIN_INVESTIGACION = 'Sin investigación'
 export const FICHA_INVESTIGACION = 'Ver la investigación'
 export const FICHA_SIN_SEMANA = 'Esta idea todavía no tiene resultado del filtro semanal.'
 export const FICHA_DATOS_VIEJOS = (dias: number) => `Datos de hace ${dias} días: pueden haber cambiado. Espera la siguiente revisión semanal antes de comprar.`
-export const FICHA_MOQ = 'Máximo que alcanza tu capital'
-export const FICHA_MOQ_AYUDA = 'Es un límite, no un pedido: no compres esta cantidad sin probar antes.'
+/** Tope del capital, al final y aparte (ORD-POS-223 criterio 4). */
+export const FICHA_CAPITAL = (k: string, n: string | null) =>
+  `Tope de tu capital: ${k} piezas. No es lo que debes pedir${n === null ? '; primero prueba con un lote chico.' : `; lo recomendado son las ${n} del lote de prueba.`}`
+/** Fecha de los datos en días (ORD-POS-223 criterio 6). */
+export const FICHA_FECHA_DATOS = (fecha: string, dias: number) =>
+  `Datos del ${fecha}, ${dias === 0 ? 'de hoy' : `hace ${dias} ${dias === 1 ? 'día' : 'días'}`}`
+/** Resumen del veredicto (ORD-POS-223 criterio 1): cantidad, costo máximo y tope de IVA. */
+const PUESTA = 'puesta en México, con flete e impuestos'
+export const FICHA_RESUMEN = {
+  /** `nConIva`: piezas que caben al costo con IVA cuando no son las mismas; null si son las mismas. */
+  dos: (n: number, sinIva: string, conIva: string, nConIva: number | null = null) =>
+    `Pide ${n.toLocaleString('es-MX')} piezas a ${sinIva} MXN o menos cada una (${
+      nConIva === null ? `${conIva} si recuperas el IVA` : `con ${conIva}, si recuperas el IVA, caben ${nConIva.toLocaleString('es-MX')}`
+    }), ${PUESTA}.`,
+  uno: (n: number, costo: string) => `Pide ${n.toLocaleString('es-MX')} piezas a ${costo} MXN o menos cada una, ${PUESTA}.`,
+} as const
+/** «¿Cuál es tu caso?» antes de la cuenta (ORD-POS-223 criterio 2). */
+export const FICHA_CASO = {
+  titulo: '¿Cuál es tu caso?',
+  dos: 'Si no facturas o tu negocio no acredita el IVA de lo que compra, no lo recuperas: usa la primera cuenta. Si tu negocio está dado de alta y acredita el IVA de la importación, usa la segunda. Si dudas, usa la primera: es la más prudente.',
+  soloCon: 'Según tus parámetros, recuperas el IVA de lo que compras: esta es tu cuenta.',
+  soloSin: 'Según tus parámetros, no recuperas el IVA de lo que compras: esta es tu cuenta.',
+} as const
+/** «¿Cuánto arriesgo?» con sujeto y la cuenta (ORD-POS-223 criterio 3). Los montos llegan con formato. */
+export const FICHA_RIESGO = {
+  lote: (total: string, n: string, precio: string, conCotizacion: boolean) =>
+    `El lote de prueba cuesta ${total} MXN (${n} piezas × ${precio}${conCotizacion ? ', el precio de la mejor cotización' : ', lo máximo que puedes pagar'}).`,
+  pasa: (exceso: string, tope: string, m: string | null) =>
+    `Son ${exceso} MXN más de lo que aceptas perder (${tope}). ${m === null ? 'Negocia el precio' : `Pide ${m} piezas o negocia el precio`}.`,
+  dentro: (tope: string) => `Está dentro de lo que aceptas perder (${tope}).`,
+} as const
 export const FICHA_COTIZACION_APAGADA = 'Las cotizaciones no se consideran: el comparador de cotizaciones está apagado.'
 export const FICHA_CUENTA_NO_CUADRA = 'La cuenta con las tarifas de la última semana no da exactamente lo mismo que el filtro; manda el resultado del filtro.'
 
@@ -140,21 +169,26 @@ export const VEREDICTO_FICHA = {
   sinPrecio: { frase: 'Todavía no se puede decidir: falta el precio de venta.', cambia: 'El precio de venta de un producto parecido en Amazon.' },
   sinCosto: (tope: string) => ({ frase: `Puede convenir, pero falta el costo: pide cotizaciones de hasta ${tope} MXN por pieza puesta en México.`, cambia: `Una cotización de hasta ${tope} MXN por pieza.` }),
   arriba: (diferencia: string, tope: string) => ({ frase: `No conviene con la mejor cotización: cuesta ${diferencia} MXN más de lo que puedes pagar.`, cambia: `Una cotización de hasta ${tope} MXN por pieza.` }),
-  riesgo: (lote: string, tope: string) => ({ frase: `Conviene por precio, pero el lote de prueba (${lote} MXN) pasa lo que aceptas perder (${tope} MXN).`, cambia: `Un lote de prueba de hasta ${tope} MXN o un tope de pérdida mayor.` }),
+  riesgo: (lote: string, tope: string, m: number | null) => ({
+    frase: `Conviene por precio, pero el lote de prueba (${lote} MXN) pasa lo que aceptas perder (${tope} MXN).`,
+    cambia: m !== null && m > 0 ? `Pedir ${m.toLocaleString('es-MX')} piezas o negociar un precio más bajo.` : 'Negociar un precio más bajo.',
+  }),
   conviene: (holgura: string) => ({ frase: `Conviene: la mejor cotización está ${holgura} MXN debajo de lo que puedes pagar.`, cambia: `Que la cotización suba más de ${holgura} MXN por pieza.` }),
 } as const
 
 /** Etiquetas de la ficha de decisión. */
 export const FICHA_ETIQUETAS = {
-  semana: 'Datos de la semana',
   veredicto: 'Veredicto',
-  cambia: 'Lo cambiaría',
-  ventasMes: 'Ventas al mes de un producto parecido',
+  cambia: 'Qué cambiaría esta recomendación',
+  ventasMes: 'Ventas al mes del producto de referencia, no las tuyas al empezar',
   piezas: 'piezas',
   lider: 'El que más reseñas tiene',
   resenas: 'reseñas',
   precio: 'precio',
-  pocas: (n: number, total: number) => `${n} de los ${total} más vendidos tienen menos de 100 reseñas.`,
+  /** Buena señal con al menos `min` (el umbral de K3); si no, de cuidado. */
+  pocas: (n: number, total: number, min: number) => n >= min
+    ? `${n} de los ${total} más vendidos tienen menos de 100 reseñas: buena señal, hay espacio para un vendedor nuevo.`
+    : `${n} de los ${total} más vendidos tienen menos de 100 reseñas: cuidado, para que haya espacio hacen falta al menos ${min}.`,
   sinTop: 'Todavía no se ha medido la competencia de esta idea.',
   conIva: 'Si recuperas el IVA (con IVA acreditable)',
   sinIva: 'Si no recuperas el IVA',
@@ -163,9 +197,8 @@ export const FICHA_ETIQUETAS = {
   costoLote: 'Lo que arriesgas en ese lote',
   ganancia: 'Ganancia al mes si se vende igual',
   tope: 'Lo máximo que aceptas perder',
-  pasaTope: 'Pasa lo que aceptas perder.',
-  noPasaTope: 'Está dentro de lo que aceptas perder.',
-  nada: 'Nada en el filtro: todos los criterios pasan.',
+  nada: 'El análisis automático no encontró problemas. Ojo: no revisa calidad del proveedor, permisos ni normas.',
+  renglonDiferencia: 'Diferencia con el resultado del filtro',
   renglonPrecio: 'Precio de venta',
   renglonIngreso: 'Lo que te queda sin IVA (precio ÷ 1.16)',
   renglonComision: 'Menos comisión de Amazon',
