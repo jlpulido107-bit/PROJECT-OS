@@ -216,7 +216,7 @@ describe('/eco: un renglón por idea', () => {
     const h = await html(libro())
     const r = renglon(h, 'EC-006')
     const titulos = [...r.matchAll(/<h4>([^<]+)<\/h4>/g)].map((m) => m[1])
-    expect(titulos).toEqual(['Demanda', 'Competencia', 'Tendencia', 'Macro (Trends)', 'Unit economics'])
+    expect(titulos).toEqual(['Ficha de decisión', 'Demanda', 'Competencia', 'Tendencia', 'Macro (Trends)', 'Unit economics'])
     expect(r).toContain(`<dd>${formatearValor('AMZ_DEMANDA_VENTAS_MES', '1500')}</dd>`)
     expect(r).toContain(`<dd>${formatearValor('AMZ_TENDENCIA_VENTAS_DELTA90', '25%')}</dd>`)
     expect(r).toContain(`<dd>${formatearValor('AMZ_PRECIO_MXN', '400')}</dd>`)
@@ -228,7 +228,7 @@ describe('/eco: un renglón por idea', () => {
     }
     // Sin columnas de Trends no hay pestaña Macro.
     const sinTrends = await html(libro(SCORING.map((f) => f.slice(0, 8))))
-    expect([...renglon(sinTrends, 'EC-006').matchAll(/<h4>([^<]+)<\/h4>/g)].map((m) => m[1])).toEqual(['Demanda', 'Competencia', 'Tendencia', 'Unit economics'])
+    expect([...renglon(sinTrends, 'EC-006').matchAll(/<h4>([^<]+)<\/h4>/g)].map((m) => m[1])).toEqual(['Ficha de decisión', 'Demanda', 'Competencia', 'Tendencia', 'Unit economics'])
   })
 
   it('criterio 5: filtros K4 y «solo con producto en compras», con FiltroAuto, conservando el orden', async () => {

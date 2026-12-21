@@ -96,3 +96,82 @@ export const TEXTO_ESTADO_PROBLEMA: Readonly<Record<string, string>> = {
  * veredictos de una sola palabra. Los ID (EC-004, PRD-0003, ASIN) no entran: van en gris pequeño.
  */
 export const PATRON_CODIGO = /\b(?:[A-Z][A-Z0-9]*_[A-Z0-9_]+|K[1-6]|KILL|INVESTIGAR|RFQ|SIN_DATO|FALLA|DESCUBRIR|SCORING|BARRIDO|DICTAMEN|COTIZANDO|EVALUANDO|SUGERIDO)\b/
+
+/*
+ * «Ficha de decisión» por idea de /eco (ORD-POS-222, ECO-052): sus textos viven aquí, con los de «ECO esta semana», para
+ * que ningún código de RADAROS llegue a la pantalla.
+ */
+
+/** Las seis preguntas, en el orden en que se muestran. */
+export const PREGUNTAS_FICHA = {
+  vende: '¿Se vende?',
+  compite: '¿Contra quién compito?',
+  pagar: '¿Cuánto puedo pagar por pieza?',
+  riesgo: '¿Cuánto arriesgo?',
+  mal: '¿Qué puede salir mal?',
+  diferencio: '¿Cómo me diferencio?',
+} as const
+export const TITULO_FICHA = 'Ficha de decisión'
+/** Sin dato: nunca 0 (criterio 7). */
+export const FICHA_SIN_DATO = 'Sin dato'
+export const FICHA_SIN_INVESTIGACION = 'Sin investigación'
+export const FICHA_INVESTIGACION = 'Ver la investigación'
+export const FICHA_SIN_SEMANA = 'Esta idea todavía no tiene resultado del filtro semanal.'
+export const FICHA_DATOS_VIEJOS = (dias: number) => `Datos de hace ${dias} días: pueden haber cambiado. Espera la siguiente revisión semanal antes de comprar.`
+export const FICHA_MOQ = 'Máximo que alcanza tu capital'
+export const FICHA_MOQ_AYUDA = 'Es un límite, no un pedido: no compres esta cantidad sin probar antes.'
+export const FICHA_COTIZACION_APAGADA = 'Las cotizaciones no se consideran: el comparador de cotizaciones está apagado.'
+export const FICHA_CUENTA_NO_CUADRA = 'La cuenta con las tarifas de la última semana no da exactamente lo mismo que el filtro; manda el resultado del filtro.'
+
+/** «¿Se vende?»: K4 (estabilidad de ventas) en palabras. */
+export const TEXTO_ESTABILIDAD: Readonly<Record<string, string>> = {
+  OK: 'Sus ventas son estables.',
+  FALLA: TEXTO_FALLA.K4 + '.',
+  SIN_DATO: TEXTO_FALTA.K4 + '.',
+}
+
+/** «¿Cómo me diferencio?» cuando hay espacio (K3 OK). */
+export const FICHA_HAY_ESPACIO = 'Hay espacio: varios de los más vendidos tienen pocas reseñas. Gana con mejores fotos, mejor descripción y reseñas tempranas.'
+
+/** Veredicto en una frase y el dato que lo cambiaría (criterio 6). Los montos llegan ya con formato. */
+export const VEREDICTO_FICHA = {
+  sinDictamen: { frase: 'Todavía no se puede decidir: el filtro semanal no la ha medido.', cambia: 'Que la revisión semanal la mida.' },
+  kill: (motivo: string) => ({ frase: `No conviene: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}.`, cambia: 'Que ese criterio cambie en la siguiente revisión semanal.' }),
+  sinPrecio: { frase: 'Todavía no se puede decidir: falta el precio de venta.', cambia: 'El precio de venta de un producto parecido en Amazon.' },
+  sinCosto: (tope: string) => ({ frase: `Puede convenir, pero falta el costo: pide cotizaciones de hasta ${tope} MXN por pieza puesta en México.`, cambia: `Una cotización de hasta ${tope} MXN por pieza.` }),
+  arriba: (diferencia: string, tope: string) => ({ frase: `No conviene con la mejor cotización: cuesta ${diferencia} MXN más de lo que puedes pagar.`, cambia: `Una cotización de hasta ${tope} MXN por pieza.` }),
+  riesgo: (lote: string, tope: string) => ({ frase: `Conviene por precio, pero el lote de prueba (${lote} MXN) pasa lo que aceptas perder (${tope} MXN).`, cambia: `Un lote de prueba de hasta ${tope} MXN o un tope de pérdida mayor.` }),
+  conviene: (holgura: string) => ({ frase: `Conviene: la mejor cotización está ${holgura} MXN debajo de lo que puedes pagar.`, cambia: `Que la cotización suba más de ${holgura} MXN por pieza.` }),
+} as const
+
+/** Etiquetas de la ficha de decisión. */
+export const FICHA_ETIQUETAS = {
+  semana: 'Datos de la semana',
+  veredicto: 'Veredicto',
+  cambia: 'Lo cambiaría',
+  ventasMes: 'Ventas al mes de un producto parecido',
+  piezas: 'piezas',
+  lider: 'El que más reseñas tiene',
+  resenas: 'reseñas',
+  precio: 'precio',
+  pocas: (n: number, total: number) => `${n} de los ${total} más vendidos tienen menos de 100 reseñas.`,
+  sinTop: 'Todavía no se ha medido la competencia de esta idea.',
+  conIva: 'Si recuperas el IVA (con IVA acreditable)',
+  sinIva: 'Si no recuperas el IVA',
+  costoMax: 'Puedes pagar hasta, por pieza puesta en México',
+  lote: 'Lote de prueba (3 meses de ventas)',
+  costoLote: 'Lo que arriesgas en ese lote',
+  ganancia: 'Ganancia al mes si se vende igual',
+  tope: 'Lo máximo que aceptas perder',
+  pasaTope: 'Pasa lo que aceptas perder.',
+  noPasaTope: 'Está dentro de lo que aceptas perder.',
+  nada: 'Nada en el filtro: todos los criterios pasan.',
+  renglonPrecio: 'Precio de venta',
+  renglonIngreso: 'Lo que te queda sin IVA (precio ÷ 1.16)',
+  renglonComision: 'Menos comisión de Amazon',
+  renglonFba: 'Menos tarifa de envío de Amazon',
+  renglonPpc: (p: string) => `Menos publicidad (${p} del precio)`,
+  renglonDevoluciones: (p: string) => `Menos devoluciones (${p} del precio)`,
+  renglonMargenPrecio: (p: string) => `Menos tu ganancia (${p} del precio)`,
+  renglonMargenIngreso: (p: string) => `Menos tu ganancia (${p} de lo que te queda sin IVA)`,
+} as const

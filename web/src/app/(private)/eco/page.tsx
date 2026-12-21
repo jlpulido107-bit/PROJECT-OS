@@ -18,6 +18,9 @@ import { ecoTabuladorHabilitado, formatoMxn, POR_CONFIRMAR, type TabuladorVista 
 import { AbrirIdeaPorHash } from '@/components/eco/abrir-idea'
 import { PestanasIdea, type Pestana } from '@/components/eco/pestanas-idea'
 import { Veredicto } from '@/components/eco/veredicto'
+import { FichaDecision } from '@/components/eco/ficha-decision'
+import type { Fichas } from '@/lib/radaros/eco-ficha'
+import { TITULO_FICHA } from '@/lib/radaros/eco-semana-textos'
 import { writeAccess } from '@/components/operations/write-access'
 import {
   ayudaColumna, COLUMNAS_CORRIDAS_ECO, CORRIDAS_EXTRAS, CORRIDAS_VISIBLES, estadoCorrida, etiquetaIdea, formatearInstante, formatearValor, K4_VIGENCIA_DIAS, SIN_DATO,
@@ -234,6 +237,8 @@ interface Compras {
   /** Mensaje si PIPE_PRODUCTOS no se pudo leer; las ideas se muestran sin producto. */
   avisoProductos: string | null
   tabulador: TabuladorVista | null
+  /** Ficha de decisión por idea (ORD-POS-222). */
+  fichas: Fichas
 }
 
 /** Criterio 3: costo máximo contra la mejor cotización, del mismo `comparar` y `mejorCotizacion` que la ficha de Compras. */
@@ -257,7 +262,11 @@ function CostoIdea({ t, tabulador }: { t: Tarjeta | undefined; tabulador: Tabula
 function FilaIdea({ idea, datos, unit, compras }: { idea: IdeaRanking; datos: Ranking; unit: Bloque<UnitEconomics>; compras: Compras }) {
   const t = compras.productos.get(idea.id)
   const semana = idea.campos.AMZ_SEMANA ?? idea.resumen?.ultimaSemana ?? null
+  // ORD-POS-222: la cotización de la ficha es la mejor del tabulador (la misma de «Mejor»); apagado, ninguna.
+  const mejor = compras.tabulador && t ? mejorCotizacion(compras.tabulador.comparar(t.id, t.fila.IDEA_ID ?? null)) : null
+  const ficha = compras.fichas.de(idea.id, mejor?.costo.porSetMxn ?? null)
   const pestanas: Pestana[] = [
+    { id: 'ficha', titulo: TITULO_FICHA, contenido: <FichaDecision f={ficha} cotizacionApagada={!compras.tabulador} /> },
     ...Object.entries(GRUPOS_SCORING).map(([grupo, columnas]) => ({ id: grupo.toLowerCase(), titulo: grupo, contenido: <Pares fila={idea.campos} columnas={columnas} /> })),
     ...(datos.conColumnasTrends ? [{ id: 'macro', titulo: 'Macro (Trends)', contenido: <Pares fila={idea.campos} columnas={GRUPO_MACRO_TRENDS} /> }] : []),
     { id: 'unit', titulo: 'Unit economics', contenido: <UnitDeIdea unit={unit} id={idea.id} /> },
@@ -427,6 +436,7 @@ export default async function EcoPage({ searchParams }: { searchParams: Promise<
       : pipeline.productos.estado === 'columnas-faltantes' ? `PIPE_PRODUCTOS: faltan columnas (${pipeline.productos.faltan.join(', ')}).`
         : pipeline.productos.mensaje,
     tabulador: ecoTabuladorHabilitado() ? v.tabulador : null,
+    fichas: v.fichas,
   }
   const filtro: FiltroRanking = { k4: parseFiltroK4(params.k4), conProducto: params.compras === '1' }
   return (
