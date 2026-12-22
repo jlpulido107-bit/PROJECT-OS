@@ -1,9 +1,11 @@
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { abrirConAncestros } from '@/components/eco/abrir-idea'
+import { Carta } from '@/components/eco/carta'
 import type { EcoResult } from '@/lib/radaros/data'
 import { construirEco, type EcoRaw } from '@/lib/radaros/eco'
-import { CARTA_SIN_NOMBRE, leerCarta, SEMAFORO, tarjetaCarta } from '@/lib/radaros/eco-carta'
+import { CARTA_SIN_NOMBRE, enlaceFicha, leerCarta, PEDIDO_NO_CONVIENE, PEDIDO_SIN_DATO, SEMAFORO, tarjetaCarta } from '@/lib/radaros/eco-carta'
 import { construirFichas, type FichaRaw } from '@/lib/radaros/eco-ficha'
 import { PATRON_CODIGO } from '@/lib/radaros/eco-semana-textos'
 
@@ -37,11 +39,12 @@ const conParametros = (filas: string[][]): FichaRaw => ({
 })
 const CINCO = 'EC-016, EC-018, EC-017, EC-004, EC-005'
 
-async function html(raw: FichaRaw) {
-  const scoring = [['IDEA_ID', 'NOMBRE'], ...['EC-016', 'EC-018', 'EC-017', 'EC-004', 'EC-005'].map((id) => [id, `Idea ${id}`])]
+const EN_SCORING = ['EC-016', 'EC-018', 'EC-017', 'EC-004', 'EC-005']
+async function html(raw: FichaRaw, params: Record<string, string> = {}, enScoring = EN_SCORING) {
+  const scoring = [['IDEA_ID', 'NOMBRE'], ...enScoring.map((id) => [id, `Idea ${id}`])]
   const vista = construirEco({ ...raw, SCORING: scoring } as EcoRaw, NOW)
   estado.result = { estado: 'ok', vista, fetchedAt: NOW } satisfies EcoResult
-  return renderToStaticMarkup(await EcoPage({ searchParams: Promise.resolve({}) }))
+  return renderToStaticMarkup(await EcoPage({ searchParams: Promise.resolve(params) }))
 }
 /** Solo el HTML de la sección «La carta». */
 const seccionCarta = (h: string) => h.slice(h.indexOf('id="carta"'), h.indexOf('id="detalles-motor"'))
@@ -86,7 +89,10 @@ describe('criterio 3: tarjeta con los valores de la ficha', () => {
     const t = tarjetaCarta(id, carta.nombre(id), f)
     expect(t.precio).toBe(f.precio)
     expect(t.costoMax).toBe(f.pagar.sinIva?.costoMax ?? null) // IVA_ACREDITABLE NO: decide el escenario sin IVA
-    expect(t.pedido).toEqual({ piezas: f.riesgo.recomendadas, lote: f.riesgo.lote, costoLote: f.riesgo.costoLote, comoMaximo: f.riesgo.costoLote !== null && cot === null })
+    const aviso = { kill: PEDIDO_NO_CONVIENE, arriba: PEDIDO_NO_CONVIENE, sinDictamen: PEDIDO_SIN_DATO, sinPrecio: PEDIDO_SIN_DATO }[f.veredicto.clase as string] ?? null
+    expect(t.pedido).toEqual(aviso
+      ? { piezas: null, lote: null, costoLote: null, comoMaximo: false, aviso } // ORD-POS-225
+      : { piezas: f.riesgo.recomendadas, lote: f.riesgo.lote, costoLote: f.riesgo.costoLote, comoMaximo: f.riesgo.costoLote !== null && cot === null, aviso: null })
     expect(t.semaforo).toBe(SEMAFORO[f.veredicto.clase])
   })
 
@@ -148,5 +154,63 @@ describe('criterios 5 y 6: sin códigos, datos viejos, enlace y «Detalles del m
     const idea = { open: false, parentElement: lista } as unknown as HTMLDetailsElement
     abrirConAncestros(idea)
     expect([idea.open, motor.open]).toEqual([true, true])
+  })
+})
+
+describe('ORD-POS-225: «Primer pedido» según el semáforo y enlace a la ficha seguro', () => {
+  // EC-019: dictamen sin precio y sin AMZ_RESUMEN (sinPrecio).
+  const raw: FichaRaw = { ...conParametros([]), AMZ_DICTAMEN: [...BASE.AMZ_DICTAMEN!, ['EC-019', 'Jarra', '', 'OK', 'OK', 'OK', 'OK', 'OK', 'OK', '', '', 'LISTO_PARA_RFQ', '2026-W50']] }
+  const fichas = construirFichas(raw, NOW)
+  const tarjeta = (id: string, cot: number | null) => tarjetaCarta(id, null, fichas.de(id, cot))
+
+  it.each([
+    ['kill', 'EC-017', null, PEDIDO_NO_CONVIENE],
+    ['arriba', 'EC-016', 500, PEDIDO_NO_CONVIENE],
+    ['sinDictamen', 'EC-005', null, PEDIDO_SIN_DATO],
+    ['sinPrecio', 'EC-019', null, PEDIDO_SIN_DATO],
+  ] as const)('%s: «Primer pedido» dice «%s», sin piezas ni monto', (clase, id, cot, frase) => {
+    const f = fichas.de(id, cot)
+    expect(f.veredicto.clase).toBe(clase)
+    const t = tarjeta(id, cot)
+    expect(t.pedido).toEqual({ piezas: null, lote: null, costoLote: null, comoMaximo: false, aviso: frase })
+    const h = renderToStaticMarkup(createElement(Carta, { tarjetas: [t] }))
+    const pedido = h.slice(h.indexOf('Primer pedido'))
+    expect(pedido).toContain(frase === PEDIDO_NO_CONVIENE ? 'No aplica: no conviene pedir' : 'Sin dato')
+    expect(pedido).not.toMatch(/piezas|MXN|como máximo/)
+  })
+
+  it.each([
+    ['conviene', 50],
+    ['sinCosto', null],
+  ] as const)('%s: sin cambio, con las piezas y el monto de la ficha', (clase, cot) => {
+    const f = fichas.de('EC-016', cot)
+    expect(f.veredicto.clase).toBe(clase)
+    const r = f.riesgo
+    expect(r.recomendadas).not.toBeNull()
+    expect(tarjeta('EC-016', cot).pedido).toEqual({ piezas: r.recomendadas, lote: r.lote, costoLote: r.costoLote, comoMaximo: r.costoLote !== null && cot === null, aviso: null })
+    const h = renderToStaticMarkup(createElement(Carta, { tarjetas: [tarjeta('EC-016', cot)] }))
+    expect(h.slice(h.indexOf('Primer pedido'))).toMatch(/piezas[\s\S]*MXN/)
+  })
+
+  it('enlace: ancla en la página sin filtro; /eco sin parámetros con filtro; ninguno si el ID no está', () => {
+    expect(enlaceFicha('EC-016', { ids: ['EC-016'], filtrado: false })).toBe('#idea-EC-016')
+    expect(enlaceFicha('EC-016', { ids: ['EC-016'], filtrado: true })).toBe('/eco#idea-EC-016')
+    expect(enlaceFicha('EC-016', { ids: ['ec-016'], filtrado: false })).toBe('#idea-ec-016') // el ancla es la del ranking
+    expect(enlaceFicha('EC-005', { ids: ['EC-016'], filtrado: false })).toBeNull()
+    expect(enlaceFicha('EC-016', null)).toBeNull() // sin ranking, no hay ficha
+  })
+
+  it('en la página, con el ranking filtrado, el enlace lleva a /eco#idea-<ID> aunque la idea quede oculta', async () => {
+    const h = seccionCarta(await html(conParametros([['CARTA_IDS', 'EC-016, EC-005']]), { compras: '1' }))
+    expect(h).toContain('href="/eco#idea-EC-016"')
+    expect(h).toContain('href="/eco#idea-EC-005"')
+    expect(h).not.toContain('href="#idea-')
+  })
+
+  it('en la página, un ID que no está en SCORING no tiene enlace', async () => {
+    const h = seccionCarta(await html(conParametros([['CARTA_IDS', 'EC-016, EC-005']]), {}, ['EC-016']))
+    expect(h).toContain('href="#idea-EC-016"')
+    expect(h).not.toContain('idea-EC-005')
+    expect(h.match(/Ver la ficha completa/g)).toHaveLength(1)
   })
 })

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Badge, Section } from '@/components/ui'
 import type { TarjetaCarta } from '@/lib/radaros/eco-carta'
-import { anclaIdea } from '@/lib/radaros/eco-ideas'
 import { FICHA_SIN_DATO } from '@/lib/radaros/eco-semana-textos'
 import { formatoMxn } from '@/lib/radaros/pipeline-tabulador'
 
@@ -16,6 +15,7 @@ const mxn = (v: number | null): ReactNode => (v === null ? sin : <span className
 const n = (v: number) => v.toLocaleString('es-MX')
 
 function Pedido({ p }: { p: TarjetaCarta['pedido'] }) {
+  if (p.aviso) return <span className="muted">{p.aviso}</span>
   if (p.piezas === null) return sin
   const costo = p.costoLote === null ? null : <>{p.comoMaximo ? 'como máximo ' : ''}{mxn(p.costoLote)}</>
   if (p.lote !== null && p.piezas !== p.lote) {
@@ -35,7 +35,7 @@ function Tarjeta({ t }: { t: TarjetaCarta }) {
         <div><dt>Primer pedido</dt><dd><Pedido p={t.pedido} /></dd></div>
       </dl>
       {t.diasViejos !== null ? <p className="small muted">Precios de hace {n(t.diasViejos)} días</p> : null}
-      <p className="small"><a href={`#${anclaIdea(t.id)}`}>Ver la ficha completa</a></p>
+      {t.enlace ? <p className="small"><a href={t.enlace}>Ver la ficha completa</a></p> : null}
     </li>
   )
 }

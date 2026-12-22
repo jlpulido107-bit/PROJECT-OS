@@ -20,7 +20,7 @@ import { PestanasIdea, type Pestana } from '@/components/eco/pestanas-idea'
 import { Veredicto } from '@/components/eco/veredicto'
 import { FichaDecision } from '@/components/eco/ficha-decision'
 import { Carta } from '@/components/eco/carta'
-import { tarjetaCarta } from '@/lib/radaros/eco-carta'
+import { tarjetaCarta, type RankingCarta } from '@/lib/radaros/eco-carta'
 import type { Fichas } from '@/lib/radaros/eco-ficha'
 import { TITULO_FICHA } from '@/lib/radaros/eco-semana-textos'
 import { writeAccess } from '@/components/operations/write-access'
@@ -311,12 +311,16 @@ function FilaIdea({ idea, datos, unit, compras }: { idea: IdeaRanking; datos: Ra
 
 type FiltroRanking = { k4: FiltroK4 | null; conProducto: boolean }
 
+/** Sin columnas de Trends, el filtro K4 no aplica. */
+const filtroEfectivo = (datos: Ranking, filtro: FiltroRanking): FiltroRanking => ({ ...filtro, k4: datos.conColumnasTrends ? filtro.k4 : null })
+const hayFiltro = (f: FiltroRanking) => f.k4 !== null || f.conProducto
+
 function BloqueRanking({ datos, unit, compras, filtro, tendencias }: {
   datos: Ranking; unit: Bloque<UnitEconomics>; compras: Compras; filtro: FiltroRanking; tendencias: Search
 }) {
-  const efectivo: FiltroRanking = { ...filtro, k4: datos.conColumnasTrends ? filtro.k4 : null }
+  const efectivo = filtroEfectivo(datos, filtro)
   const ideas = filtrarIdeas(datos.ideas, efectivo, compras.productos)
-  const filtrando = efectivo.k4 !== null || efectivo.conProducto
+  const filtrando = hayFiltro(efectivo)
   return (
     <>
       {datos.columnaPuntuacion ? (
@@ -464,6 +468,10 @@ export default async function EcoPage({ searchParams }: { searchParams: Promise<
   )
   // ORD-POS-224: con CARTA_IDS, «La carta» va primero y lo demás queda plegado; sin CARTA_IDS, la página de siempre.
   const carta = v.carta
+  // ORD-POS-225: el enlace de cada tarjeta, contra el ranking completo y el mismo filtro que aplica BloqueRanking.
+  const ranking: RankingCarta | null = v.ranking.estado === 'ok'
+    ? { ids: v.ranking.datos.ideas.map((i) => i.id), filtrado: hayFiltro(filtroEfectivo(v.ranking.datos, filtro)) }
+    : null
   return (
     <>
       <h1>RADAROS</h1>
@@ -473,7 +481,7 @@ export default async function EcoPage({ searchParams }: { searchParams: Promise<
       </p>
       {carta ? (
         <>
-          <Carta tarjetas={carta.ids.map((id) => tarjetaCarta(id, carta.nombre(id), fichaDe(id, compras)))} />
+          <Carta tarjetas={carta.ids.map((id) => tarjetaCarta(id, carta.nombre(id), fichaDe(id, compras), ranking))} />
           <details className="section plegable-seccion" id="detalles-motor">
             <summary><h2>Detalles del motor</h2></summary>
             {motor}

@@ -1,4 +1,5 @@
 import type { ClaseVeredicto, Ficha } from './eco-ficha'
+import { anclaIdea } from './eco-ideas'
 import { leerParametros } from './pipeline-tabulador'
 
 /**
@@ -51,22 +52,53 @@ export interface TarjetaCarta {
   precio: number | null
   /** Costo máximo con que decide la ficha: sin IVA si se muestra (el más prudente); si no, con IVA. */
   costoMax: number | null
-  /** Piezas recomendadas y el costo del lote de la ficha; `comoMaximo` si el lote va al costo máximo (sin cotización). */
-  pedido: { piezas: number | null; lote: number | null; costoLote: number | null; comoMaximo: boolean }
+  /**
+   * Piezas recomendadas y el costo del lote de la ficha; `comoMaximo` si el lote va al costo máximo (sin cotización).
+   * ORD-POS-225: con 🔴 o ⚪, `aviso` lleva la frase y no hay piezas ni monto (DEC-ECO-021: nada que se contradiga).
+   */
+  pedido: { piezas: number | null; lote: number | null; costoLote: number | null; comoMaximo: boolean; aviso: string | null }
   semaforo: Semaforo
   /** Días de los datos si la ficha los da por viejos; si no, null. */
   diasViejos: number | null
+  /** Destino de «Ver la ficha completa»; null si la ficha de ese ID no está en el ranking (no hay enlace). */
+  enlace: string | null
 }
 
-export function tarjetaCarta(id: string, nombre: string | null, f: Ficha): TarjetaCarta {
+/** «Primer pedido» con 🔴 «No conviene» (ORD-POS-225, criterio 1). */
+export const PEDIDO_NO_CONVIENE = 'No aplica: no conviene pedir'
+/** «Primer pedido» con ⚪ «Faltan datos» (criterio 2); el mismo «Sin dato» de la ficha. */
+export const PEDIDO_SIN_DATO = 'Sin dato'
+
+/** El ranking completo de la página: sus IDs (como los escribe SCORING) y si hay un filtro que oculta ideas. */
+export interface RankingCarta {
+  ids: readonly string[]
+  filtrado: boolean
+}
+
+/**
+ * ORD-POS-225, criterio 3: el enlace solo existe si la ficha de ese ID está en el ranking completo. Con el ranking
+ * filtrado, lleva a /eco sin parámetros (la ficha podría estar oculta); si no, al ancla en la misma página.
+ */
+export function enlaceFicha(id: string, ranking: RankingCarta | null): string | null {
+  const propio = ranking?.ids.find((r) => r.trim().toUpperCase() === id)
+  if (propio === undefined) return null
+  return `${ranking!.filtrado ? '/eco' : ''}#${anclaIdea(propio)}`
+}
+
+export function tarjetaCarta(id: string, nombre: string | null, f: Ficha, ranking: RankingCarta | null = null): TarjetaCarta {
   const r = f.riesgo
+  const semaforo = SEMAFORO[f.veredicto.clase]
+  const aviso = semaforo.color === '🔴' ? PEDIDO_NO_CONVIENE : semaforo.color === '⚪' ? PEDIDO_SIN_DATO : null
   return {
     id,
     nombre: nombre ?? f.nombre ?? CARTA_SIN_NOMBRE,
     precio: f.precio,
     costoMax: (f.pagar.sinIva ?? f.pagar.conIva)?.costoMax ?? null,
-    pedido: { piezas: r.recomendadas, lote: r.lote, costoLote: r.costoLote, comoMaximo: r.costoLote !== null && !r.conCotizacion },
-    semaforo: SEMAFORO[f.veredicto.clase],
+    pedido: aviso
+      ? { piezas: null, lote: null, costoLote: null, comoMaximo: false, aviso }
+      : { piezas: r.recomendadas, lote: r.lote, costoLote: r.costoLote, comoMaximo: r.costoLote !== null && !r.conCotizacion, aviso: null },
+    semaforo,
     diasViejos: f.vieja ? f.dias : null,
+    enlace: enlaceFicha(id, ranking),
   }
 }
