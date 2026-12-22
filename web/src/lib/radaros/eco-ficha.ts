@@ -32,7 +32,7 @@ export const K3_MIN = 3
 const TOLERANCIA_MXN = 1
 
 const COLUMNAS_DICTAMEN = [
-  'ID', 'PRECIO_MXN', ...CRITERIOS.flatMap((k) => [`${k}_ESTADO`, `${k}_DETALLE`]), 'COSTO_MAX_MXN', 'MOQ_MAX', 'VEREDICTO', 'SEMANA',
+  'ID', 'NOMBRE', 'PRECIO_MXN', ...CRITERIOS.flatMap((k) => [`${k}_ESTADO`, `${k}_DETALLE`]), 'COSTO_MAX_MXN', 'MOQ_MAX', 'VEREDICTO', 'SEMANA',
 ] as const
 const COLUMNAS_RESUMEN = ['SEMANA', 'IDEA_ID', 'ESTADO', 'DEMANDA_VENTAS_MES', 'VENTAS_MES', 'PRECIO_MXN', 'COMISION_MXN', 'COMISION_PCT', 'FBA_MXN'] as const
 const COLUMNAS_NICHO = ['ID', 'SEMANA', 'POSICION', 'TITULO', 'RESENAS', 'PRECIO_MXN'] as const
@@ -50,6 +50,10 @@ export interface Escenario {
 }
 export interface Ficha {
   id: string
+  /** NOMBRE del dictamen más reciente (ORD-POS-224, para «La carta»); null sin dictamen o sin nombre. */
+  nombre: string | null
+  /** Precio de venta con que se hace la cuenta (el del dictamen, o el de AMZ_RESUMEN); null sin precio. */
+  precio: number | null
   semana: string | null
   /** Lunes (UTC, ms) de la semana de los datos; null sin semana. */
   fechaDatos: number | null
@@ -70,7 +74,7 @@ export interface Ficha {
   diferencio: string[]
   /** NOTAS_URL_<ID> de PIPE_PARAMETROS, solo si es https. */
   enlace: string | null
-  veredicto: { frase: string; cambia: string }
+  veredicto: { frase: string; cambia: string; clase: ClaseVeredicto }
   /** Resumen de arriba: cuántas piezas pedir, a qué costo máximo y con cuál tope de IVA; null si no hay qué pedir. */
   resumen: string | null
 }
@@ -240,19 +244,33 @@ export interface EntradaVeredicto {
   piezasDentro?: number | null
 }
 
+/** Regla del veredicto que aplica; el semáforo de «La carta» (ORD-POS-224) sale de aquí, igual que la frase. */
+export type ClaseVeredicto = keyof typeof VEREDICTO_FICHA
+
 /**
  * Reglas fijas, en este orden: sin dictamen; KILL; sin precio o sin costo máximo; sin cotización (falta costo);
  * cotización arriba del tope; lote de prueba sobre el tope de pérdida; cotización abajo del tope (conviene).
  */
-export function veredictoFicha(e: EntradaVeredicto): { frase: string; cambia: string } {
-  if (!e.conDictamen) return VEREDICTO_FICHA.sinDictamen
-  if (codigo(e.veredicto) === 'KILL') return VEREDICTO_FICHA.kill(e.motivoKill ?? TEXTO_FALLA_GENERICO)
-  if (e.precio === null || e.costoMax === null) return VEREDICTO_FICHA.sinPrecio
-  const tope = formatoMxn(e.costoMax)
-  if (e.cotizacion === null) return VEREDICTO_FICHA.sinCosto(tope)
-  if (e.cotizacion > e.costoMax) return VEREDICTO_FICHA.arriba(formatoMxn(e.cotizacion - e.costoMax), tope)
-  if (e.pasaTope && e.costoLote !== null && e.tope !== null) return VEREDICTO_FICHA.riesgo(formatoMxn(e.costoLote), formatoMxn(e.tope), e.piezasDentro ?? null)
-  return VEREDICTO_FICHA.conviene(formatoMxn(e.costoMax - e.cotizacion))
+export function claseVeredicto(e: EntradaVeredicto): ClaseVeredicto {
+  if (!e.conDictamen) return 'sinDictamen'
+  if (codigo(e.veredicto) === 'KILL') return 'kill'
+  if (e.precio === null || e.costoMax === null) return 'sinPrecio'
+  if (e.cotizacion === null) return 'sinCosto'
+  if (e.cotizacion > e.costoMax) return 'arriba'
+  if (e.pasaTope && e.costoLote !== null && e.tope !== null) return 'riesgo'
+  return 'conviene'
+}
+
+export function veredictoFicha(e: EntradaVeredicto): { frase: string; cambia: string; clase: ClaseVeredicto } {
+  const clase = claseVeredicto(e)
+  const con = (v: { frase: string; cambia: string }) => ({ ...v, clase })
+  if (clase === 'sinDictamen' || clase === 'sinPrecio') return con(VEREDICTO_FICHA[clase])
+  if (clase === 'kill') return con(VEREDICTO_FICHA.kill(e.motivoKill ?? TEXTO_FALLA_GENERICO))
+  const tope = formatoMxn(e.costoMax!)
+  if (clase === 'sinCosto') return con(VEREDICTO_FICHA.sinCosto(tope))
+  if (clase === 'arriba') return con(VEREDICTO_FICHA.arriba(formatoMxn(e.cotizacion! - e.costoMax!), tope))
+  if (clase === 'riesgo') return con(VEREDICTO_FICHA.riesgo(formatoMxn(e.costoLote!), formatoMxn(e.tope!), e.piezasDentro ?? null))
+  return con(VEREDICTO_FICHA.conviene(formatoMxn(e.costoMax! - e.cotizacion!)))
 }
 
 /** Criterios que fallan o faltan, en palabras; K1 en aviso se dice; K3 va en «¿Cómo me diferencio?». */
@@ -340,7 +358,7 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
     const k4 = codigo(d?.K4_ESTADO)
     const decide = d !== undefined && codigo(d.VEREDICTO) !== 'KILL' && precio !== null
     return {
-      id, semana, fechaDatos: lunes, dias, vieja: dias !== null && dias > DIAS_VIGENCIA,
+      id, nombre: d?.NOMBRE ?? null, precio, semana, fechaDatos: lunes, dias, vieja: dias !== null && dias > DIAS_VIGENCIA,
       vende: { ventasMes, estabilidad: k4 ? (TEXTO_ESTABILIDAD[k4] ?? null) : null },
       compite: competencia(nicho.filter((f) => f.ID === id)),
       pagar: { conIva: iva.conIva ? cuenta.conIva : null, sinIva: iva.sinIva ? cuenta.sinIva : null, cuadra: cuenta.cuadra, porcentajes },

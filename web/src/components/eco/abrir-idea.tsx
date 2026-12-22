@@ -21,12 +21,17 @@ export function detallesDelHash(hash: string, doc: Pick<Document, 'getElementByI
   return el && el.tagName === 'DETAILS' ? (el as HTMLDetailsElement) : null
 }
 
+/** Abre la idea y los `<details>` que la contienen, como «Detalles del motor» de ORD-POS-224; si no, no se vería. */
+export function abrirConAncestros(d: HTMLDetailsElement) {
+  for (let el: HTMLDetailsElement | null = d; el; el = el.parentElement?.closest('details') ?? null) el.open = true
+}
+
 export function AbrirIdeaPorHash() {
   useEffect(() => {
     const abrir = () => {
       const d = detallesDelHash(window.location.hash, document)
-      if (d && !d.open) {
-        d.open = true
+      if (d) {
+        abrirConAncestros(d)
         d.scrollIntoView({ block: 'start' })
       }
     }
