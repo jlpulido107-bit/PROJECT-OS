@@ -6,6 +6,7 @@ import { construirPipeline, PIPE_TABS, type PipelineVista, type PipeTab } from '
 import { construirTabulador, type TabuladorVista } from './pipeline-tabulador'
 import type { BandejaVista } from './pipeline-bandeja-gemini'
 import { construirSemana, SEMANA_TABS, type SemanaTab, type SemanaVista } from './eco-semana'
+import { leerCarta, type Carta } from './eco-carta'
 import { construirFichas, FICHA_TABS, type FichaTab, type Fichas } from './eco-ficha'
 import { leerTabla, mapear, type Bloque, type Fila } from './tabla'
 
@@ -303,6 +304,8 @@ export interface EcoVista {
   semana: SemanaVista
   /** «Ficha de decisión» por idea (ORD-POS-222): solo lectura, calculada en cada carga de lo que ya se leyó. */
   fichas: Fichas
+  /** «La carta» (ORD-POS-224): CARTA_IDS y NOMBRE_<ID> de PIPE_PARAMETROS, ya leída; null sin CARTA_IDS (inerte). */
+  carta: Carta | null
 }
 
 /** Cada bloque resuelve su propio estado (diseño §4): un bloque con problema no impide pintar los demás. */
@@ -320,5 +323,6 @@ export function construirEco(raw: EcoRaw, now: number, bandejaGemini: BandejaVis
     bandejaGemini,
     semana: construirSemana(raw, raw.PIPE_PRODUCTOS, now),
     fichas: construirFichas(raw, now),
+    carta: leerCarta(raw.PIPE_PARAMETROS),
   }
 }

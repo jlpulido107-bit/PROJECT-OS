@@ -428,3 +428,18 @@ tbody th { font-weight: 500; }
 @media (max-width: 480px) {
   .ficha-cuenta th, .ficha-cuenta td { padding-left: 6px; padding-right: 6px; }
 }
+
+/* ORD-POS-224: «La carta» de /eco. Una columna en el teléfono (375 px), montos sin partir y nada que desborde. */
+.carta-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.carta-tarjeta { min-width: 0; overflow-wrap: anywhere; }
+.carta-tarjeta h3 { margin: 0 0 0.5rem; font-size: 1.15rem; line-height: 1.3; }
+.carta-semaforo { margin: 0 0 0.75rem; }
+.carta-semaforo .badge { white-space: normal; }
+.carta-numeros { display: grid; gap: 0.5rem; margin: 0 0 0.75rem; }
+.carta-numeros dt { color: var(--muted); font-size: 0.9rem; }
+.carta-numeros dd { margin: 0; font-size: 1.1rem; }
+.carta-tarjeta .monto { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.carta-tarjeta p:last-child { margin-bottom: 0; }
+@media (max-width: 480px) {
+  .carta-lista { grid-template-columns: minmax(0, 1fr); }
+}

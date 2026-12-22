@@ -19,6 +19,8 @@ import { AbrirIdeaPorHash } from '@/components/eco/abrir-idea'
 import { PestanasIdea, type Pestana } from '@/components/eco/pestanas-idea'
 import { Veredicto } from '@/components/eco/veredicto'
 import { FichaDecision } from '@/components/eco/ficha-decision'
+import { Carta } from '@/components/eco/carta'
+import { tarjetaCarta } from '@/lib/radaros/eco-carta'
 import type { Fichas } from '@/lib/radaros/eco-ficha'
 import { TITULO_FICHA } from '@/lib/radaros/eco-semana-textos'
 import { writeAccess } from '@/components/operations/write-access'
@@ -241,6 +243,13 @@ interface Compras {
   fichas: Fichas
 }
 
+/** Ficha de una idea con la mejor cotización del tabulador (la misma de «Mejor»); apagado o sin producto, ninguna. */
+function fichaDe(id: string, compras: Compras) {
+  const t = compras.productos.get(id)
+  const mejor = compras.tabulador && t ? mejorCotizacion(compras.tabulador.comparar(t.id, t.fila.IDEA_ID ?? null)) : null
+  return compras.fichas.de(id, mejor?.costo.porSetMxn ?? null)
+}
+
 /** Criterio 3: costo máximo contra la mejor cotización, del mismo `comparar` y `mejorCotizacion` que la ficha de Compras. */
 function CostoIdea({ t, tabulador }: { t: Tarjeta | undefined; tabulador: TabuladorVista | null }) {
   if (!tabulador) return <span className="muted" title="ECO_TABULADOR apagada: la enciende el propietario.">Tabulador apagado</span>
@@ -263,8 +272,7 @@ function FilaIdea({ idea, datos, unit, compras }: { idea: IdeaRanking; datos: Ra
   const t = compras.productos.get(idea.id)
   const semana = idea.campos.AMZ_SEMANA ?? idea.resumen?.ultimaSemana ?? null
   // ORD-POS-222: la cotización de la ficha es la mejor del tabulador (la misma de «Mejor»); apagado, ninguna.
-  const mejor = compras.tabulador && t ? mejorCotizacion(compras.tabulador.comparar(t.id, t.fila.IDEA_ID ?? null)) : null
-  const ficha = compras.fichas.de(idea.id, mejor?.costo.porSetMxn ?? null)
+  const ficha = fichaDe(idea.id, compras)
   const pestanas: Pestana[] = [
     { id: 'ficha', titulo: TITULO_FICHA, contenido: <FichaDecision f={ficha} cotizacionApagada={!compras.tabulador} /> },
     ...Object.entries(GRUPOS_SCORING).map(([grupo, columnas]) => ({ id: grupo.toLowerCase(), titulo: grupo, contenido: <Pares fila={idea.campos} columnas={columnas} /> })),
@@ -439,13 +447,8 @@ export default async function EcoPage({ searchParams }: { searchParams: Promise<
     fichas: v.fichas,
   }
   const filtro: FiltroRanking = { k4: parseFiltroK4(params.k4), conProducto: params.compras === '1' }
-  return (
+  const motor = (
     <>
-      <h1>RADAROS</h1>
-      <p className="muted small">
-        Solo lectura de la hoja de RADAROS, leída {formatInstant(result.fetchedAt)} (hora Mérida). Esta página no escribe,
-        no llama a Keepa ni a SP-API y no calcula puntuaciones: muestra lo que el motor dejó en la hoja.
-      </p>
       <Section title="Estado del motor" id="motor"><EstadoBloque bloque={v.corridas}>{(d) => <LineaMotor datos={d} />}</EstadoBloque></Section>
       <Section title="Ranking de ideas" id="ranking"><EstadoBloque bloque={v.ranking}>{(d) => <BloqueRanking datos={d} unit={v.unitEconomics} compras={compras} filtro={filtro} tendencias={params} />}</EstadoBloque></Section>
       <Section title="Unit economics" id="unit-economics"><EstadoBloque bloque={v.unitEconomics}>{(d) => <BloqueUnit datos={d} />}</EstadoBloque></Section>
@@ -457,6 +460,26 @@ export default async function EcoPage({ searchParams }: { searchParams: Promise<
         <EstadoBloque bloque={v.tendencias}>{(d) => <BloqueTendencias datos={d} filtro={params} />}</EstadoBloque>
       </details>
       {v.corridas.estado === 'ok' && v.corridas.datos.recientes.length ? <BloqueCorridas datos={v.corridas.datos} /> : null}
+    </>
+  )
+  // ORD-POS-224: con CARTA_IDS, «La carta» va primero y lo demás queda plegado; sin CARTA_IDS, la página de siempre.
+  const carta = v.carta
+  return (
+    <>
+      <h1>RADAROS</h1>
+      <p className="muted small">
+        Solo lectura de la hoja de RADAROS, leída {formatInstant(result.fetchedAt)} (hora Mérida). Esta página no escribe,
+        no llama a Keepa ni a SP-API y no calcula puntuaciones: muestra lo que el motor dejó en la hoja.
+      </p>
+      {carta ? (
+        <>
+          <Carta tarjetas={carta.ids.map((id) => tarjetaCarta(id, carta.nombre(id), fichaDe(id, compras)))} />
+          <details className="section plegable-seccion" id="detalles-motor">
+            <summary><h2>Detalles del motor</h2></summary>
+            {motor}
+          </details>
+        </>
+      ) : motor}
     </>
   )
 }
