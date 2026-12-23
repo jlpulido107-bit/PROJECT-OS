@@ -163,6 +163,8 @@ describe('preflight de aceptación offline', () => {
     expect([0, 3], r.stdout).toContain(r.status)
     expect(r.stdout).not.toMatch(/^FALLO/m)
     expect(r.stdout).toContain('no es la configuración real de GCP')
+    // ORD-POS-226: la plantilla real trae el maxScale de servicio igual al de revisión.
+    expect(r.stdout).toMatch(/^OK +P2 .*maxScale de servicio igual al de revisión/m)
   })
 
   it('sin git, P14 queda NO_VERIFICADO y el código de salida es 3: NO_VERIFICADO nunca cuenta como OK', () => {
@@ -464,7 +466,10 @@ describe('preflight de aceptación offline', () => {
 
   it.each([
     ['maxScale de revisión 3', 'P1', (t: string) => t.replace("autoscaling.knative.dev/maxScale: '1'", "autoscaling.knative.dev/maxScale: '3'")],
-    ['maxScale de servicio en la plantilla', 'P2', (t: string) => t.replace('run.googleapis.com/ingress: all', "run.googleapis.com/ingress: all\n    run.googleapis.com/maxScale: '3'")],
+    ['maxScale de servicio repetido en la plantilla', 'P2', (t: string) => t.replace('run.googleapis.com/ingress: all', "run.googleapis.com/ingress: all\n    run.googleapis.com/maxScale: '3'")],
+    // ORD-POS-226: el de servicio debe existir e igualar al de revisión.
+    ['maxScale de servicio distinto del de revisión', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'", "    run.googleapis.com/maxScale: '20'")],
+    ['sin maxScale de servicio', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'\n", '')],
     ['variable de escritura', 'P3', (t: string) => t.replace('- name: SHEETS_CREDENTIALS', "- name: PROJECT_OS_WRITE_MODE\n              value: mock\n            - name: SHEETS_CREDENTIALS")],
     ['secreto en latest', 'P4', (t: string) => t.replace("key: '${SECRET_VERSION_NEXTAUTH}'", "key: 'latest'")],
     ['sin ADC', 'P5', (t: string) => t.replace('value: adc', 'value: service-account-key')],

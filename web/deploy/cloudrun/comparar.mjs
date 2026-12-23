@@ -86,10 +86,12 @@ const DEL_SISTEMA = [
   /^metadata\.labels\.run\.googleapis\.com\/satisfiesPzs$/,
   /^spec\.template\.spec\.containers\[0\]\.name$/,
 ]
-// ORD-POS-171: el tope de instancias del SERVICIO (`gcloud run services update --max`, remediación V1.6) vive en una
-// anotación de servicio que la plantilla no trae a propósito (preflight P2) y que `replace` conserva; el tope de la
-// REVISIÓN es la anotación de la plantilla. Que la activa tenga el de servicio no es un cambio solo si vale lo mismo que
-// el de revisión del YAML (hoy 1): con otro valor el tope efectivo es ambiguo y detiene. Si el YAML la trae, se compara normal.
+// ORD-POS-171 y ORD-POS-226: el tope de instancias del SERVICIO vive en una anotación de servicio. Desde ORD-POS-226 la
+// plantilla la trae igual al tope de la REVISIÓN (preflight P2), porque `replace` no la conserva si el YAML no la trae y
+// cada despliegue la dejaba en 20. Si el YAML la trae, se compara normal, con UNA excepción: si el YAML la fija en 1,
+// igual a su tope de revisión, el valor de la activa no cuenta (el despliegue baja el de servicio al de revisión). Con
+// otro valor en el YAML, o con el de revisión distinto de 1, cualquier diferencia detiene. Si el YAML no la trae
+// (plantilla anterior), la de la activa no es sobrante solo si vale lo mismo que el de revisión del YAML.
 const MAX_SERVICIO = 'metadata.annotations.run.googleapis.com/maxScale'
 const esMapa = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const conNombre = (lista) => lista.every((e) => esMapa(e) && typeof e.name === 'string' && /^[A-Za-z0-9_.-]+$/.test(e.name))
@@ -115,6 +117,8 @@ export function diferencias(nuevo, activa) {
   }
   function comparar(a, b, ruta) {
     if (PERMITIDO.has(ruta)) return
+    // ORD-POS-226: el YAML baja el tope de servicio de la activa (p. ej. 20) al de revisión, solo si los dos valen 1.
+    if (ruta === MAX_SERVICIO && a === '1' && maxRevision === '1' && ['string', 'number'].includes(typeof b)) return
     if (esMapa(a)) {
       if (!esMapa(b)) return void salida.add(nombre(ruta))
       for (const [k, v] of Object.entries(a)) comparar(v, b[k], ruta ? `${ruta}.${k}` : k)

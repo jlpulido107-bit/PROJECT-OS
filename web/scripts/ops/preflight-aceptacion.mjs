@@ -134,8 +134,11 @@ export function preflightAceptacion(ROOT) {
     if (malos.length) fallo('P1', `plantilla: valores inesperados en ${malos.join(', ')}`)
     else ok('P1', 'plantilla: minScale 0, maxScale 1 de revisión, CPU por solicitud, ingress all')
 
-    if (/run\.googleapis\.com\/maxScale/.test(plantilla)) fallo('P2', 'plantilla: define un maxScale de SERVICIO; revisar D-1 antes de desplegar')
-    else ok('P2', 'plantilla: sin maxScale de servicio (el real de producción se lee con plan-inspeccion, A7)')
+    // ORD-POS-226 (D-1 resuelto): la plantilla fija el maxScale de SERVICIO igual al de revisión, una sola vez.
+    const deServicio = [...plantilla.matchAll(/^\s*run\.googleapis\.com\/maxScale:\s*'?([^'\n]*)'?\s*$/gm)].map((m) => m[1])
+    if (deServicio.length !== 1) fallo('P2', deServicio.length ? 'plantilla: maxScale de SERVICIO repetido' : 'plantilla: falta el maxScale de SERVICIO (debe ser igual al de revisión, ORD-POS-226)')
+    else if (deServicio[0] !== valor('autoscaling.knative.dev/maxScale')) fallo('P2', 'plantilla: el maxScale de SERVICIO difiere del de revisión; revisar D-1 antes de desplegar')
+    else ok('P2', 'plantilla: maxScale de servicio igual al de revisión (el real de producción se lee con plan-inspeccion, A7)')
 
     const escritura = PRODUCCION.variablesEscritura.filter((v) => plantilla.includes(v))
     if (escritura.length) fallo('P3', `plantilla: define variables de escritura (${escritura.join(', ')})`)
