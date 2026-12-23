@@ -158,6 +158,25 @@ Si el 403 sigue con el permiso ya listado, compara `WIF_PROVIDER` y `WIF_SERVICE
 y revisa que el disparo fue desde `main` y pasó por el environment `produccion`: la identidad solo vale con las tres
 cosas (paso 2).
 
+### DETENTE por `metadata.annotations.run.googleapis.com/maxScale` (resuelto en ORD-POS-226)
+
+En las ejecuciones 50899584076 y 51191082071 el botón se detuvo en `comparar.mjs` con «DETENTE: --solo-imagen solo
+admite […] la imagen y DEPLOY_COMMIT_SHA; no se aplicó nada. Sobran:
+metadata.annotations.run.googleapis.com/maxScale». El servicio tenía el máximo de instancias en 20 y la revisión en 1:
+`replace` no conservaba el máximo de servicio porque la plantilla no lo traía, y cada despliegue lo dejaba en 20.
+Hasta entonces había que correr antes `remediacion-v1-6.sh alinear-max-servicio`.
+
+**Desde ORD-POS-226 ya no hace falta alinear-max-servicio:** la plantilla fija el máximo de servicio en 1, igual al de
+revisión (preflight P2 falla si difieren o si falta), `replace` lo aplica en cada despliegue y `comparar.mjs` acepta
+que la activa traiga otro valor solo en ese caso. Para verificarlo después de desplegar, en Cloud Shell:
+
+```bash
+gcloud run services describe project-os-dashboard --region northamerica-south1 --project project-os-511102 \
+  --format='value(metadata.annotations."run.googleapis.com/maxScale",spec.template.metadata.annotations."autoscaling.knative.dev/maxScale")'
+```
+
+Debe salir `1 1` (servicio y revisión). Si sale otra cosa, no corras nada más y avísalo: es un hallazgo nuevo.
+
 ## Qué no hace
 
 - No lo copia, dispara ni aprueba ningún agente; ningún agente ejecuta `wif-despliegue.sh --apply` ni cambia
@@ -165,5 +184,5 @@ cosas (paso 2).
 - No crea claves de cuenta de servicio ni usa `secrets`.
 - No cambia variables del servicio: `--solo-imagen` se detiene si hay algo más que la imagen y `DEPLOY_COMMIT_SHA`.
   No cuentan como cambio (ORD-POS-171, lista cerrada en [`comparar.mjs`](../web/deploy/cloudrun/comparar.mjs)): la
-  etiqueta de servicio `run.googleapis.com/satisfiesPzs`, que pone Google, y el `maxScale` de servicio cuando vale lo
-  mismo que el de revisión de la plantilla (1). Con otro valor, se detiene.
+  etiqueta de servicio `run.googleapis.com/satisfiesPzs`, que pone Google, y el `maxScale` de servicio de la activa
+  cuando la plantilla lo baja a 1, igual al de revisión (ORD-POS-226). Cualquier otro cambio de escala se detiene.

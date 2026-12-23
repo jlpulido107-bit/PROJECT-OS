@@ -594,7 +594,8 @@ describe('deploy.sh', () => {
           metadata: {
             name: 'project-os-dashboard', namespace: '123456789', selfLink: '/apis/x', uid: 'u-1', resourceVersion: 'AAA', generation: 47,
             creationTimestamp: '2026-10-01T00:00:00Z', labels: { app: 'project-os', component: 'dashboard', 'cloud.googleapis.com/location': 'northamerica-south1' },
-            annotations: { 'run.googleapis.com/ingress': 'all', 'run.googleapis.com/ingress-status': 'all', 'run.googleapis.com/operation-id': 'op-1',
+            // ORD-POS-226: el tope de servicio en 20, como lo dejaba cada despliegue (ejecuciones 50899584076 y 51191082071).
+            annotations: { 'run.googleapis.com/ingress': 'all', 'run.googleapis.com/maxScale': '20', 'run.googleapis.com/ingress-status': 'all', 'run.googleapis.com/operation-id': 'op-1',
               'run.googleapis.com/urls': '["https://dash.example.com"]', 'run.googleapis.com/client-name': 'gcloud', 'run.googleapis.com/client-version': '500.0.0',
               'serving.knative.dev/creator': 'CORREO-QUE-NO-SE-IMPRIME', 'serving.knative.dev/lastModifier': 'CORREO-QUE-NO-SE-IMPRIME' },
           },
@@ -770,16 +771,24 @@ describe('deploy.sh', () => {
           sinValores(ok.out)
         })
 
-        it('un maxScale distinto de verdad sigue deteniendo, de servicio o de revisión', () => {
+        it('ORD-POS-226: con el de servicio de la activa en 20, 3 o 1, el YAML lo baja a 1 y el botón pasa y aplica', () => {
+          for (const valor of ['20', 20, '3', '1']) {
+            const raw = real((_env, s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = valor })
+            const ok = run(args, { raw, env: solo, input: 'desplegar\n' })
+            expect(ok.out, String(valor)).not.toContain('DETENTE')
+            expect(ok.code).toBe(0)
+            expect(ok.calls).toContain('services replace')
+          }
+        })
+
+        it('un maxScale de revisión distinto, o el de servicio ausente en la activa, sigue deteniendo', () => {
           const SERVICIO = 'metadata.annotations.run.googleapis.com/maxScale'
           const REVISION = 'spec.template.metadata.annotations.autoscaling.knative.dev/maxScale'
           // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON de gcloud, sin tipo propio
           const casos: Array<[(s: any) => void, string[]]> = [
-            [(s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = '3' }, [SERVICIO]],
-            [(s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = 3 }, [SERVICIO]],
-            [(s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = '' }, [SERVICIO]],
+            [(s) => { delete s.metadata.annotations['run.googleapis.com/maxScale'] }, [SERVICIO]],
             [(s) => { s.spec.template.metadata.annotations['autoscaling.knative.dev/maxScale'] = '3' }, [REVISION]],
-            [(s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = '3'; s.spec.template.metadata.annotations['autoscaling.knative.dev/maxScale'] = '3' }, [SERVICIO, REVISION]],
+            [(s) => { s.metadata.annotations['run.googleapis.com/maxScale'] = '3'; s.spec.template.metadata.annotations['autoscaling.knative.dev/maxScale'] = '3' }, [REVISION]],
           ]
           for (const [cambiar, campos] of casos) {
             for (const extra of [[], ['--dry-run']]) {

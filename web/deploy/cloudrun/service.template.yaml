@@ -16,6 +16,10 @@ metadata:
     # Entrada HTTPS alcanzable por el navegador (necesaria para Google OAuth). Los datos siguen
     # protegidos por la sesión de NextAuth + AUTH_ALLOWED_EMAILS en cada página y API.
     run.googleapis.com/ingress: all
+    # ORD-POS-226 (D-1 resuelto): tope de instancias del SERVICIO, igual al de la revisión (abajo). `replace` no
+    # conserva este tope si el YAML no lo trae, y cada despliegue lo dejaba en 20; la reserva supone una sola
+    # instancia (docs/migracion-supervision.md). Los dos valen 1; preflight P2 falla si difieren o si falta.
+    run.googleapis.com/maxScale: '1'
 spec:
   template:
     metadata:

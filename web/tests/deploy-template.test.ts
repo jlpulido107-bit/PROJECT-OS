@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { leerYaml } from '../deploy/cloudrun/comparar.mjs'
 import { render } from '../deploy/cloudrun/render.mjs'
 
 /** Revisión estática (dry-run) de los artefactos de despliegue: nada se aplica a Google Cloud. */
@@ -130,6 +131,12 @@ describe('renderizado de la plantilla (sin contactar Google Cloud)', () => {
     SECRET_VERSION_OAUTH: '2',
     SECRET_VERSION_ALLOWLIST: '1',
   }
+
+  it('ORD-POS-226: el render trae el maxScale de servicio y el de revisión, los dos en 1', () => {
+    const doc = leerYaml(render(template, VARS)) as { metadata: { annotations: Record<string, string> }; spec: { template: { metadata: { annotations: Record<string, string> } } } }
+    expect(doc.metadata.annotations['run.googleapis.com/maxScale']).toBe('1')
+    expect(doc.spec.template.metadata.annotations['autoscaling.knative.dev/maxScale']).toBe('1')
+  })
 
   it('sustituye todas las variables', () => {
     const out = render(template, VARS)
