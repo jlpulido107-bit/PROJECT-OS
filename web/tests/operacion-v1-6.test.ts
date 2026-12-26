@@ -470,6 +470,11 @@ describe('preflight de aceptación offline', () => {
     // ORD-POS-226: el de servicio debe existir e igualar al de revisión.
     ['maxScale de servicio distinto del de revisión', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'", "    run.googleapis.com/maxScale: '20'")],
     ['sin maxScale de servicio', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'\n", '')],
+    // ORD-POS-227 (H3): P2 mira el nivel. La anotación movida a spec.template, sola, ya no cuenta como la de servicio.
+    ['maxScale de servicio movido a spec.template', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'\n", '')
+      .replace("        autoscaling.knative.dev/maxScale: '1'\n", "        autoscaling.knative.dev/maxScale: '1'\n        run.googleapis.com/maxScale: '1'\n")],
+    ['maxScale de servicio igual a otro valor que el de revisión, sin comillas', 'P2', (t: string) => t.replace("    run.googleapis.com/maxScale: '1'", '    run.googleapis.com/maxScale: 2')],
+    ['maxScale de revisión ausente', 'P2', (t: string) => t.replace("        autoscaling.knative.dev/maxScale: '1'\n", '')],
     ['variable de escritura', 'P3', (t: string) => t.replace('- name: SHEETS_CREDENTIALS', "- name: PROJECT_OS_WRITE_MODE\n              value: mock\n            - name: SHEETS_CREDENTIALS")],
     ['secreto en latest', 'P4', (t: string) => t.replace("key: '${SECRET_VERSION_NEXTAUTH}'", "key: 'latest'")],
     ['sin ADC', 'P5', (t: string) => t.replace('value: adc', 'value: service-account-key')],
@@ -477,6 +482,12 @@ describe('preflight de aceptación offline', () => {
     const { status, por } = estados(fixtureRoot((r) => edit(r, 'web/deploy/cloudrun/service.template.yaml', fn)))
     expect(por[id]).toBe('FALLO')
     expect(status).toBe(1)
+  })
+
+  it('ORD-POS-227 (H3): P2 da OK con el de servicio en metadata.annotations igual al de revisión, aunque cambie el formato', () => {
+    const conTexto = (fn: (t: string) => string) => estados(fixtureRoot((r) => edit(r, 'web/deploy/cloudrun/service.template.yaml', fn))).por.P2
+    expect(conTexto((t) => t)).toBe('OK')
+    expect(conTexto((t) => t.replace("    run.googleapis.com/maxScale: '1'", '    run.googleapis.com/maxScale: "1"'))).toBe('OK')
   })
 
   it('política de limpieza sin la regla de producción → FALLO', () => {

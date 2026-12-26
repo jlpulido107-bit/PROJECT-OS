@@ -87,12 +87,17 @@ const DEL_SISTEMA = [
   /^spec\.template\.spec\.containers\[0\]\.name$/,
 ]
 // ORD-POS-171 y ORD-POS-226: el tope de instancias del SERVICIO vive en una anotación de servicio. Desde ORD-POS-226 la
-// plantilla la trae igual al tope de la REVISIÓN (preflight P2), porque `replace` no la conserva si el YAML no la trae y
-// cada despliegue la dejaba en 20. Si el YAML la trae, se compara normal, con UNA excepción: si el YAML la fija en 1,
-// igual a su tope de revisión, el valor de la activa no cuenta (el despliegue baja el de servicio al de revisión). Con
-// otro valor en el YAML, o con el de revisión distinto de 1, cualquier diferencia detiene. Si el YAML no la trae
-// (plantilla anterior), la de la activa no es sobrante solo si vale lo mismo que el de revisión del YAML.
+// plantilla la trae igual al tope de la REVISIÓN (preflight P2). Observado: tras cada despliegue el servicio quedaba en
+// 20 (ejecuciones 50899584076 y 51191082071). Hipótesis (ORD-POS-227): `replace` no conserva la anotación si el YAML no
+// la trae; se confirma con la consulta de gcloud de docs/despliegue-boton.md después de dos despliegues seguidos.
+// Si el YAML la trae, se compara normal, con UNA excepción: si el YAML la fija en 1, igual a su tope de revisión, y la
+// activa trae un entero mayor que 1 (texto o número), esa diferencia no cuenta (el despliegue baja el de servicio al de
+// revisión). Cualquier otro valor de la activa ('0', '', '-1', 'abc', true, null…) se compara normal y detiene si no
+// vale 1. Con otro valor en el YAML, o con el de revisión distinto de 1, cualquier diferencia detiene. Si el YAML no la
+// trae (plantilla anterior), la de la activa no es sobrante solo si vale lo mismo que el de revisión del YAML.
 const MAX_SERVICIO = 'metadata.annotations.run.googleapis.com/maxScale'
+/** Un entero mayor que 1, como texto sin signo ni ceros a la izquierda o como número (ORD-POS-227, H1). */
+const mayorQueUno = (v) => (typeof v === 'string' ? /^[1-9][0-9]*$/.test(v) && v !== '1' : Number.isInteger(v) && v > 1)
 const esMapa = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const conNombre = (lista) => lista.every((e) => esMapa(e) && typeof e.name === 'string' && /^[A-Za-z0-9_.-]+$/.test(e.name))
 const sinRepetir = (lista) => new Set(lista.map((e) => e.name)).size === lista.length
@@ -117,8 +122,9 @@ export function diferencias(nuevo, activa) {
   }
   function comparar(a, b, ruta) {
     if (PERMITIDO.has(ruta)) return
-    // ORD-POS-226: el YAML baja el tope de servicio de la activa (p. ej. 20) al de revisión, solo si los dos valen 1.
-    if (ruta === MAX_SERVICIO && a === '1' && maxRevision === '1' && ['string', 'number'].includes(typeof b)) return
+    // ORD-POS-226 y 227: el YAML baja el tope de servicio de la activa (p. ej. 20) al de revisión, solo si los dos valen 1
+    // y la activa trae un entero mayor que 1.
+    if (ruta === MAX_SERVICIO && a === '1' && maxRevision === '1' && mayorQueUno(b)) return
     if (esMapa(a)) {
       if (!esMapa(b)) return void salida.add(nombre(ruta))
       for (const [k, v] of Object.entries(a)) comparar(v, b[k], ruta ? `${ruta}.${k}` : k)

@@ -162,13 +162,20 @@ cosas (paso 2).
 
 En las ejecuciones 50899584076 y 51191082071 el botón se detuvo en `comparar.mjs` con «DETENTE: --solo-imagen solo
 admite […] la imagen y DEPLOY_COMMIT_SHA; no se aplicó nada. Sobran:
-metadata.annotations.run.googleapis.com/maxScale». El servicio tenía el máximo de instancias en 20 y la revisión en 1:
-`replace` no conservaba el máximo de servicio porque la plantilla no lo traía, y cada despliegue lo dejaba en 20.
-Hasta entonces había que correr antes `remediacion-v1-6.sh alinear-max-servicio`.
+metadata.annotations.run.googleapis.com/maxScale». Hasta entonces había que correr antes
+`remediacion-v1-6.sh alinear-max-servicio`.
 
-**Desde ORD-POS-226 ya no hace falta alinear-max-servicio:** la plantilla fija el máximo de servicio en 1, igual al de
-revisión (preflight P2 falla si difieren o si falta), `replace` lo aplica en cada despliegue y `comparar.mjs` acepta
-que la activa traiga otro valor solo en ese caso. Para verificarlo después de desplegar, en Cloud Shell:
+- **Observado:** tras cada despliegue el servicio quedaba con el máximo de instancias en 20 y la revisión en 1
+  (ejecuciones 50899584076 y 51191082071).
+- **Hipótesis (sin confirmar):** `replace` no conserva la anotación de servicio si el YAML no la trae, y por eso
+  quedaba en 20. Se confirma con la consulta de `gcloud` de abajo después de **dos despliegues seguidos** (POS-083);
+  hasta hoy el propietario no ha confirmado `1 1` en los dos.
+
+**Desde ORD-POS-226** la plantilla fija el máximo de servicio en 1, igual al de revisión (preflight P2 falla si el de
+`metadata.annotations` falta, si difiere del de `spec.template.metadata.annotations` o si solo aparece dentro de
+`spec.template`). Si la hipótesis se confirma, `replace` lo aplica en cada despliegue y ya no hace falta
+alinear-max-servicio. `comparar.mjs` acepta otro valor en la activa solo en ese caso y solo si es un entero mayor que 1
+(ORD-POS-227); cualquier otro valor detiene. Para verificarlo después de desplegar, en Cloud Shell:
 
 ```bash
 gcloud run services describe project-os-dashboard --region northamerica-south1 --project project-os-511102 \
