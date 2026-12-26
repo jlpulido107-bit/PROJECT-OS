@@ -6,6 +6,16 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Órdenes fusionadas
 
+### 2026-12-13 a 2026-12-22 (fechas de fusión, hora de Mérida)
+
+- /eco y RADAROS (DEC-ECO-020 y 021):
+  - 222 [#488](https://github.com/jlpulido107-bit/PROJECT-OS/pull/488) (POS-080): pestaña «Ficha de decisión» por idea, calculada del libro de RADAROS. El primer dictamen fue INCONCLUSO; DELTA CONFORME sobre `cb63769`.
+  - 223 [#490](https://github.com/jlpulido107-bit/PROJECT-OS/pull/490) (POS-081): ficha v2 con cantidad, tope de IVA y riesgo con la cotización. PRIMERO CONFORME, dos rondas de corrección y DELTA CONFORME sobre `481ab16`. Dejó tres BAJA.
+  - 224 [#492](https://github.com/jlpulido107-bit/PROJECT-OS/pull/492) (POS-082): «La carta» de café y té. PRIMERO CONFORME sobre `5c52008`, con tres BAJA; dos de ellas las corrige 225.
+  - 225 [#494](https://github.com/jlpulido107-bit/PROJECT-OS/pull/494) (POS-082): sin piezas cuando «No conviene» y enlace a la ficha seguro. PRIMERO CONFORME sobre `b65c22c`.
+- Despliegue: 226 [#496](https://github.com/jlpulido107-bit/PROJECT-OS/pull/496) (POS-083): la plantilla fija el maxScale del servicio en 1. PRIMERO y SEGUNDO CONFORME sobre `59303fc`, con cuatro BAJA.
+- Antigravity, Estudio y Marketing (POS-077 y POS-078): 201 a 209 y 211 a 221 ([#447](https://github.com/jlpulido107-bit/PROJECT-OS/pull/447) a [#486](https://github.com/jlpulido107-bit/PROJECT-OS/pull/486); títulos en el log de `main`). Cubren la skill de encargos, `pm-alta.sh`, el envoltorio `estudio-gemini`, la skill `editar-video`, el candado de «taller» y cinco skills de producción por pieza. Sin estado registrado aquí; **hipótesis:** sus dictámenes constan en cada PR.
+
 ### 2026-12-12 (fechas de fusión, hora de Mérida)
 
 - Antigravity y Estudio de Producción (POS-077):
@@ -103,6 +113,13 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Despliegues anteriores
 
+- 2026-12-20 a 2026-12-22, con el botón:
+  - `00073-4st` (`cc66c90`, ORD-POS-222; ejecución 50713348092, tras dos fallos);
+  - `00074-m57` (`f635157`, 223; ejecución 50904844905);
+  - `00075-p29` (`ebc562c`, 224 y 225; ejecución 51202512656).
+  
+  Cada una salió después de que el intento anterior se detuviera por el maxScale de servicio (20 frente a 1) y de que el propietario corriera `alinear-max-servicio` (ejecuciones 50899584076 y 51191082071). Lo corrige ORD-POS-226.
+- `00071-pfn` (`a3ccabf`), del 2026-12-01, con humo 77/77 ([ejecución 46792431656](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/46792431656)). ORD-POS-187 y 190 se desplegaron después, ya dentro de `00073`.
 - 2026-11-22, antes de `00070-587` ([estado actual](estado-actual.md)): `00068-kh9` llevó la imagen de `d0abf15` (ORD-POS-170), a mano en Cloud Shell, después de que
   la ejecución 45065790263 del botón se detuviera por `maxScale` y `satisfiesPzs`; luego `00069-5rs` encendió `DIRECTOR_MKT_LECTURA`
   ([issue #378](https://github.com/jlpulido107-bit/PROJECT-OS/issues/378)). Lo corrigió ORD-POS-171 ([#379](https://github.com/jlpulido107-bit/PROJECT-OS/pull/379)).
