@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { leerYaml } from '../../deploy/cloudrun/comparar.mjs'
 import { codigoDeSalida, DESPLEGADO, linea, PRODUCCION, RUTAS_DE_LA_IMAGEN } from './produccion-v1-6.mjs'
 
 /**
@@ -134,10 +135,16 @@ export function preflightAceptacion(ROOT) {
     if (malos.length) fallo('P1', `plantilla: valores inesperados en ${malos.join(', ')}`)
     else ok('P1', 'plantilla: minScale 0, maxScale 1 de revisión, CPU por solicitud, ingress all')
 
-    // ORD-POS-226 (D-1 resuelto): la plantilla fija el maxScale de SERVICIO igual al de revisión, una sola vez.
-    const deServicio = [...plantilla.matchAll(/^\s*run\.googleapis\.com\/maxScale:\s*'?([^'\n]*)'?\s*$/gm)].map((m) => m[1])
-    if (deServicio.length !== 1) fallo('P2', deServicio.length ? 'plantilla: maxScale de SERVICIO repetido' : 'plantilla: falta el maxScale de SERVICIO (debe ser igual al de revisión, ORD-POS-226)')
-    else if (deServicio[0] !== valor('autoscaling.knative.dev/maxScale')) fallo('P2', 'plantilla: el maxScale de SERVICIO difiere del de revisión; revisar D-1 antes de desplegar')
+    // ORD-POS-226 (D-1 resuelto) y ORD-POS-227 (H3): la plantilla fija el maxScale de SERVICIO, en metadata.annotations,
+    // igual al de revisión, en spec.template.metadata.annotations. Se lee por ruta con el lector de comparar.mjs (las
+    // variables ${X} se cambian por su nombre); una clave repetida o una sintaxis que no entiende es FALLO.
+    let yaml = null
+    try { yaml = leerYaml(plantilla.replace(/\$\{([A-Z_]+)\}/g, '$1')) } catch { /* yaml queda en null */ }
+    const deServicio = yaml?.metadata?.annotations?.['run.googleapis.com/maxScale']
+    const deRevision = yaml?.spec?.template?.metadata?.annotations?.['autoscaling.knative.dev/maxScale']
+    if (yaml === null) fallo('P2', 'plantilla: no se pudo leer como YAML (sintaxis no admitida o clave repetida)')
+    else if (deServicio === undefined) fallo('P2', 'plantilla: falta el maxScale de SERVICIO en metadata.annotations (debe ser igual al de revisión, ORD-POS-226)')
+    else if (typeof deServicio !== 'string' || typeof deRevision !== 'string' || deServicio !== deRevision) fallo('P2', 'plantilla: el maxScale de SERVICIO difiere del de revisión; revisar D-1 antes de desplegar')
     else ok('P2', 'plantilla: maxScale de servicio igual al de revisión (el real de producción se lee con plan-inspeccion, A7)')
 
     const escritura = PRODUCCION.variablesEscritura.filter((v) => plantilla.includes(v))

@@ -153,6 +153,26 @@ describe('diferencias', () => {
           expect(diferencias(conTope('1'), real({ 'run.googleapis.com/maxScale': valor }, {})), JSON.stringify(valor)).toEqual([MAX])
         }
       })
+
+      it('ORD-POS-227 (H1): la excepción solo vale si la activa trae un entero mayor que 1, como texto o como número', () => {
+        for (const valor of ['2', '20', '100', 2, 20]) {
+          expect(diferencias(conTope('1'), real({ 'run.googleapis.com/maxScale': valor }, {})), JSON.stringify(valor)).toEqual([])
+        }
+        for (const valor of ['0', '', '-1', 'abc', '02', ' 20', '2.5', '1e3', 0, -1, 2.5, Number.NaN, Infinity, true, false, null, ['20'], { v: '20' }]) {
+          expect(diferencias(conTope('1'), real({ 'run.googleapis.com/maxScale': valor }, {})), JSON.stringify(valor)).toEqual([MAX])
+        }
+      })
+
+      it('ORD-POS-227 (H2): con el de servicio en 1, una revisión del YAML distinta de 1 o ausente detiene aunque la activa traiga 20', () => {
+        for (const activaMax of ['20', 20]) {
+          // YAML servicio 1 y revisión 2: la guarda maxRevision === '1' es la que detiene el de servicio.
+          expect(diferencias(conTope('1', '2'), real({ 'run.googleapis.com/maxScale': activaMax }, {})), `rev 2, ${activaMax}`).toEqual([MAX, REV])
+          // YAML servicio 1 sin tope de revisión.
+          const sinTope = conTope('1')
+          ;(sinTope.spec.template.metadata as { annotations: Record<string, string> }).annotations = { 'autoscaling.knative.dev/minScale': '0' }
+          expect(diferencias(sinTope, real({ 'run.googleapis.com/maxScale': activaMax }, {})), `sin rev, ${activaMax}`).toEqual([MAX, REV])
+        }
+      })
     })
 
     it('la lista es cerrada: otras etiquetas o anotaciones de Google, o las mismas en otro nivel, siguen deteniendo', () => {
