@@ -28,8 +28,8 @@ const BASE: FichaRaw = {
   AMZ_DICTAMEN: [
     DICT,
     dict('EC-016', 'Servidor de café de vidrio', '2026-W50'),
-    dict('EC-018', 'Molino manual', '2026-W50'),
-    dict('EC-017', 'Infusor de té', '2026-W50', 'KILL', 'FALLA'),
+    dict('EC-018', 'Kit de espresso con tamper', '2026-W50'),
+    dict('EC-017', 'Tetera de hierro fundido', '2026-W50', 'KILL', 'FALLA'),
     dict('EC-004', 'Báscula de café', '2026-W48'),
   ],
   AMZ_RESUMEN: [RESUMEN, res('EC-016', '2026-W50', '15'), res('EC-018', '2026-W50', '200'), res('EC-004', '2026-W48', '10')],
@@ -98,13 +98,13 @@ describe('criterio 3: tarjeta con los valores de la ficha', () => {
 
   it('nombre: NOMBRE_<ID>; si no, el del dictamen; si no, nunca el ID', () => {
     expect(tarjetaCarta('EC-016', carta.nombre('EC-016'), fichas.de('EC-016', null)).nombre).toBe('El servidor de café')
-    expect(tarjetaCarta('EC-018', carta.nombre('EC-018'), fichas.de('EC-018', null)).nombre).toBe('Molino manual')
+    expect(tarjetaCarta('EC-018', carta.nombre('EC-018'), fichas.de('EC-018', null)).nombre).toBe('Kit de espresso con tamper')
     expect(tarjetaCarta('EC-005', carta.nombre('EC-005'), fichas.de('EC-005', null)).nombre).toBe(CARTA_SIN_NOMBRE)
   })
 
   it('en pantalla, en el orden de CARTA_IDS, con «como máximo» sin cotización', async () => {
     const h = seccionCarta(await html(raw))
-    const orden = ['El servidor de café', 'Molino manual', 'Infusor de té', 'Báscula de café', CARTA_SIN_NOMBRE].map((n) => h.indexOf(n))
+    const orden = ['El servidor de café', 'Kit de espresso con tamper', 'Tetera de hierro fundido', 'Báscula de café', CARTA_SIN_NOMBRE].map((n) => h.indexOf(n))
     expect(orden.every((x, i) => x >= 0 && (i === 0 || x > orden[i - 1]!))).toBe(true)
     const t = tarjetaCarta('EC-016', 'x', fichas.de('EC-016', null))
     expect(h).toContain(`<span class="mono monto">${t.precio!.toFixed(2)}\u00a0MXN</span>`)
