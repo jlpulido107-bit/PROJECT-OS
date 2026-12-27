@@ -1,0 +1,34 @@
+/* Espacio de proyecto (ORD-POS-234): pestañas, tarjetas del Resumen, dona por estado y Lista con subtareas. Sin dependencias. */
+.pestanas { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin: 0.75rem 0 1rem; }
+.pestanas a, .pestanas .proxima {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; white-space: nowrap; margin-bottom: -1px;
+  border-bottom: 3px solid transparent; color: var(--text); text-decoration: none;
+}
+.pestanas a[aria-current="page"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.pestanas .proxima { color: var(--muted); cursor: not-allowed; }
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 1.25rem; }
+.tarjeta { min-height: 7rem; }
+.regla { font-size: 0.8rem; color: var(--muted); }
+.dona { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; }
+.dona svg { width: 160px; height: 160px; flex: 0 0 auto; }
+.total { font-size: 9px; font-weight: 700; fill: var(--text); }
+.totalEtiqueta { font-size: 4px; fill: var(--muted); }
+.leyenda { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.leyenda li { display: flex; gap: 8px; align-items: center; }
+.muestra { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 3px; flex: 0 0 auto; }
+.leyenda strong { font-variant-numeric: tabular-nums; min-width: 2ch; }
+.lista th, .lista td { vertical-align: middle; }
+.alternar { width: 44px; padding: 4px; }
+.boton {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; font-size: 1.25rem;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer;
+}
+.boton span[aria-hidden="true"] { display: inline-block; transition: transform 0.15s; }
+.boton[aria-expanded="true"] span[aria-hidden="true"] { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .boton span[aria-hidden="true"] { transition: none; } }
+.nombre { overflow-wrap: anywhere; min-width: 12rem; }
+.id { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.cuenta { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+.sub > td { background: var(--muted-bg); padding-left: 54px; }
+.ordenes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.ordenes li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
