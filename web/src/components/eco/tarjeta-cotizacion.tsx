@@ -4,7 +4,7 @@ import type { Columna, TarjetaCotizacion as Cot } from '@/lib/radaros/pipeline-b
 import { CAMPOS, DRIVE_URL } from '@/lib/radaros/pipeline-escritura-validacion'
 import { versionDeFila } from '@/lib/radaros/pipeline-formularios'
 import type { ContextoPegado } from '@/lib/radaros/pipeline-pegado'
-import { formatoMxn, POR_CONFIRMAR, TOPE_CAPITAL_MXN, UNIDAD_PLURAL, veredicto, type PrecioObjetivo } from '@/lib/radaros/pipeline-tabulador'
+import { ETIQUETA_CALCULADO, formatoMxn, POR_CONFIRMAR, TOPE_CAPITAL_MXN, UNIDAD_PLURAL, veredicto, type PrecioObjetivo } from '@/lib/radaros/pipeline-tabulador'
 
 /**
  * Tarjeta de una cotización en su paso (ORD-POS-149; desde ORD-POS-150 vive en la ficha del producto de /eco/pipeline).
@@ -78,6 +78,9 @@ export function TarjetaCotizacion({ t, paso, ctx }: { t: Cot; paso: Columna; ctx
       ) : null}
       {paso === 'listas' && ctx.numeros ? <Numeros t={t} /> : null}
       {paso !== 'esperando' && ctx.numeros ? <Objetivo o={t.objetivo} /> : null}
+      {paso !== 'esperando' && ctx.numeros && t.fuenteMaximo === 'DASHBOARD'
+        ? <p className="small">Costo máximo: <Badge tone="warn" title="Sin COSTO_MAX_MXN en el dictamen de RADAROS: es el respaldo del tabulador.">{ETIQUETA_CALCULADO}</Badge></p>
+        : null}
       <Evidencia url={f.EVIDENCIA_URL ?? null} />
       {ctx.editable && version === null ? <p className="small muted">Sin VERSION válida: no se edita desde aquí.</p> : null}
       {ctx.editable && version !== null ? (

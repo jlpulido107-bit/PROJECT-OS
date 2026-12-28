@@ -3,7 +3,7 @@ import { cellText, parseNumber } from '../parse'
 import { etiquetaK4, type EtiquetaK4 } from './eco-columnas'
 import { MAX_DATA_ROWS } from '../schema'
 import { construirPipeline, PIPE_TABS, type PipelineVista, type PipeTab } from './pipeline'
-import { construirTabulador, type TabuladorVista } from './pipeline-tabulador'
+import { construirTabulador, TABULADOR_TABS, type TabuladorTab, type TabuladorVista } from './pipeline-tabulador'
 import type { BandejaVista } from './pipeline-bandeja-gemini'
 import { construirSemana, SEMANA_TABS, type SemanaTab, type SemanaVista } from './eco-semana'
 import { leerCarta, type Carta } from './eco-carta'
@@ -24,13 +24,13 @@ export type { Bloque, Fila } from './tabla'
  */
 export const ECO_TABS = ['AMZ_CORRIDAS', 'SCORING', 'AMZ_RESUMEN', 'UNIT_ECONOMICS', 'ML_TRENDS_ANALISIS_AUTO', 'PRODUCTS'] as const
 export type EcoTab = (typeof ECO_TABS)[number]
-export type EcoRaw = Partial<Record<EcoTab | PipeTab | SemanaTab | FichaTab, unknown[][]>>
+export type EcoRaw = Partial<Record<EcoTab | PipeTab | SemanaTab | FichaTab | TabuladorTab, unknown[][]>>
 /**
  * Lo que pide el lector en un solo batchGet: /eco, las pestañas PIPE_* del pipeline (ORD-POS-097), las de «ECO esta
- * semana» (ORD-POS-159) y AMZ_NICHO_TOP para la ficha de decisión (ORD-POS-222). Solo se piden las que existen, así que
- * siguen siendo como máximo 2 lecturas.
+ * semana» (ORD-POS-159), AMZ_NICHO_TOP para la ficha de decisión (ORD-POS-222) y SETTINGS para comparar los parámetros
+ * de costo del motor (ORD-POS-232). Solo se piden las que existen, así que siguen siendo como máximo 2 lecturas.
  */
-export const ECO_LECTURA = [...ECO_TABS, ...PIPE_TABS, ...SEMANA_TABS, ...FICHA_TABS] as const
+export const ECO_LECTURA = [...ECO_TABS, ...PIPE_TABS, ...SEMANA_TABS, ...FICHA_TABS, ...TABULADOR_TABS] as const
 
 /**
  * ❓ Por confirmar en la activación (diseño §3.2 y §9): nombre de la columna de ID de idea en SCORING y

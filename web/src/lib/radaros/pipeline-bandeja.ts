@@ -29,6 +29,11 @@ export interface TarjetaCotizacion {
   defectos: Record<string, string>
   /** Fila del tabulador del producto (costo por set, veredicto, capital); null si el producto no existe. */
   comparada: FilaComparada | null
+  /**
+   * ORD-POS-232 (criterio 1): de dónde sale el costo máximo con que se comparan y se fija el objetivo: el dictamen de
+   * RADAROS o el respaldo del dashboard; null si el producto no está en PIPE_PRODUCTOS.
+   */
+  fuenteMaximo: 'DICTAMEN' | 'DASHBOARD' | null
   /** Precio objetivo (criterio 6); null en SOLICITADA (todavía no hay moneda ni incoterm). */
   objetivo: PrecioObjetivo | null
   /** Qué le falta al tabulador (paso «Por completar»). */
@@ -102,7 +107,7 @@ export function construirBandeja(v: PipelineVista, tab: TabuladorVista): Bandeja
     if (!c.UNIDADES_POR_SET && ups) defectos.UNIDADES_POR_SET = ups
     bandeja[columna].push({
       id, productoId, producto: prod?.nombre ?? null, proveedorId: c.PROVEEDOR_ID ?? null, proveedor: prv?.NOMBRE ?? null, estado,
-      vencida: alertasCotizacion(c, v.hoy).some((a) => a.tipo === 'cotizacion'), fila: c, defectos, comparada,
+      vencida: alertasCotizacion(c, v.hoy).some((a) => a.tipo === 'cotizacion'), fila: c, defectos, comparada, fuenteMaximo: cmp?.costoMaximo.fuente ?? null,
       objetivo: estado === 'SOLICITADA' ? null : precioObjetivo(c, tab.parametros, cmp?.costoMaximo.mxn ?? null),
       faltan: costo.porConfirmar, seguimiento: textoSeguimiento(prv?.NOMBRE ?? null, prod?.nombre ?? null, c.FECHA_SOLICITUD ?? null),
     })

@@ -91,6 +91,7 @@ export function FichaDecision({ f, cotizacionApagada }: { f: Ficha; cotizacionAp
           {pagar.conIva ? <Cuenta titulo={E.conIva} e={pagar.conIva} /> : null}
         </div>
         {pagar.cuadra ? null : <p className="small muted">{FICHA_CUENTA_NO_CUADRA}</p>}
+        {f.avisoParametros ? <div className="alert alert-warn" role="status"><p>{f.avisoParametros}</p></div> : null}
       </Pregunta>
       <Pregunta titulo={P.riesgo}>
         <dl className="meta">
