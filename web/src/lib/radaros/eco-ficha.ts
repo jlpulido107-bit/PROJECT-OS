@@ -4,7 +4,7 @@ import {
   CRITERIOS, FICHA_ETIQUETAS as E, FICHA_HAY_ESPACIO, FICHA_RESUMEN, TEXTO_AVISO_PRECIO, TEXTO_ESTABILIDAD, TEXTO_FALLA, TEXTO_FALLA_GENERICO, TEXTO_FALTA,
   VEREDICTO_FICHA, type Criterio,
 } from './eco-semana-textos'
-import { formatoMxn, leerParametros, PORCENTAJES_DEFECTO, type Parametros } from './pipeline-tabulador'
+import { avisoParametrosCosto, formatoMxn, leerParametros, PORCENTAJES_DEFECTO, type Parametros } from './pipeline-tabulador'
 import { leerTabla, type Fila } from './tabla'
 
 /**
@@ -38,7 +38,7 @@ const COLUMNAS_RESUMEN = ['SEMANA', 'IDEA_ID', 'ESTADO', 'DEMANDA_VENTAS_MES', '
 const COLUMNAS_NICHO = ['ID', 'SEMANA', 'POSICION', 'TITULO', 'RESENAS', 'PRECIO_MXN'] as const
 const SEMANA_ISO = /^(\d{4})-W(\d{2})$/
 
-export type FichaRaw = { AMZ_DICTAMEN?: unknown[][]; AMZ_RESUMEN?: unknown[][]; AMZ_NICHO_TOP?: unknown[][]; PIPE_PARAMETROS?: unknown[][] }
+export type FichaRaw = { AMZ_DICTAMEN?: unknown[][]; AMZ_RESUMEN?: unknown[][]; AMZ_NICHO_TOP?: unknown[][]; PIPE_PARAMETROS?: unknown[][]; SETTINGS?: unknown[][] }
 
 export interface Renglon { etiqueta: string; mxn: number | null }
 export interface Escenario {
@@ -77,6 +77,8 @@ export interface Ficha {
   veredicto: { frase: string; cambia: string; clase: ClaseVeredicto }
   /** Resumen de arriba: cuántas piezas pedir, a qué costo máximo y con cuál tope de IVA; null si no hay qué pedir. */
   resumen: string | null
+  /** ORD-POS-232 (criterio 3): el mismo aviso de Compras si los parámetros de costo de SETTINGS y PIPE_PARAMETROS difieren. */
+  avisoParametros: string | null
 }
 
 export interface Riesgo {
@@ -327,6 +329,7 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
   }
   const iva = escenariosIva(params.texto('IVA_ACREDITABLE'))
   const tope = params.numero('TOPE_PERDIDA_MXN')
+  const avisoParametros = avisoParametrosCosto(raw.SETTINGS, params)
   const filas = (tab: string, rows: unknown[][] | undefined, cols: readonly string[], obligatorias: readonly string[]) => {
     const t = leerTabla(tab, rows, cols, obligatorias, '', '')
     return t.estado === 'ok' ? t.datos.filas : []
@@ -370,6 +373,7 @@ export function construirFichas(raw: FichaRaw, now: number): Fichas {
         pasaTope: riesgo.pasaTope, costoLote: riesgo.costoLote, tope, piezasDentro: riesgo.piezasDentro,
       }),
       resumen: decide ? resumenFicha(riesgo.recomendadas, cuenta.sinIva.costoMax, cuenta.conIva.costoMax, iva, piezasConIva) : null,
+      avisoParametros,
     }
   }
   return { de }

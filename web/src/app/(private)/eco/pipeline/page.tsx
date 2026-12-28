@@ -28,7 +28,7 @@ import type { Bloque, Fila } from '@/lib/radaros/tabla'
 import { FiltroAuto } from '@/components/filtro-auto'
 import {
   ecoTabuladorHabilitado, ESTADOS_TABULADOR, formatoMxn, pistasCotizacion, POR_CONFIRMAR, precioObjetivo, TOPE_CAPITAL_MXN, UNIDAD_PLURAL,
-  type Comparacion, type Componente, type FilaComparada, type PrecioPor, type TabuladorVista,
+  ETIQUETA_CALCULADO, type Comparacion, type Componente, type CostoMaximoVista, type FilaComparada, type PrecioPor, type TabuladorVista,
 } from '@/lib/radaros/pipeline-tabulador'
 
 export const metadata: Metadata = { title: 'Compras de ECOMMERCE' }
@@ -204,7 +204,7 @@ function FilaProducto({ t, cmp, grupo, actual, ficha, tabulador }: {
         <p className="small">
           Costo máximo: {max?.mxn == null
             ? <span title={max?.porConfirmar.join('; ')}>{POR_CONFIRMAR}</span>
-            : <span className="mono">{formatoMxn(max.mxn)} MXN</span>}
+            : <><span className="mono">{formatoMxn(max.mxn)} MXN</span><FuenteMaximo max={max} /></>}
           {' · '}Mejor: {mejor
             ? <><span className="mono">{formatoMxn(mejor.costo.porSetMxn)} MXN</span> ({mejor.proveedor ?? mejor.proveedorId ?? '—'}) <Veredicto f={mejor} motivo={max?.porConfirmar.join('; ')} /></>
             : <span className="muted">— (ninguna con costo por set)</span>}
@@ -246,12 +246,40 @@ function Desglose({ f }: { f: FilaComparada }) {
         <Dato label="Sets" value={c.sets === null ? POR_CONFIRMAR : String(Number(c.sets.toFixed(4)))} />
         <Dato label="Costo aterrizado por set (MXN)" value={formatoMxn(c.porSetMxn)} />
         <Dato label="Tipo de cambio" value={c.tipoCambio ? `${c.tipoCambio.valor}${c.tipoCambio.fecha ? ` (${c.tipoCambio.fecha})` : ''}${c.tipoCambio.origen === 'SUPUESTO' ? ' · SUPUESTO' : ''}` : POR_CONFIRMAR} />
+        <Capturado f={f} />
         {f.calcHoja ? <Dato label="COSTO_ATERRIZADO_CALC_MXN en la hoja" value={`${f.calcHoja.valor}${f.calcHoja.difiere ? ' (no coincide con el cálculo)' : ''}`} /> : null}
       </dl>
       {c.porConfirmar.length ? <ul className="list" aria-label={`Por confirmar en ${f.id}`}>{c.porConfirmar.map((m) => <li key={m}><Badge tone="warn">{POR_CONFIRMAR}</Badge> {m}</li>)}</ul> : null}
       {c.avisos.length ? <ul className="list">{c.avisos.map((m) => <li key={m}><Badge tone="warn">Aviso</Badge> {m}</li>)}</ul> : null}
       <p className="small muted">El IVA de importación no entra en el costo aterrizado: va aparte, como flujo de efectivo.</p>
     </details>
+  )
+}
+
+/**
+ * ORD-POS-232 (criterio 1): de dónde sale el costo máximo. Del dictamen no lleva marca (es el número de todo /eco); el
+ * respaldo dice «calculado en el dashboard».
+ */
+function FuenteMaximo({ max }: { max: CostoMaximoVista }) {
+  if (max.mxn === null) return null
+  return max.fuente === 'DICTAMEN'
+    ? <span className="small muted"> (dictamen {max.semanaDictamen})</span>
+    : <> <Badge tone="warn" title="Sin COSTO_MAX_MXN en el dictamen de RADAROS: es el respaldo del tabulador.">{ETIQUETA_CALCULADO}</Badge></>
+}
+
+/** ORD-POS-232 (criterio 4): el COSTO_ATERRIZADO_MXN capturado junto al costo por set calculado; avisa si difieren > 1 MXN. */
+function Capturado({ f }: { f: FilaComparada }) {
+  const c = f.capturado
+  return (
+    <div>
+      <dt>Costo aterrizado por set: calculado y capturado (MXN)</dt>
+      <dd>
+        <span className="mono">{formatoMxn(f.costo.porSetMxn)}</span> calculado · {c === null
+          ? <span className="muted">sin COSTO_ATERRIZADO_MXN capturado</span>
+          : <><span className="mono">{c.mxn === null ? c.valor : formatoMxn(c.mxn)}</span> capturado en COSTO_ATERRIZADO_MXN</>}
+        {c?.difiere ? <> <Badge tone="warn">Difieren por {formatoMxn(Math.abs(c.mxn! - f.costo.porSetMxn!))} MXN</Badge></> : null}
+      </dd>
+    </div>
   )
 }
 
@@ -278,10 +306,12 @@ function Comparar({ tab, cmp, t }: { tab: TabuladorVista; cmp: Comparacion; t: T
         <p className="small"><Badge tone="warn">Migración pendiente</Badge> <code>PIPE_COTIZACIONES</code> aún no tiene {tab.migracion.faltan.join(', ')} (la agrega el propietario, docs/diseno-eco-pipeline.md §14.1). Esos componentes quedan «{POR_CONFIRMAR}» o SUPUESTO.</p>
       ) : null}
       {tab.parametros.avisos.map((a) => <p key={a} className="small"><Badge tone="warn">Aviso</Badge> {a}</p>)}
+      <p className="small">Costo máximo por set: <span className="mono">{formatoMxn(max.mxn)}{max.mxn === null ? '' : ' MXN'}</span><FuenteMaximo max={max} /></p>
       <details className="plegable">
         <summary>De dónde sale el costo máximo</summary>
         <dl className="meta">
-          <Dato label="COSTO_MAX_MXN calculado" value={formatoMxn(max.mxn)} />
+          <Dato label="COSTO_MAX_MXN del dictamen de RADAROS" value={max.fuente === 'DICTAMEN' ? `${formatoMxn(max.mxn)} (semana ${max.semanaDictamen})` : 'Sin dato en el dictamen'} />
+          <Dato label={`COSTO_MAX_MXN ${ETIQUETA_CALCULADO}`} value={`${formatoMxn(max.calculadoMxn)}${max.fuente === 'DICTAMEN' ? ' (respaldo; no se usa)' : ''}`} />
           <Dato label="Fecha de sus datos" value={max.fecha} />
           <Dato label="Precio de venta" value={max.precio ? `${formatoMxn(max.precio.mxn)} (${max.precio.fuente})` : POR_CONFIRMAR} />
           <Dato label="Comisión de Amazon" value={formatoMxn(max.comisionMxn)} />
@@ -289,7 +319,7 @@ function Comparar({ tab, cmp, t }: { tab: TabuladorVista; cmp: Comparacion; t: T
           <Dato label="PPC, devoluciones y margen K2" value={`${max.porcentajes.ppc * 100} %, ${max.porcentajes.devoluciones * 100} % y ${max.porcentajes.margenK2 * 100} % del precio`} />
           <Dato label="COSTO_MAX_MXN en la hoja (manual)" value={t.fila.COSTO_MAX_MXN} />
         </dl>
-        {max.porConfirmar.length ? <ul className="list">{max.porConfirmar.map((m) => <li key={m}><Badge tone="warn">{POR_CONFIRMAR}</Badge> {m}</li>)}</ul> : null}
+        {max.fuente === 'DASHBOARD' && max.porConfirmar.length ? <ul className="list">{max.porConfirmar.map((m) => <li key={m}><Badge tone="warn">{POR_CONFIRMAR}</Badge> {m}</li>)}</ul> : null}
       </details>
       {cmp.filas.length ? (
         <>
@@ -358,7 +388,7 @@ function Indicadores({ tab, cmp, mejor }: { tab: TabuladorVista; cmp: Comparacio
   return (
     <div className="kpis" aria-label="Indicadores del producto">
       <Stat label="Costo máximo por set" value={max.mxn === null ? POR_CONFIRMAR : `${formatoMxn(max.mxn)} MXN`}
-        hint={max.mxn === null ? max.porConfirmar.join('; ') : `Datos de ${max.fecha}`} />
+        hint={max.mxn === null ? max.porConfirmar.join('; ') : max.fuente === 'DICTAMEN' ? `Del dictamen de RADAROS, semana ${max.semanaDictamen}` : `${ETIQUETA_CALCULADO} · datos de ${max.fecha}`} />
       <Stat label="Mejor cotización" value={mejor ? `${formatoMxn(mejor.costo.porSetMxn)} MXN` : '—'}
         hint={mejor ? <>{mejor.proveedor ?? mejor.proveedorId ?? mejor.id} · <Veredicto f={mejor} motivo={max.porConfirmar.join('; ')} /></> : 'Ninguna con costo por set'} />
       <Stat label="Precio objetivo" value={o?.valor == null ? POR_CONFIRMAR : `${o.valor.toFixed(2)} ${o.moneda ?? ''}`}
@@ -752,6 +782,7 @@ export default async function EcoPipelinePage({ searchParams }: { searchParams: 
         </p>
       )}
       {v.parametros.avisos.map((a) => <p key={a} className="small"><Badge tone="warn">Aviso</Badge> {a}</p>)}
+      {tabulador?.avisoParametros ? <div className="alert alert-warn" role="status"><p>{tabulador.avisoParametros}</p></div> : null}
       {result.vista.tabulador.migracion && result.vista.tabulador.migracion.faltan.length && !tabulador ? (
         <p className="small"><Badge tone="warn">Migración pendiente</Badge> <code>PIPE_COTIZACIONES</code> aún no tiene {result.vista.tabulador.migracion.faltan.join(', ')} (la agrega el propietario, docs/diseno-eco-pipeline.md §14.1 y §16.1).</p>
       ) : null}

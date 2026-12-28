@@ -670,6 +670,16 @@ UNIT_ECONOMICS y después AMZ_RESUMEN. «Fecha de sus datos»: `TARIFAS_FECHA` (
 de ahí; si sale de UNIT_ECONOMICS, su `AMZ_TARIFAS_FECHA` o «sin fecha». Sin precio, comisión o FBA: «Por confirmar».
 Referencias de DEC-ECO-008 por verificar: EC-006 unos 65 MXN, EC-015 unos 96 MXN.
 
+**Un solo costo máximo (ORD-POS-232, DEC-ECO-023 inciso c).** El tabulador y la bandeja usan el `COSTO_MAX_MXN` de
+`AMZ_DICTAMEN` de la semana más reciente de la idea, el mismo de la ficha y la carta. El cálculo de arriba queda de
+respaldo, solo si el dictamen no lo tiene, y se marca «calculado en el dashboard». /eco lee `SETTINGS` en su mismo
+batchGet, solo lectura, y compara `K_PPC_PCT` y `K_DEVOLUCIONES_PCT` (o su valor por defecto en el motor, 0.15 y 0.08) y
+el margen fijo del motor (25 %, no está en SETTINGS) con `PPC_PCT`, `DEVOLUCIONES_PCT` y `MARGEN_K2_PCT` de
+PIPE_PARAMETROS. Si alguno difiere, Compras y la ficha lo avisan con el nombre y los dos valores. `K_COMISION_PCT` y
+`K_FBA_MXN` no se comparan: el motor solo los usa sin la tarifa real y el dashboard no tiene su par. Claves confirmadas en
+RADAROS `src/70_Puro.js` (`DICTAMEN.CLAVES`, `parametrosDictamen`). En el desglose, Compras pone el costo aterrizado por set
+calculado junto al `COSTO_ATERRIZADO_MXN` capturado y avisa si difieren más de 1 MXN; no escribe nada.
+
 ### 14.5 Vista «Comparar cotizaciones»
 
 `/eco/pipeline?comparar=<PRODUCTO_ID>#comparar`. Para el producto: COSTO_MAX_MXN calculado con su fecha, sus insumos y

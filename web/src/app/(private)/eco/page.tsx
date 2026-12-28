@@ -14,7 +14,7 @@ import {
 import { paraLector, type Tarjeta } from '@/lib/radaros/pipeline'
 import { mejorCotizacion } from '@/lib/radaros/pipeline-compras'
 import { ecoPipelineCanWrite } from '@/lib/radaros/pipeline-escritura-config'
-import { ecoTabuladorHabilitado, formatoMxn, POR_CONFIRMAR, type TabuladorVista } from '@/lib/radaros/pipeline-tabulador'
+import { ecoTabuladorHabilitado, ETIQUETA_CALCULADO, formatoMxn, POR_CONFIRMAR, type TabuladorVista } from '@/lib/radaros/pipeline-tabulador'
 import { AbrirIdeaPorHash } from '@/components/eco/abrir-idea'
 import { PestanasIdea, type Pestana } from '@/components/eco/pestanas-idea'
 import { Veredicto } from '@/components/eco/veredicto'
@@ -260,6 +260,7 @@ function CostoIdea({ t, tabulador }: { t: Tarjeta | undefined; tabulador: Tabula
   return (
     <>
       Máx. {max.mxn == null ? <span title={max.porConfirmar.join('; ')}>{POR_CONFIRMAR}</span> : <span className="mono">{formatoMxn(max.mxn)} MXN</span>}
+      {max.mxn != null && max.fuente === 'DASHBOARD' ? <> <Badge tone="warn" title="Sin COSTO_MAX_MXN en el dictamen de RADAROS: es el respaldo del tabulador.">{ETIQUETA_CALCULADO}</Badge></> : null}
       {' · '}Mejor {mejor
         ? <><span className="mono">{formatoMxn(mejor.costo.porSetMxn)} MXN</span> <Veredicto f={mejor} motivo={max.porConfirmar.join('; ')} /></>
         : <span className="muted" title="Ninguna cotización con costo por set">—</span>}

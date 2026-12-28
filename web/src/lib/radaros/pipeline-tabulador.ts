@@ -1,4 +1,4 @@
-import { normalizeCode, parseNumber } from '../parse'
+import { cellText, normalizeCode, parseFraction, parseNumber } from '../parse'
 import { COLUMNAS_COTIZACIONES, ESTADOS_COTIZACION, type PipeRaw } from './pipeline'
 import { leerTabla, type Bloque, type Fila } from './tabla'
 
@@ -417,6 +417,91 @@ export function costoMaximo(ideaId: string | null, amz: DatosAmazon, p: Parametr
   return { mxn, precio, comisionMxn, fbaMxn, porcentajes, fecha, porConfirmar: [] }
 }
 
+/**
+ * ORD-POS-232 (DEC-ECO-023 inciso c): parámetros de costo con los que el motor de RADAROS calcula el COSTO_MAX_MXN del
+ * dictamen, confirmados en su código (RADAROS src/70_Puro.js, `DICTAMEN.CLAVES` y `parametrosDictamen`, `main` 4fb54f3):
+ * `K_PPC_PCT` y `K_DEVOLUCIONES_PCT` se leen de SETTINGS como fracción (0.15 = 15 %); el margen de K2 es fijo
+ * (`DICTAMEN.K2_MARGEN` = 0.25) y no se lee de SETTINGS. `K_COMISION_PCT` y `K_FBA_MXN` solo sustituyen la tarifa real
+ * del producto y el dashboard no tiene su par (sin tarifa, deja el costo «Por confirmar»): no se comparan.
+ */
+export const PARAMETROS_COSTO_MOTOR = [
+  { nombre: 'PPC', settings: 'K_PPC_PCT', defecto: 0.15, dashboard: 'PPC_PCT' },
+  { nombre: 'Devoluciones', settings: 'K_DEVOLUCIONES_PCT', defecto: 0.08, dashboard: 'DEVOLUCIONES_PCT' },
+] as const
+/** Margen de K2 del motor: constante de su código, no clave de SETTINGS. */
+export const MARGEN_MOTOR = 0.25
+export const AVISO_PARAMETROS_COSTO = 'Los parámetros de costo del motor y del dashboard no coinciden:'
+
+/**
+ * Valor de una clave de costo en SETTINGS como la lee el motor (`parametrosDictamen`): la clave como texto exacto en
+ * cualquier celda y su valor en la celda de la derecha. Si falta, no es una fracción de 0 a menos de 1 o se repite con
+ * valores distintos, el motor usa su valor por defecto; aquí también, y se dice.
+ */
+export function leerClaveSettings(rows: unknown[][] | undefined, clave: string, defecto: number): { valor: number; deSettings: boolean } {
+  const vistos: Array<number | null> = []
+  for (const fila of rows ?? []) {
+    if (!Array.isArray(fila)) continue
+    fila.forEach((celda, i) => {
+      if (cellText(celda) !== clave) return
+      const raw = fila[i + 1]
+      const v = typeof raw === 'number' ? raw : typeof raw === 'string' ? parseFraction(cellText(raw)).value : null
+      vistos.push(v !== null && v >= 0 && v < 1 ? v : null)
+    })
+  }
+  const validos = vistos.filter((v): v is number => v !== null)
+  if (!vistos.length || validos.length !== vistos.length || validos.some((v) => v !== validos[0])) return { valor: defecto, deSettings: false }
+  return { valor: validos[0]!, deSettings: true }
+}
+
+/**
+ * ORD-POS-232 (criterio 3): compara los parámetros de costo del motor (SETTINGS, o su valor por defecto) con los del
+ * dashboard (PIPE_PARAMETROS, o PORCENTAJES_DEFECTO). null si coinciden; si no, el aviso con el nombre y los dos valores.
+ * Solo lectura: SETTINGS llega en el mismo batchGet de /eco.
+ */
+export function avisoParametrosCosto(settings: unknown[][] | undefined, p: Parametros): string | null {
+  const dePipe = (clave: keyof typeof PORCENTAJES_DEFECTO) => {
+    const v = p.pct(clave)
+    return { valor: v ?? PORCENTAJES_DEFECTO[clave] / 100, texto: v === null ? ' (por defecto)' : '' }
+  }
+  const diferencias: string[] = []
+  const comparar = (nombre: string, motor: string, vm: number, dash: string, vd: { valor: number; texto: string }) => {
+    if (Math.abs(vm - vd.valor) > 1e-9) diferencias.push(`${nombre}: ${motor} ${fmtPct(vm)}; ${dash} de PIPE_PARAMETROS ${fmtPct(vd.valor)}${vd.texto}`)
+  }
+  for (const k of PARAMETROS_COSTO_MOTOR) {
+    const m = leerClaveSettings(settings, k.settings, k.defecto)
+    comparar(k.nombre, `${k.settings} de SETTINGS${m.deSettings ? '' : ' (por defecto del motor)'}`, m.valor, k.dashboard, dePipe(k.dashboard))
+  }
+  comparar('Margen K2', 'margen fijo del motor', MARGEN_MOTOR, 'MARGEN_K2_PCT', dePipe('MARGEN_K2_PCT'))
+  return diferencias.length ? `${AVISO_PARAMETROS_COSTO} ${diferencias.join('. ')}.` : null
+}
+
+/** COSTO_MAX_MXN de AMZ_DICTAMEN por ID de idea, de su semana más reciente (`AAAA-Www` ordena como texto). */
+export function costosDictamen(rows: unknown[][] | undefined): Map<string, { mxn: number | null; semana: string }> {
+  const out = new Map<string, { mxn: number | null; semana: string }>()
+  const t = leerTabla('AMZ_DICTAMEN', rows, ['ID', 'SEMANA', 'COSTO_MAX_MXN'], ['ID', 'SEMANA'], '', '')
+  if (t.estado !== 'ok') return out
+  for (const f of t.datos.filas) {
+    if (!f.ID || !f.SEMANA || f.SEMANA < (out.get(f.ID)?.semana ?? '')) continue
+    out.set(f.ID, { mxn: parseNumber(f.COSTO_MAX_MXN ?? null).value, semana: f.SEMANA })
+  }
+  return out
+}
+
+/** Etiqueta del costo máximo cuando no viene del dictamen (criterio 1). */
+export const ETIQUETA_CALCULADO = 'calculado en el dashboard'
+
+/**
+ * ORD-POS-232 (criterio 1): el costo máximo que usan el tabulador y la bandeja. `mxn` es el COSTO_MAX_MXN del dictamen
+ * de la semana más reciente de la idea si lo tiene; si no, el cálculo propio (`fuente: 'DASHBOARD'`, respaldo).
+ */
+export interface CostoMaximoVista extends CostoMaximo {
+  fuente: 'DICTAMEN' | 'DASHBOARD'
+  /** Semana del dictamen de donde sale `mxn`; null con el respaldo. */
+  semanaDictamen: string | null
+  /** El cálculo del dashboard (siempre), para mostrarlo junto al del dictamen. */
+  calculadoMxn: number | null
+}
+
 export interface FilaComparada {
   id: string
   estado: string | null
@@ -431,6 +516,11 @@ export interface FilaComparada {
   costo: CostoAterrizado
   /** `COSTO_ATERRIZADO_CALC_MXN` de la hoja, si lo tiene, y si difiere del cálculo (más de 1 MXN). */
   calcHoja: { valor: string; difiere: boolean } | null
+  /**
+   * ORD-POS-232 (criterio 4): `COSTO_ATERRIZADO_MXN` capturado en la hoja, junto al costo por set calculado. `difiere`
+   * solo si los dos son números y se separan más de 1 MXN. Solo se muestra; nunca se escribe.
+   */
+  capturado: { valor: string; mxn: number | null; difiere: boolean } | null
   /** porSet − COSTO_MAX_MXN: ≤ 0 cumple; null = «Por confirmar». */
   diferenciaMxn: number | null
   /**
@@ -446,7 +536,7 @@ export interface FilaComparada {
 
 export interface Comparacion {
   productoId: string
-  costoMaximo: CostoMaximo
+  costoMaximo: CostoMaximoVista
   filas: FilaComparada[]
 }
 
@@ -458,6 +548,8 @@ export interface TabuladorVista {
   comparar: (productoId: string, ideaId: string | null) => Comparacion
   /** ORD-POS-149: filas de PIPE_COTIZACIONES con las columnas de §3.3 y las de la migración (§14.1 y §16.1). */
   cotizaciones: Fila[]
+  /** ORD-POS-232 (criterio 3): aviso si los parámetros de costo de SETTINGS y de PIPE_PARAMETROS no coinciden; si no, null. */
+  avisoParametros: string | null
 }
 
 const COLUMNAS_LECTURA = [...COLUMNAS_COTIZACIONES, ...COLUMNAS_MIGRACION_COTIZACIONES] as const
@@ -475,9 +567,19 @@ function ordenar(a: FilaComparada, b: FilaComparada): number {
 
 const ESTADO_NORMAL = (e: string | null) => (e ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
 
-export function construirTabulador(raw: PipeRaw & { UNIT_ECONOMICS?: unknown[][]; AMZ_RESUMEN?: unknown[][] }): TabuladorVista {
+/**
+ * ORD-POS-232 (criterio 3): SETTINGS del motor, que el lector de /eco pide en su mismo batchGet, solo si existe y solo
+ * lectura. De ella solo se usan las claves de costo de PARAMETROS_COSTO_MOTOR.
+ */
+export const TABULADOR_TABS = ['SETTINGS'] as const
+export type TabuladorTab = (typeof TABULADOR_TABS)[number]
+
+export type TabuladorRaw = PipeRaw & { UNIT_ECONOMICS?: unknown[][]; AMZ_RESUMEN?: unknown[][]; AMZ_DICTAMEN?: unknown[][]; SETTINGS?: unknown[][] }
+
+export function construirTabulador(raw: TabuladorRaw): TabuladorVista {
   const parametros = leerParametros(raw.PIPE_PARAMETROS)
   const amz = datosAmazon(raw)
+  const dictamen = costosDictamen(raw.AMZ_DICTAMEN)
   const t = leerTabla('PIPE_COTIZACIONES', raw.PIPE_COTIZACIONES, COLUMNAS_LECTURA, ['COTIZACION_ID', 'PRODUCTO_ID'],
     'PIPE_COTIZACIONES: pestaña sin crear.', 'PIPE_COTIZACIONES: sin filas todavía.')
   const migracion = raw.PIPE_COTIZACIONES ? migracionCotizaciones((raw.PIPE_COTIZACIONES[0] ?? []).map((h) => (h == null ? null : String(h)))) : null
@@ -487,12 +589,18 @@ export function construirTabulador(raw: PipeRaw & { UNIT_ECONOMICS?: unknown[][]
   const cotizaciones = t.estado === 'ok' ? t.datos.filas : []
 
   function comparar(productoId: string, ideaId: string | null): Comparacion {
-    const max = costoMaximo(ideaId, amz, parametros)
+    const calculado = costoMaximo(ideaId, amz, parametros)
+    const d = ideaId ? dictamen.get(ideaId) : undefined
+    const max: CostoMaximoVista = d && d.mxn !== null
+      ? { ...calculado, mxn: d.mxn, porConfirmar: [], fuente: 'DICTAMEN', semanaDictamen: d.semana, calculadoMxn: calculado.mxn }
+      : { ...calculado, fuente: 'DASHBOARD', semanaDictamen: null, calculadoMxn: calculado.mxn }
     const filas = cotizaciones.filter((c) => c.PRODUCTO_ID === productoId && c.COTIZACION_ID).map((c): FilaComparada => {
       const costo = costoAterrizado(c, parametros)
       const prov = c.PROVEEDOR_ID ? proveedores.get(c.PROVEEDOR_ID) : undefined
       const moq = noNegativo(c.MOQ)
       const calc = c.COSTO_ATERRIZADO_CALC_MXN ?? null
+      const capt = c.COSTO_ATERRIZADO_MXN ?? null
+      const captNum = parseNumber(capt).value
       const calcNum = parseNumber(calc).value
       const estado = c.ESTADO ?? null
       return {
@@ -500,6 +608,7 @@ export function construirTabulador(raw: PipeRaw & { UNIT_ECONOMICS?: unknown[][]
         proveedorId: c.PROVEEDOR_ID ?? null, proveedor: prov?.NOMBRE ?? null, pais: c.PAIS_ORIGEN ?? prov?.PAIS ?? null,
         incoterm: c.INCOTERM ?? null, moq, plazoDias: c.PLAZO_PRODUCCION_DIAS ?? null, costo,
         calcHoja: calc === null ? null : { valor: calc, difiere: costo.porSetMxn === null || calcNum === null || Math.abs(calcNum - costo.porSetMxn) > 1 },
+        capturado: capt === null ? null : { valor: capt, mxn: captNum, difiere: captNum !== null && costo.porSetMxn !== null && Math.abs(captNum - costo.porSetMxn) > 1 },
         diferenciaMxn: costo.porSetMxn !== null && max.mxn !== null ? costo.porSetMxn - max.mxn : null,
         capitalPrimerLoteMxn: costo.cantidad !== null && costo.porUnidadPrecioMxn !== null ? costo.cantidad * costo.porUnidadPrecioMxn : null,
         minimoProveedorMxn: moq !== null && costo.porUnidadPrecioMxn !== null ? moq * costo.porUnidadPrecioMxn : null,
@@ -509,7 +618,10 @@ export function construirTabulador(raw: PipeRaw & { UNIT_ECONOMICS?: unknown[][]
     return { productoId, costoMaximo: max, filas: filas.sort(ordenar) }
   }
 
-  return { migracion, parametros, bloque: t.estado === 'ok' ? { ...t, datos: null } : t, comparar, cotizaciones }
+  return {
+    migracion, parametros, bloque: t.estado === 'ok' ? { ...t, datos: null } : t, comparar, cotizaciones,
+    avisoParametros: avisoParametrosCosto(raw.SETTINGS, parametros),
+  }
 }
 
 export interface PrecioObjetivo {
