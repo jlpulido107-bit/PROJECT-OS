@@ -123,6 +123,9 @@ describe('acciones de «Te toca a ti»', () => {
     expect(accionDeOrden(o({ ESTADO: 'REVISADA', PR_URL: 'https://github.com/o/r/pull/42' })))
       .toMatchObject({ texto: 'Fusionar PR #42', href: 'https://github.com/o/r/pull/42', externo: true })
     expect(accionDeOrden(o({ ESTADO: 'REVISADA' }))).toMatchObject({ texto: 'Fusionar o cerrar el PR de ORD-ECO-005', href: '/ordenes#orden-ORD-ECO-005' })
+    // PR_URL que no es https de github.com: no se enlaza (urlGithub).
+    expect(accionDeOrden(o({ ESTADO: 'REVISADA', PR_URL: 'https://otro.example.com/o/r/pull/42' })))
+      .toMatchObject({ texto: 'Fusionar o cerrar el PR de ORD-ECO-005', href: '/ordenes#orden-ORD-ECO-005', externo: false })
     expect(accionDeOrden(o({ ESTADO: 'ENVIADA' }))).toBeNull()
     expect(accionDeOrden(o({ ESTADO: 'PR_ABIERTO' }))).toBeNull()
   })
@@ -294,13 +297,25 @@ describe('render accesible', () => {
     expect(html).toMatch(/role="region" aria-label="Tablero del proyecto, columnas por estado" tabindex="0"/)
     expect(html.match(/<section /g)).toHaveLength(6)
     expect(html).toMatch(/aria-labelledby="columna-en-revision"/)
-    expect(html).toMatch(/id="columna-en-revision"[^>]*>En revisión <span[^>]*aria-label="1 tarjeta">1<\/span>/)
+    expect(html).toMatch(/id="columna-en-revision"[^>]*>En revisión <span[^>]*>1<span class="visually-hidden"> (?:<!-- -->)?tarjeta<\/span><\/span>/)
     expect(html).toContain('<summary>2 órdenes</summary>')
     expect(html).toContain('Prioridad alta')
     expect(html).toContain('Responsable: Claude')
     expect(html).toContain('Hito: </span>Hito corto')
     expect(html).toMatch(/Más atrasada: [^<]+<\/span>/)
     expect(html).not.toContain('draggable')
+  })
+
+  it('con tarjetas en la última columna, su texto oculto queda dentro de un marco que lo recorta (no ensancha la página)', () => {
+    const t = tableroProyecto('ECO', ds({ TAREAS: [tarea('T1', { ESTADO: 'COMPLETADO', PRIORIDAD: 'ALTA', ACTUALIZADO_EN: HOY })] }), HOY)
+    expect(ids(t, 'listo')).toEqual(['T1'])
+    const html = renderToStaticMarkup(createElement(Tablero, { columnas: t.columnas, enlaceListo: '/x', todasListo: false }))
+    // La tarjeta de Listo trae .visually-hidden, que es absoluto: sin un marco posicionado escapa de su overflow.
+    expect(html.slice(html.indexOf('data-columna="listo"'))).toContain('<span class="visually-hidden">Prioridad alta</span>')
+    const css = readFileSync(path.join(__dirname, '..', 'src', 'components', 'proyecto', 'espacio.module.css'), 'utf8')
+    const marco = /^\.tablero \{([^}]*)\}/m.exec(css)![1]!
+    expect(marco).toMatch(/position:\s*relative/)
+    expect(marco).toMatch(/overflow-x:\s*auto/)
   })
 })
 

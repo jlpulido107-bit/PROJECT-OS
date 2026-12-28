@@ -121,7 +121,7 @@ export function Tablero({ columnas, enlaceListo, todasListo }: { columnas: Colum
               {c.titulo}{' '}
               {c.cuenta === null
                 ? <span className="badge badge-muted">sin datos</span>
-                : <span className={styles.conteo} aria-label={`${c.cuenta} ${c.cuenta === 1 ? 'tarjeta' : 'tarjetas'}`}>{c.cuenta}</span>}
+                : <span className={styles.conteo}>{c.cuenta}<span className="visually-hidden"> {c.cuenta === 1 ? 'tarjeta' : 'tarjetas'}</span></span>}
             </h3>
             <p className={styles.regla}>{c.regla}</p>
             {c.avisos.map((a) => <p key={a} className={`small ${styles.aviso}`} role="note">{a}</p>)}

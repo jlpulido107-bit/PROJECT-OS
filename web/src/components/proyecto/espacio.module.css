@@ -34,8 +34,9 @@
 .ordenes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; position: sticky; left: 54px; width: calc(100cqi - 64px); }
 .ordenes li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 /* Tablero (ORD-POS-235): columnas que se desplazan de lado dentro de su marco (nunca la página) y tarjetas tipo Jira. */
+/* position: relative: los .visually-hidden (absolutos) de las tarjetas quedan recortados por el marco, como en .table-wrap (ORD-POS-152). */
 .tablero {
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 12px; overflow-x: auto;
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 12px; overflow-x: auto;
   padding: 4px 2px 12px; max-width: 100%; overscroll-behavior-x: contain;
 }
 .tablero:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

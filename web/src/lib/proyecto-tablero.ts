@@ -1,5 +1,6 @@
 import { isBlocked, sortTasks, taskState } from './aggregate'
 import { addDays } from './dates'
+import { urlGithub } from './estado'
 import { esDelPropietario } from './inicio'
 import { ESTADOS_ORDEN, estadoOrden, SIGUIENTE_PASO, vistaOrden } from './ordenes'
 import { ordenesPorTarea } from './proyecto-espacio'
@@ -81,9 +82,10 @@ export function accionDeOrden(o: Orden): Accion | null {
   const detalle = SIGUIENTE_PASO[estado].texto
   if (estado === 'BORRADOR') return { texto: `Aprobar ${o.id}`, href: anclaOrden(o.id), externo: false, detalle }
   if (estado === 'APROBADA') return { texto: `Enviar ${o.id}`, href: anclaOrden(o.id), externo: false, detalle }
-  const n = numeroPr(o.prUrl)
-  return n && o.prUrl
-    ? { texto: `Fusionar PR #${n}`, href: o.prUrl, externo: true, detalle: `${detalle} (${o.id})` }
+  const pr = urlGithub(o.prUrl)
+  const n = numeroPr(pr)
+  return n && pr
+    ? { texto: `Fusionar PR #${n}`, href: pr, externo: true, detalle: `${detalle} (${o.id})` }
     : { texto: `Fusionar o cerrar el PR de ${o.id}`, href: anclaOrden(o.id), externo: false, detalle }
 }
 
@@ -177,7 +179,7 @@ export function tableroProyecto(proyectoId: string, ds: Fuentes, hoy: string, to
       prioridad: t.prioridad,
       responsable: t.responsable,
       hito: t.hitoId ? { id: t.hitoId, nombre: nombreHito.get(t.hitoId) ?? null } : null,
-      ordenes: ordenes.map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, prUrl: o.prUrl })),
+      ordenes: ordenes.map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, prUrl: urlGithub(o.prUrl) })),
       estadoAtrasado: estadoMasAtrasado(ordenes),
       acciones,
     })
