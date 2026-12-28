@@ -216,7 +216,7 @@ function VistaTablero({ base, search, proyectoId, data }: {
   const todas = listoTodas(search.listo)
   const tablero = tableroProyecto(proyectoId, data, todayInMerida(), todas)
   return (
-    <Section title={`Tablero (${tablero.total} ${tablero.total === 1 ? 'tarea' : 'tareas'})`} id="tablero"
+    <Section title={`Tablero (${tablero.total === null ? 'sin datos' : `${tablero.total} ${tablero.total === 1 ? 'tarea' : 'tareas'}`})`} id="tablero"
       actions={<Link href="/ordenes#tu-turno">Ver «Te toca» en órdenes</Link>}>
       <p className="muted small">Solo lectura: las tarjetas no se arrastran. Cada tarea va en la primera columna que le toca; «Te toca a ti» va primero.</p>
       <Tablero columnas={tablero.columnas} todasListo={todas}

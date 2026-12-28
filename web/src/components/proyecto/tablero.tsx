@@ -84,7 +84,7 @@ function Tarjeta({ t }: { t: TarjetaTablero }) {
           </span>
         </p>
       ) : null}
-      <h4 className={styles.titulo}><Link href={`/tareas/${encodeURIComponent(t.id)}`}><Text value={t.nombre} empty="Sin título" /></Link></h4>
+      <h4 className={styles.titulo}><Link href={`/tareas/${encodeURIComponent(t.id)}/editar`}><Text value={t.nombre} empty="Sin título" /></Link></h4>
       <Acciones acciones={t.acciones} />
       <p className={styles.pie}>
         <span className={`mono ${styles.id}`}>{t.id}</span>

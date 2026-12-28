@@ -1,11 +1,13 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { ListaTareas } from '@/components/proyecto/lista-tareas'
 import { Tablero } from '@/components/proyecto/tablero'
 import { buildFixtureTabs } from '@/lib/fixtures'
 import { resumenOrdenes } from '@/lib/ordenes'
+import { listaProyecto } from '@/lib/proyecto-espacio'
 import {
   accionDeOrden, COLUMNAS, columnaDeTarea, estadoMasAtrasado, iniciales, listoTodas, tableroProyecto, type ColumnaId,
 } from '@/lib/proyecto-tablero'
@@ -199,10 +201,70 @@ describe('tablero del proyecto', () => {
     const t = tableroProyecto('ECO', ds({}, ['TAREAS', 'ORDENES_CODEX', 'DECISIONES']), HOY)
     expect(t.columnas.map((c) => c.cuenta)).toEqual([null, null, null, null, null, null])
     expect(t.columnas[0]!.avisos).toHaveLength(3)
-    const solo = tableroProyecto('ECO', ds({ TAREAS: [tarea('T1')] }, ['ORDENES_CODEX']), HOY)
-    expect(solo.columnas.find((c) => c.id === 'en-revision')!.cuenta).toBeNull()
-    expect(solo.columnas.find((c) => c.id === 'por-hacer')!.cuenta).toBe(1)
-    expect(solo.columnas[0]!.avisos).toEqual(['La pestaña ORDENES_CODEX no está disponible.'])
+    expect(t.total).toBeNull()
+  })
+
+  // Las órdenes deciden la columna de todas las tareas; las decisiones, solo «Te toca a ti».
+  it.each([
+    ['TAREAS', [...COLUMNAS]],
+    ['ORDENES_CODEX', [...COLUMNAS]],
+    ['DECISIONES', ['te-toca']],
+  ] as Array<[TabName, ColumnaId[]]>)('si solo falta %s, las columnas que dependen de ella dicen «sin datos» con aviso, con y sin tarjetas', (tab, afectadas) => {
+    for (const filas of [[], [tarea('T1'), tarea('T2', { RESPONSABLE: 'Persona demo' })]]) {
+      const t = tableroProyecto('ECO', ds({ TAREAS: filas }, [tab]), HOY)
+      for (const c of t.columnas) {
+        const falta = afectadas.includes(c.id)
+        expect(c.cuenta, c.id).toBe(falta ? null : c.tarjetas.length)
+        expect(c.avisos, c.id).toEqual(falta ? [`La pestaña ${tab} no está disponible: esta columna puede estar incompleta.`] : [])
+      }
+      const html = renderToStaticMarkup(createElement(Tablero, { columnas: t.columnas, enlaceListo: '/x', todasListo: false }))
+      expect(html.match(/>sin datos</g)).toHaveLength(afectadas.length)
+      expect(html.match(/role="note"/g)).toHaveLength(afectadas.length)
+      if (afectadas.length === COLUMNAS.length) expect(html).not.toMatch(/aria-label="\d+ tarjetas?"|Nada aquí/)
+    }
+  })
+})
+
+/** ¿Hay una página de Next (`page.tsx`) para esta ruta? Recorre src/app: `(grupo)` no cuenta y `[id]` acepta un segmento. */
+function existePagina(ruta: string): boolean {
+  const buscar = (dir: string, seg: string[]): boolean => {
+    if (!seg.length && existsSync(path.join(dir, 'page.tsx'))) return true
+    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).some((e) => {
+      const sub = path.join(dir, e.name)
+      if (/^\(.+\)$/.test(e.name)) return buscar(sub, seg)
+      return seg.length > 0 && (e.name === seg[0] || /^\[[^.\]]+\]$/.test(e.name)) && buscar(sub, seg.slice(1))
+    })
+  }
+  return buscar(path.join(__dirname, '..', 'src', 'app'), ruta.split(/[?#]/)[0]!.split('/').filter(Boolean))
+}
+
+describe('los enlaces llevan a una página que existe', () => {
+  const internos = (html: string) => [...html.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1]!)
+  const d = ds({
+    TAREAS: [tarea('T1', { RESPONSABLE: 'Persona demo' }), tarea('T2'), tarea('T3', { ESTADO: 'COMPLETADO', ACTUALIZADO_EN: HOY })],
+    ORDENES_CODEX: [orden('ORD-ECO-001', 'T2', { ESTADO: 'BORRADOR' })],
+    DECISIONES: [{ DECISION_ID: 'DEC-ECO-1', PROYECTO_ID: 'ECO', ASUNTO: 'x', ESTADO: 'PENDIENTE' }],
+  })
+
+  it('el buscador de páginas distingue las que existen de las que no', () => {
+    expect(existePagina('/tareas/T1/editar')).toBe(true)
+    expect(existePagina('/ordenes#orden-x')).toBe(true)
+    expect(existePagina('/tareas/T1')).toBe(false)
+  })
+
+  it('Tablero: título, «Tarea a tu nombre», órdenes y decisiones', () => {
+    const t = tableroProyecto('ECO', d, HOY)
+    const hrefs = internos(renderToStaticMarkup(createElement(Tablero, { columnas: t.columnas, enlaceListo: '/proyectos/ECO?vista=tablero', todasListo: false })))
+    expect(hrefs.filter((h) => h === '/tareas/T1/editar')).toHaveLength(2)
+    expect(hrefs).toEqual(expect.arrayContaining(['/tareas/T2/editar', '/tareas/T3/editar']))
+    expect(hrefs.filter((h) => !existePagina(h))).toEqual([])
+  })
+
+  it('Lista: el nombre de cada tarea', () => {
+    const { filas } = listaProyecto('ECO', d.tareas, d.ordenes, d.hitos, { estado: undefined, responsable: undefined })
+    const hrefs = internos(renderToStaticMarkup(createElement(ListaTareas, { filas })))
+    expect([...hrefs].sort()).toEqual(['/tareas/T1/editar', '/tareas/T2/editar', '/tareas/T3/editar'])
+    expect(hrefs.filter((h) => !existePagina(h))).toEqual([])
   })
 })
 

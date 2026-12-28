@@ -122,7 +122,7 @@ export interface Columna {
   titulo: string
   regla: string
   tarjetas: TarjetaTablero[]
-  /** Tarjetas de la columna; null si falta la fuente que la llena (nunca 0 por falta de datos). */
+  /** Tarjetas de la columna; null si falta alguna de sus fuentes (nunca 0 ni un conteo parcial por falta de datos). */
   cuenta: number | null
   /** Fuentes que faltan para esta columna. */
   avisos: string[]
@@ -132,13 +132,13 @@ export interface Columna {
 
 export interface Tablero {
   columnas: Columna[]
-  /** Tareas del proyecto. */
-  total: number
+  /** Tareas del proyecto; null si falta la pestaña TAREAS. */
+  total: number | null
 }
 
 type Fuentes = Pick<Dataset, 'tareas' | 'ordenes' | 'decisiones' | 'hitos' | 'tabs'>
 
-const sinPestana = (tab: string) => `La pestaña ${tab} no está disponible.`
+const sinPestana = (tab: string) => `La pestaña ${tab} no está disponible: esta columna puede estar incompleta.`
 
 /** Las seis columnas del tablero del proyecto. `hoy` es la fecha civil de Mérida (todayInMerida). */
 export function tableroProyecto(proyectoId: string, ds: Fuentes, hoy: string, todasListo = false): Tablero {
@@ -166,7 +166,7 @@ export function tableroProyecto(proyectoId: string, ds: Fuentes, hoy: string, to
     const acciones: Accion[] = columna !== 'te-toca' ? [] : [
       ...ordenes.filter((o) => delProyecto(proyectoId)(o) && enTuTurno(o)).map(accionDeOrden).filter((a) => a !== null),
       ...(taskState(t) === 'abierta' && t.responsable !== null && esDelPropietario(t)
-        ? [{ texto: 'Tarea a tu nombre', href: `/tareas/${encodeURIComponent(t.id)}`, externo: false }]
+        ? [{ texto: 'Tarea a tu nombre', href: `/tareas/${encodeURIComponent(t.id)}/editar`, externo: false }]
         : []),
     ]
     porColumna.get(columna)!.push({
@@ -208,20 +208,18 @@ export function tableroProyecto(proyectoId: string, ds: Fuentes, hoy: string, to
 
   const columnas = COLUMNAS.map((id): Columna => {
     const tarjetas = porColumna.get(id)!
+    // Las órdenes deciden la columna de cada tarea (regla 1), así que sin ellas ninguna columna es fiable.
     const avisos: string[] = []
     if (!tareasOk) avisos.push(sinPestana('TAREAS'))
-    if (!ordenesOk && (id === 'te-toca' || id === 'en-revision' || id === 'en-curso')) avisos.push(sinPestana('ORDENES_CODEX'))
+    if (!ordenesOk) avisos.push(sinPestana('ORDENES_CODEX'))
     if (!decisionesOk && id === 'te-toca') avisos.push(sinPestana('DECISIONES'))
-    const sinFuente = id === 'te-toca'
-      ? !tareasOk && !ordenesOk && !decisionesOk
-      : id === 'en-revision' ? !tareasOk || !ordenesOk : !tareasOk
     return {
       id, titulo: TITULO_COLUMNA[id], regla: REGLA_COLUMNA[id], tarjetas,
-      cuenta: sinFuente ? null : tarjetas.length, avisos,
+      cuenta: avisos.length ? null : tarjetas.length, avisos,
       ...(id === 'listo' ? { ocultas } : {}),
     }
   })
-  return { columnas, total: tareas.length }
+  return { columnas, total: tareasOk ? tareas.length : null }
 }
 
 /** Iniciales para el círculo del responsable: la primera letra de las dos primeras palabras. */
