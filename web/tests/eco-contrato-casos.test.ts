@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { construirEco, type EcoRaw } from '@/lib/radaros/eco'
 import { tarjetaCarta } from '@/lib/radaros/eco-carta'
 import { mejorCotizacion } from '@/lib/radaros/pipeline-compras'
@@ -9,6 +9,21 @@ import { mejorCotizacion } from '@/lib/radaros/pipeline-compras'
  * produce el día de prueba de RADAROS, copiada sin editar (ver fixtures/README.md). Si RADAROS cambia un encabezado que
  * /eco lee, esta prueba falla en vez de romperse la página. Solo lectura: sin red ni escritura.
  */
+
+/**
+ * Columnas que pide cada lector, tomadas del código y no a mano (ORD-POS-231, H1): todos los lectores de /eco (eco.ts,
+ * eco-ficha.ts, eco-carta.ts, eco-semana.ts, pipeline.ts y pipeline-tabulador.ts) leen con `leerTabla` y le pasan ahí sus
+ * columnas. Se anota lo que piden y se llama a la función real, sin cambiar lo que devuelve.
+ */
+const lecturas = vi.hoisted(() => [] as Array<{ tab: string; columnas: readonly string[] }>)
+vi.mock('@/lib/radaros/tabla', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/radaros/tabla')>()
+  const leerTabla: typeof real.leerTabla = (tab, rows, columnas, ...resto) => {
+    lecturas.push({ tab, columnas })
+    return real.leerTabla(tab, rows, columnas, ...resto)
+  }
+  return { ...real, leerTabla }
+})
 
 interface Pestana { encabezados: unknown[]; filas: unknown[][] }
 const foto = JSON.parse(readFileSync(new URL('./fixtures/libro_eco_casos.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -46,6 +61,40 @@ function tarjeta(id: string) {
   return { ficha, carta: tarjetaCarta(id, vista.carta!.nombre(id), ficha) }
 }
 
+/** Por pestaña de `r`: los encabezados que /eco pide al construir la vista y cuáles de ellos no están en la fila 1. */
+function contrato(r: EcoRaw): Record<string, { pide: string[]; faltan: string[] }> {
+  lecturas.length = 0
+  construirEco(r, NOW)
+  return Object.fromEntries(Object.entries(r).map(([tab, filas]) => {
+    const pide = [...new Set(lecturas.filter((l) => l.tab === tab).flatMap((l) => l.columnas))]
+    return [tab, { pide, faltan: pide.filter((c) => !filas[0]!.includes(c)).sort() }]
+  }))
+}
+
+const faltantes = (r: EcoRaw) => Object.fromEntries(Object.entries(contrato(r)).map(([tab, c]) => [tab, c.faltan]))
+
+/**
+ * Lo único escrito a mano: las columnas que /eco pide y la foto de hoy no trae. Cualquier otra que falte es un encabezado
+ * que RADAROS cambió. Si una actualización de la foto trae alguna de estas, se quita de aquí.
+ */
+const FALTAN_HOY: Record<string, string[]> = {
+  AMZ_AVISOS: [],
+  AMZ_CANDIDATOS: [],
+  AMZ_DICTAMEN: [],
+  AMZ_NICHO_TOP: [],
+  // La ficha usa VENTAS_MES solo si no hay DEMANDA_VENTAS_MES, que la foto sí trae.
+  AMZ_RESUMEN: ['VENTAS_MES'],
+  // Las 17 columnas de la migración §14.1 y §16.1 (las retoma ORD-POS-232).
+  PIPE_COTIZACIONES: [
+    'AGENTE_ADUANAL', 'CANTIDAD_COTIZADA', 'CERTIFICADO_ORIGEN', 'COSTO_ATERRIZADO_CALC_MXN', 'DTA', 'EVIDENCIA_URL',
+    'FLETE_CEDIS', 'FLETE_INTERNACIONAL', 'FLETE_LOCAL_EXPORT', 'IGI_PCT', 'PAIS_ORIGEN', 'PRECIO_HISTORIAL', 'PRECIO_POR',
+    'SEGURO', 'TIPO_CAMBIO', 'TIPO_CAMBIO_FECHA', 'UNIDADES_POR_SET',
+  ],
+  PIPE_PARAMETROS: [],
+  // Sin ellas, eco-semana usa el texto de la ETAPA.
+  PIPE_PRODUCTOS: ['FASE', 'SIGUIENTE_PASO'],
+}
+
 describe('contrato de /eco con la foto del libro de casos de RADAROS (ORD-POS-231)', () => {
   it('la foto trae las pestañas del día de prueba', () => {
     expect(Object.keys(raw).sort()).toEqual([
@@ -77,6 +126,21 @@ describe('contrato de /eco con la foto del libro de casos de RADAROS (ORD-POS-23
       // «sin-filas» se acepta: AMZ_CANDIDATOS viene vacía en la foto (solo encabezados).
       'vista.semana.buscador': 'sin-filas',
     })
+  })
+
+  it('la foto trae los encabezados que /eco lee, salvo los que se sabe que faltan', () => {
+    expect(faltantes(raw)).toEqual(FALTAN_HOY)
+  })
+
+  it.each(Object.keys(FALTAN_HOY))('%s: renombrar cualquiera de los encabezados que /eco lee rompe el contrato', (tab) => {
+    const { pide, faltan } = contrato(raw)[tab]!
+    const presentes = pide.filter((c) => !faltan.includes(c))
+    expect(presentes.length).toBeGreaterThan(0)
+    for (const col of presentes) {
+      const [encabezados, ...filas] = raw[tab as keyof EcoRaw]!
+      const cambiado: EcoRaw = { ...raw, [tab]: [encabezados!.map((h) => (h === col ? `${col}_X` : h)), ...filas] }
+      expect(faltantes(cambiado), `${tab}.${col}`).toEqual({ ...FALTAN_HOY, [tab]: [...FALTAN_HOY[tab]!, col].sort() })
+    }
   })
 
   it('eco-semana lee el dictamen, el proceso y los avisos de 2026-W52', () => {
