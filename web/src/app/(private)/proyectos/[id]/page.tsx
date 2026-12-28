@@ -8,6 +8,7 @@ import { TaskCard } from '@/components/task-card'
 import { FiltroAuto } from '@/components/filtro-auto'
 import { ListaTareas } from '@/components/proyecto/lista-tareas'
 import { DonaEstados, TarjetasResumen } from '@/components/proyecto/resumen'
+import { Tablero } from '@/components/proyecto/tablero'
 import espacio from '@/components/proyecto/espacio.module.css'
 import { DateText, Empty, ExternalLink, humanize, Section, StateBadge, Text } from '@/components/ui'
 import { distinctValues, FILTER_EMPTY_VALUE, formatMinutes, indexTasks, projectStats, sortTasks } from '@/lib/aggregate'
@@ -17,6 +18,7 @@ import type { Dataset } from '@/lib/types'
 import {
   filtrosLista, listaProyecto, resumenProyecto, tareasPorEstado, vistaProyecto, type FiltrosLista, type VistaProyecto,
 } from '@/lib/proyecto-espacio'
+import { listoTodas, tableroProyecto } from '@/lib/proyecto-tablero'
 
 export const metadata: Metadata = { title: 'Proyecto' }
 
@@ -25,8 +27,7 @@ const EVIDENCE_LIMIT = 20
 type Search = Record<string, string | string[] | undefined>
 
 /**
- * Espacio del proyecto (ORD-POS-234, DEC-POS-061): pestañas Resumen (por defecto) y Lista por `?vista=`; Tablero queda
- * «próximamente» (ORD-POS-235). Resumen conserva todo lo que la página ya mostraba (hitos, tareas con sus acciones,
+ * Espacio del proyecto (ORD-POS-234 y 235, DEC-POS-061): pestañas Resumen (por defecto), Lista y Tablero por `?vista=`. Resumen conserva todo lo que la página ya mostraba (hitos, tareas con sus acciones,
  * evidencias y decisiones). Solo lectura: la página no escribe; los enlaces de edición llevan a las páginas de siempre.
  */
 function Pestanas({ base, vista }: { base: string; vista: VistaProyecto }) {
@@ -34,7 +35,7 @@ function Pestanas({ base, vista }: { base: string; vista: VistaProyecto }) {
     <nav className={espacio.pestanas} aria-label="Vistas del proyecto">
       <Link href={`${base}?vista=resumen`} aria-current={vista === 'resumen' ? 'page' : undefined}>Resumen</Link>
       <Link href={`${base}?vista=lista`} aria-current={vista === 'lista' ? 'page' : undefined}>Lista</Link>
-      <span className={espacio.proxima} aria-disabled="true">Tablero <span className="badge badge-muted">próximamente</span></span>
+      <Link href={`${base}?vista=tablero`} aria-current={vista === 'tablero' ? 'page' : undefined}>Tablero</Link>
     </nav>
   )
 }
@@ -117,7 +118,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
       <Pestanas base={base} vista={vista} />
 
-      {vista === 'lista' ? <VistaLista base={base} search={search} proyectoId={project.id} data={data} /> : <>
+      {vista === 'lista' ? <VistaLista base={base} search={search} proyectoId={project.id} data={data} />
+        : vista === 'tablero' ? <VistaTablero base={base} search={search} proyectoId={project.id} data={data} /> : <>
       <Section title="Resumen" id="resumen">
         <TarjetasResumen r={resumenProyecto(tareas, todayInMerida(), data.tabs.TAREAS.ok)} />
         <h3>Tareas por estado</h3>
@@ -168,7 +170,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {decisiones.length === 0 ? <Empty>No hay decisiones registradas para este proyecto.</Empty> : (
           <ul className="cards">
             {decisiones.map((d) => (
-              <li key={d.id} className="card">
+              <li key={d.id} id={`decision-${d.id}`} className="card">
                 <h3 className="card-title"><span className="mono">{d.id}</span> · <Text value={d.asunto} empty="Sin asunto" /></h3>
                 <div className="badges"><StateBadge code={d.estado} /><DateText value={d.fecha} /></div>
                 <p><strong>Decisión:</strong> <Text value={d.decision} /></p>
@@ -204,6 +206,21 @@ function VistaLista({ base, search, proyectoId, data }: {
           tarea de este proyecto en TAREA_ID: está{lista.ordenesSinTarea === 1 ? '' : 'n'} en /ordenes.
         </p>
       ) : null}
+    </Section>
+  )
+}
+
+function VistaTablero({ base, search, proyectoId, data }: {
+  base: string; search: Search; proyectoId: string; data: Dataset
+}) {
+  const todas = listoTodas(search.listo)
+  const tablero = tableroProyecto(proyectoId, data, todayInMerida(), todas)
+  return (
+    <Section title={`Tablero (${tablero.total} ${tablero.total === 1 ? 'tarea' : 'tareas'})`} id="tablero"
+      actions={<Link href="/ordenes#tu-turno">Ver «Te toca» en órdenes</Link>}>
+      <p className="muted small">Solo lectura: las tarjetas no se arrastran. Cada tarea va en la primera columna que le toca; «Te toca a ti» va primero.</p>
+      <Tablero columnas={tablero.columnas} todasListo={todas}
+        enlaceListo={todas ? `${base}?vista=tablero` : `${base}?vista=tablero&listo=todas`} />
     </Section>
   )
 }
