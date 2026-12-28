@@ -127,6 +127,19 @@ describe('ORD-POS-232: un solo costo máximo en /eco', () => {
     expect(sin.listas.find((x) => x.id === 'CQ-018-1')?.fuenteMaximo).toBe('DASHBOARD')
   })
 
+  it.each([
+    ['1,179.50', 1179.5], ['$1,234.50', 1234.5], ['1,234', 1234], ['$179.00', 179], ['179.00 MXN', 179], ['179.5', 179.5],
+  ])('criterio 1 (H1): COSTO_MAX_MXN «%s» da el mismo número en el tabulador, la bandeja y la ficha', (celda, esperado) => {
+    const filas = dictamen.filas.map((f) => (f[0] === 'EC-018' ? f.map((v, i) => (i === iMax ? celda : v)) : f))
+    const { vista, cmp, ficha } = numeros({ ...conColumnas(base), AMZ_DICTAMEN: [dictamen.encabezados, ...filas] }, 'EC-018')
+    expect(cmp.costoMaximo).toMatchObject({ mxn: esperado, fuente: 'DICTAMEN' })
+    expect(ficha.pagar.conIva!.costoMax).toBe(esperado)
+    const t = construirBandeja(vista.pipeline, vista.tabulador).listas.find((x) => x.id === 'CQ-018-1')!
+    expect(t.fuenteMaximo).toBe('DICTAMEN')
+    expect(t.comparada?.diferenciaMxn).toBeCloseTo(120 - esperado, 6)
+    expect(t.objetivo?.valor).toBeCloseTo(esperado, 6)
+  })
+
   it('criterio 3: SETTINGS se pide en el mismo batchGet de /eco', () => {
     expect(ECO_LECTURA).toContain('SETTINGS')
   })
@@ -184,5 +197,17 @@ describe('ORD-POS-232: un solo costo máximo en /eco', () => {
     // Sin costo por set (la foto sin columnas) no hay con qué comparar: no avisa.
     expect(construirEco(base, NOW).tabulador.comparar('PP-018', null).filas.find((f) => f.id === 'CQ-018-1')!.capturado)
       .toEqual({ valor: '150', mxn: 150, difiere: false })
+  })
+
+  it.each([
+    ['$150.00', 150, true], ['1,150.00', 1150, true], ['$1,150', 1150, true], ['$120.50', 120.5, false],
+  ])('criterio 4 (H2): COSTO_ATERRIZADO_MXN «%s» se lee como número y avisa solo si difiere > 1 MXN', (celda, mxn, difiere) => {
+    const [enc, ...filas] = base.PIPE_COTIZACIONES!
+    const iId = enc!.indexOf('COTIZACION_ID')
+    const iCosto = enc!.indexOf('COSTO_ATERRIZADO_MXN')
+    const r = conColumnas({ ...base, PIPE_COTIZACIONES: [enc!, ...filas.map((f) => (f[iId] === 'CQ-018-1' ? f.map((v, i) => (i === iCosto ? celda : v)) : f))] })
+    // El costo por set calculado de CQ-018-1 es 120 MXN.
+    expect(construirEco(r, NOW).tabulador.comparar('PP-018', null).filas.find((f) => f.id === 'CQ-018-1')!.capturado)
+      .toEqual({ valor: celda, mxn, difiere })
   })
 })

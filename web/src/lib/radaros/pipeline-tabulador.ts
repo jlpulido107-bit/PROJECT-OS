@@ -1,5 +1,6 @@
 import { cellText, normalizeCode, parseFraction, parseNumber } from '../parse'
 import { COLUMNAS_COTIZACIONES, ESTADOS_COTIZACION, type PipeRaw } from './pipeline'
+import { numeroCelda } from './eco-semana'
 import { leerTabla, type Bloque, type Fila } from './tabla'
 
 /**
@@ -475,14 +476,14 @@ export function avisoParametrosCosto(settings: unknown[][] | undefined, p: Param
   return diferencias.length ? `${AVISO_PARAMETROS_COSTO} ${diferencias.join('. ')}.` : null
 }
 
-/** COSTO_MAX_MXN de AMZ_DICTAMEN por ID de idea, de su semana más reciente (`AAAA-Www` ordena como texto). */
+/** COSTO_MAX_MXN de AMZ_DICTAMEN por ID de idea, de su semana más reciente (`AAAA-Www` ordena como texto); mismo lector que la ficha. */
 export function costosDictamen(rows: unknown[][] | undefined): Map<string, { mxn: number | null; semana: string }> {
   const out = new Map<string, { mxn: number | null; semana: string }>()
   const t = leerTabla('AMZ_DICTAMEN', rows, ['ID', 'SEMANA', 'COSTO_MAX_MXN'], ['ID', 'SEMANA'], '', '')
   if (t.estado !== 'ok') return out
   for (const f of t.datos.filas) {
     if (!f.ID || !f.SEMANA || f.SEMANA < (out.get(f.ID)?.semana ?? '')) continue
-    out.set(f.ID, { mxn: parseNumber(f.COSTO_MAX_MXN ?? null).value, semana: f.SEMANA })
+    out.set(f.ID, { mxn: numeroCelda(f.COSTO_MAX_MXN), semana: f.SEMANA })
   }
   return out
 }
@@ -600,7 +601,7 @@ export function construirTabulador(raw: TabuladorRaw): TabuladorVista {
       const moq = noNegativo(c.MOQ)
       const calc = c.COSTO_ATERRIZADO_CALC_MXN ?? null
       const capt = c.COSTO_ATERRIZADO_MXN ?? null
-      const captNum = parseNumber(capt).value
+      const captNum = numeroCelda(capt)
       const calcNum = parseNumber(calc).value
       const estado = c.ESTADO ?? null
       return {
