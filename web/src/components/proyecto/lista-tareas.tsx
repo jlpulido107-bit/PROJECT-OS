@@ -25,7 +25,7 @@ export function ListaTareas({ filas }: { filas: TareaFila[] }) {
   })
 
   return (
-    <div className="table-wrap">
+    <div className={`table-wrap ${styles.marco}`}>
       <table className={styles.lista} aria-label="Tareas del proyecto con sus órdenes">
         <thead>
           <tr>

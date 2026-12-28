@@ -97,7 +97,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <p className="breadcrumb"><Link href="/proyectos">← Proyectos</Link></p>
       <h1><span className="mono">{project.id}</span> · <Text value={project.nombre} empty="Sin nombre" /></h1>
       <Freshness data={data} />
-      <TabWarnings data={data} tabs={['HITOS', 'TAREAS', 'EVIDENCIAS', 'DECISIONES', 'DEPENDENCIAS', 'TIEMPOS']} />
+      <TabWarnings data={data} tabs={['HITOS', 'TAREAS', 'EVIDENCIAS', 'DECISIONES', 'DEPENDENCIAS', 'TIEMPOS', 'ORDENES_CODEX']} />
 
       <div className="badges">
         <StateBadge code={project.estado} />

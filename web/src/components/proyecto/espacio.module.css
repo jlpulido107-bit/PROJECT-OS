@@ -17,6 +17,7 @@
 .leyenda li { display: flex; gap: 8px; align-items: center; }
 .muestra { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 3px; flex: 0 0 auto; }
 .leyenda strong { font-variant-numeric: tabular-nums; min-width: 2ch; }
+.marco { container-type: inline-size; }
 .lista th, .lista td { vertical-align: middle; }
 .alternar { width: 44px; padding: 4px; }
 .boton {
@@ -30,5 +31,6 @@
 .id { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 .cuenta { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
 .sub > td { background: var(--muted-bg); padding-left: 54px; }
-.ordenes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+/* Se queda en el ancho visible del marco aunque la tabla se desplace de lado (54px + 10px de relleno de la celda). */
+.ordenes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; position: sticky; left: 54px; width: calc(100cqi - 64px); }
 .ordenes li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }

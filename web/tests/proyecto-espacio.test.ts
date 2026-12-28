@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ListaTareas } from '@/components/proyecto/lista-tareas'
 import { DonaEstados, TarjetasResumen } from '@/components/proyecto/resumen'
 import { buildFixtureTabs } from '@/lib/fixtures'
@@ -14,6 +14,11 @@ import { buildDataset } from '@/lib/table'
 import type { RawTabs } from '@/lib/types'
 
 /** Espacio de proyecto de /proyectos/[id] (ORD-POS-234): Resumen, Lista y que la página no escriba. */
+
+const estado = vi.hoisted(() => ({ data: null as unknown }))
+vi.mock('@/lib/page-data', () => ({ privateData: async () => ({ user: { email: 'lector@example.com' }, result: { ok: true, data: estado.data } }) }))
+vi.mock('@/components/operations/write-access', () => ({ writeAccess: () => ({ allowed: false }) }))
+vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('notFound') }, useRouter: () => ({ refresh: () => undefined }) }))
 
 const HOY = '2026-12-27'
 type Row = Record<string, string>
@@ -191,6 +196,31 @@ describe('Lista: tarea → órdenes', () => {
     const f = buildDataset(buildFixtureTabs(HOY), { source: 'fixtures', fetchedAt: 0 })
     const l = listaProyecto('ECO', f.tareas, f.ordenes, f.hitos, {})
     expect(l.filas.map((x) => [x.id, x.ordenes.map((o) => o.id)])).toEqual([['DEMO-005', ['ORD-ECO-901']]])
+  })
+})
+
+describe('avisos de la página', () => {
+  async function pagina(cambiar: (raw: RawTabs) => void) {
+    const raw = buildFixtureTabs(HOY)
+    cambiar(raw)
+    estado.data = buildDataset(raw, { source: 'fixtures', fetchedAt: 0 })
+    const { default: ProjectPage } = await import('@/app/(private)/proyectos/[id]/page')
+    return renderToStaticMarkup(await ProjectPage({
+      params: Promise.resolve({ id: 'ECO' }), searchParams: Promise.resolve({ vista: 'lista' }),
+    }))
+  }
+
+  it('la Lista avisa si ORDENES_CODEX no se pudo leer', async () => {
+    const html = await pagina((raw) => { delete raw.ORDENES_CODEX })
+    expect(html).toContain('Tarea demo pendiente')
+    expect(html).not.toContain('ORD-ECO-901')
+    expect(html).toMatch(/role="alert".*Datos incompletos.*<code>ORDENES_CODEX<\/code>/)
+  })
+
+  it('con ORDENES_CODEX completa no hay aviso', async () => {
+    const html = await pagina(() => {})
+    expect(html).toContain('ORD-ECO-901')
+    expect(html).not.toContain('Datos incompletos')
   })
 })
 
