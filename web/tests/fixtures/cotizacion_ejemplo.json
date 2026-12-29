@@ -1,0 +1,28 @@
+{
+ "NOTA": "Cotización ficticia de ejemplo para el día 2 del día de prueba (ORD-ECO-075); no es una cotización real.",
+ "PIPE_COTIZACIONES": {
+  "COTIZACION_ID": "CQ-016-1",
+  "PRODUCTO_ID": "PP-016",
+  "PROVEEDOR_ID": "PRV-PRUEBA-01",
+  "ESTADO": "RECIBIDA",
+  "FECHA_SOLICITUD": "2026-12-17",
+  "FECHA_RESPUESTA_ESPERADA": "",
+  "FECHA_RECIBIDA": "2026-12-22",
+  "PRECIO_UNIT": "",
+  "MONEDA": "MXN",
+  "MOQ": 100,
+  "PLAZO_PRODUCCION_DIAS": "",
+  "INCOTERM": "DDP",
+  "COSTO_ATERRIZADO_MXN": 130,
+  "MUESTRA_ESTADO": "",
+  "MUESTRA_FECHA_PEDIDO": "",
+  "MUESTRA_FECHA_ESPERADA": "",
+  "MUESTRA_FECHA_RECIBIDA": "",
+  "MUESTRA_COSTO": "",
+  "MUESTRA_MONEDA": "",
+  "NOTAS": "cotización ficticia",
+  "CREADO": "2026-12-17",
+  "ACTUALIZADO": "2026-12-22",
+  "VERSION": 1
+ }
+}
