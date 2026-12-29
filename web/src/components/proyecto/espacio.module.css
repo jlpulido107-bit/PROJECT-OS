@@ -1,11 +1,10 @@
-/* Espacio de proyecto (ORD-POS-234): pestañas, tarjetas del Resumen, dona por estado y Lista con subtareas. Sin dependencias. */
+/* Espacio de proyecto (ORD-POS-234 y 235): pestañas, tarjetas del Resumen, dona por estado, Lista con subtareas y Tablero. Sin dependencias. */
 .pestanas { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin: 0.75rem 0 1rem; }
-.pestanas a, .pestanas .proxima {
+.pestanas a {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; white-space: nowrap; margin-bottom: -1px;
   border-bottom: 3px solid transparent; color: var(--text); text-decoration: none;
 }
 .pestanas a[aria-current="page"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
-.pestanas .proxima { color: var(--muted); cursor: not-allowed; }
 .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 1.25rem; }
 .tarjeta { min-height: 7rem; }
 .regla { font-size: 0.8rem; color: var(--muted); }
@@ -34,3 +33,41 @@
 /* Se queda en el ancho visible del marco aunque la tabla se desplace de lado (54px + 10px de relleno de la celda). */
 .ordenes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; position: sticky; left: 54px; width: calc(100cqi - 64px); }
 .ordenes li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+/* Tablero (ORD-POS-235): columnas que se desplazan de lado dentro de su marco (nunca la página) y tarjetas tipo Jira. */
+/* position: relative: los .visually-hidden (absolutos) de las tarjetas quedan recortados por el marco, como en .table-wrap (ORD-POS-152). */
+.tablero {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 12px; overflow-x: auto;
+  padding: 4px 2px 12px; max-width: 100%; overscroll-behavior-x: contain;
+}
+.tablero:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.columna { background: var(--muted-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
+.columna[data-columna="te-toca"] { background: color-mix(in srgb, var(--warn-bg) 60%, var(--muted-bg)); border-color: var(--warn-fg); }
+.columnaTitulo { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; margin: 0 0 4px; }
+.conteo {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; padding: 0 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); font-size: 0.8rem; font-variant-numeric: tabular-nums;
+}
+.aviso { color: var(--warn-fg); margin: 4px 0; }
+.tarjetasColumna { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.tarjetaTablero {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+  box-shadow: var(--shadow); display: grid; gap: 6px; overflow-wrap: anywhere;
+}
+.tipo { margin: 0; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.titulo { margin: 0; font-size: 0.92rem; font-weight: 600; }
+.hitoFila { margin: 0; }
+.hito { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-weight: 500; }
+.pie { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pie > :last-child { margin-left: auto; }
+.prioridad { display: inline-flex; font-size: 0.85rem; line-height: 1; }
+.prioridadAlta { color: var(--danger-fg); }
+.prioridadMedia { color: var(--warn-fg); }
+.prioridadBaja { color: var(--info-fg); }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--info-bg); color: var(--info-fg); font-size: 0.72rem; font-weight: 700; flex: 0 0 auto;
+}
+.acciones { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 0.88rem; font-weight: 600; }
+.ordenesTarjeta summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); min-height: 24px; }
+.ordenesTarjeta ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; font-size: 0.85rem; }
+@media (max-width: 640px) { .tablero { grid-auto-columns: minmax(240px, 85%); } }

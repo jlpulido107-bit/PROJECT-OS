@@ -11,10 +11,10 @@ import type { Hito, Orden, Tarea } from './types'
  * Regla de Inicio (inicio-tablero.ts): una tarjeta sin datos dice «sin datos», nunca 0.
  */
 
-export const VISTAS_PROYECTO = ['resumen', 'lista'] as const
+export const VISTAS_PROYECTO = ['resumen', 'lista', 'tablero'] as const
 export type VistaProyecto = (typeof VISTAS_PROYECTO)[number]
 
-/** `?vista=resumen|lista`; cualquier otro valor o ninguno es Resumen. */
+/** `?vista=resumen|lista|tablero` (Tablero: ORD-POS-235); cualquier otro valor o ninguno es Resumen. */
 export function vistaProyecto(raw: string | string[] | undefined): VistaProyecto {
   const v = (Array.isArray(raw) ? raw[0] : raw)?.trim().toLowerCase()
   return (VISTAS_PROYECTO as readonly string[]).includes(v ?? '') ? (v as VistaProyecto) : 'resumen'

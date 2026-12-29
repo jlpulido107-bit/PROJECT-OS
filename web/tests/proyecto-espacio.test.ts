@@ -38,7 +38,8 @@ describe('vista por enlace', () => {
   it('Resumen por defecto; lista solo con ?vista=lista', () => {
     expect(vistaProyecto(undefined)).toBe('resumen')
     expect(vistaProyecto('')).toBe('resumen')
-    expect(vistaProyecto('tablero')).toBe('resumen')
+    expect(vistaProyecto('tablero')).toBe('tablero')
+    expect(vistaProyecto('calendario')).toBe('resumen')
     expect(vistaProyecto('LISTA')).toBe('lista')
     expect(vistaProyecto(['lista', 'resumen'])).toBe('lista')
     expect(vistaProyecto('resumen')).toBe('resumen')

@@ -58,7 +58,7 @@ export function ListaTareas({ filas }: { filas: TareaFila[] }) {
                     ) : null}
                   </td>
                   <th scope="row" className={styles.nombre}>
-                    <Link href={`/tareas/${encodeURIComponent(t.id)}`}><Text value={t.nombre} empty="Sin título" /></Link>
+                    <Link href={`/tareas/${encodeURIComponent(t.id)}/editar`}><Text value={t.nombre} empty="Sin título" /></Link>
                     {' '}<span className={`mono ${styles.id}`}>{t.id}</span>
                     {hay ? <span className={styles.cuenta}> · {t.ordenes.length === 1 ? '1 orden' : `${t.ordenes.length} órdenes`}</span> : null}
                   </th>
