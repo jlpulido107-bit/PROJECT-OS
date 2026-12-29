@@ -213,13 +213,14 @@ describe('criterio 2: CQ-016-1 entra por el servicio de escritura', () => {
     expect(sin(s.snapshot().PIPE_COTIZACIONES!)).toEqual(sin(libroDia2().PIPE_COTIZACIONES))
   })
 
-  it('la bandeja y la API rechazan los IDs del día de prueba (400 validacion; en la ruta, 404)', async () => {
+  it('la bandeja y la API rechazan los IDs del día de prueba (422 validacion; en la ruta, 404)', async () => {
+    // La orden pedía 400 por un error de redacción. El comportamiento correcto del sistema es 422 (errors.ts) y el
+    // propietario lo aceptó el 2026-12-29 en POS · Ideas.
     const alta = { requestId: rid(), productoId: 'PP-016', proveedorId: 'PRV-PRUEBA-01', precioPor: 'PIEZA' }
     for (const op of ['eco.bandeja.cotizacion', 'eco.cotizacion.crear'] as const) {
-      const e = await codigo(() => parseEco(op, alta))
-      expect(e.code, op).toBe('validacion')
+      expect(await codigo(() => parseEco(op, alta)), op).toEqual({ code: 'validacion', status: 422 })
     }
-    expect((await codigo(() => parseBandejaConfirmar({ tipo: 'COTIZACION', ...alta }))).code).toBe('validacion')
+    expect(await codigo(() => parseBandejaConfirmar({ tipo: 'COTIZACION', ...alta }))).toEqual({ code: 'validacion', status: 422 })
     // Un ID de ruta que no es COT-NNNN se trata como inexistente.
     expect((await codigo(() => parseIdRuta('COT', 'CQ-016-1'))).code).toBe('registro-inexistente')
   })
@@ -309,12 +310,12 @@ describe('criterio 5: EC-018 (PP-018) llega a EN_VENTA siguiendo los pasos', () 
     expect(registro(s, 'PIPE_PRODUCTOS', 'PP-018')).toMatchObject({ ETAPA: 'EN_VENTA', VERSION: 2 })
   })
 
-  it('un salto (PP-004 de COTIZANDO a EN_VENTA) se rechaza y no escribe', async () => {
+  it('un salto (PP-004 de COTIZANDO a EN_VENTA) se rechaza con 422 transicion-no-permitida y no escribe', async () => {
     const s = new InMemoryEcoStore('LIBRO_RADAROS_SINTETICO_DIA2', libroDia2())
     expect(registro(s, 'PIPE_PRODUCTOS', 'PP-004')).toMatchObject({ ETAPA: 'COTIZANDO', VERSION: 1 })
     const antes = s.snapshot()
-    // El servicio responde transicion-no-permitida, que la API de operaciones sirve como 422 (errors.ts), no 409:
-    // la orden pide 409, pero cambiar el código o las transiciones queda fuera de alcance (ver el PR).
+    // La orden pedía 409 por un error de redacción. El comportamiento correcto del sistema es 422 (errors.ts) y el
+    // propietario lo aceptó el 2026-12-29 en POS · Ideas.
     expect(await codigo(mover(s, 'PP-004', 'COTIZANDO', 'EN_VENTA', 1))).toEqual({ code: 'transicion-no-permitida', status: 422 })
     expect(s.snapshot()).toEqual(antes)
   })
