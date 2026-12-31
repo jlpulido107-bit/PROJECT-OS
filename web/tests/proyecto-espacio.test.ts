@@ -213,6 +213,63 @@ describe('Lista: tarea → órdenes', () => {
     expect(src).toMatch(/type="button"/)
   })
 
+  it('«Ver issue» (ORD-POS-240): con issue y sin PR, con los dos, sin ninguno y con issue inválido', () => {
+    const issue = 'https://github.com/o/r/issues/462'
+    const e = ds({
+      TAREAS: [tarea('T1')],
+      ORDENES_CODEX: [
+        orden('ORD-ECO-1', 'T1', { ISSUE_URL: issue }),
+        orden('ORD-ECO-2', 'T1', { ESTADO: 'PR_ABIERTO', ISSUE_URL: 'https://github.com/o/r/issues/2', PR_URL: 'https://github.com/o/r/pull/3' }),
+        orden('ORD-ECO-3', 'T1'),
+        orden('ORD-ECO-4', 'T1', { ISSUE_URL: 'https://example.com/o/r/issues/4' }),
+      ],
+    })
+    const l = listaProyecto('ECO', e.tareas, e.ordenes, e.hitos, {})
+    expect(l.filas[0]!.ordenes.map((o) => [o.id, o.prUrl, o.issueUrl])).toEqual([
+      ['ORD-ECO-1', null, issue],
+      ['ORD-ECO-2', 'https://github.com/o/r/pull/3', null],
+      ['ORD-ECO-3', null, null],
+      ['ORD-ECO-4', null, null],
+    ])
+    const items = renderToStaticMarkup(createElement(ListaTareas, { filas: l.filas })).split('<li>').slice(1).map((x) => x.split('</li>')[0]!)
+    expect(items[0]).toContain(`href="${issue}"`)
+    expect(items[0]).toContain('Ver issue')
+    expect(items[0]).not.toContain('Sin PR')
+    expect(items[0]).toMatch(/target="_blank"/)
+    expect(items[1]).toContain('Ver PR')
+    expect(items[1]).not.toContain('Ver issue')
+    expect(items[1]).not.toContain('issues/2')
+    for (const i of [2, 3]) {
+      expect(items[i]).toContain('Sin PR')
+      expect(items[i]).not.toContain('Ver issue')
+      expect(items[i]).not.toContain('<a ')
+    }
+    expect(items[3]).not.toContain('example.com')
+  })
+
+  it('un PR_URL que no es de GitHub no cuenta como PR: con issue sale «Ver issue» y sin issue, «Sin PR» (ORD-POS-240)', () => {
+    const issue = 'https://github.com/o/r/issues/462'
+    const e = ds({
+      TAREAS: [tarea('T1')],
+      ORDENES_CODEX: [
+        orden('ORD-ECO-1', 'T1', { ISSUE_URL: issue, PR_URL: 'https://example.com/pr/1' }),
+        orden('ORD-ECO-2', 'T1', { ISSUE_URL: issue, PR_URL: 'http://github.com/o/r/pull/1' }),
+        orden('ORD-ECO-3', 'T1', { PR_URL: 'https://example.com/pr/3' }),
+      ],
+    })
+    const l = listaProyecto('ECO', e.tareas, e.ordenes, e.hitos, {})
+    const items = renderToStaticMarkup(createElement(ListaTareas, { filas: l.filas })).split('<li>').slice(1).map((x) => x.split('</li>')[0]!)
+    expect(items).toHaveLength(3)
+    for (const i of [0, 1]) {
+      expect(items[i]).toContain(`href="${issue}"`)
+      expect(items[i]).toContain('Ver issue')
+      expect(items[i]).not.toContain('Ver PR')
+      expect(items[i]).not.toMatch(/example\.com|pull\/1/)
+    }
+    expect(items[2]).toContain('Sin PR')
+    expect(items[2]).not.toContain('<a ')
+  })
+
   it('con los datos de prueba del repositorio, ECO tiene su tarea con su orden', () => {
     const f = buildDataset(buildFixtureTabs(HOY), { source: 'fixtures', fetchedAt: 0 })
     const l = listaProyecto('ECO', f.tareas, f.ordenes, f.hitos, {})

@@ -80,7 +80,9 @@ export function ListaTareas({ filas }: { filas: TareaFila[] }) {
                             <span className={styles.nombre}><Text value={o.nombre} empty="Sin título" /> <span className={`mono ${styles.id}`}>{o.id}</span></span>
                             <StateBadge code={o.estado} />
                             <span className="muted small">Riesgo: {o.riesgo ? humanize(o.riesgo) : 'sin valor'}</span>
-                            {o.prUrl ? <ExternalLink href={o.prUrl}>Ver PR</ExternalLink> : <span className="muted small">Sin PR</span>}
+                            {o.prUrl ? <ExternalLink href={o.prUrl}>Ver PR</ExternalLink>
+                              : o.issueUrl ? <ExternalLink href={o.issueUrl}>Ver issue</ExternalLink>
+                              : <span className="muted small">Sin PR</span>}
                           </li>
                         ))}
                       </ul>
