@@ -1007,10 +1007,12 @@ deducirlo a mano. No escribe nada y no cambia qué puede hacer el token del PM e
   `horas` e `issueUrl` (solo `https://github.com/…`, por `urlGithub`; si no, `null`). Sin título, notas ni otro texto
   libre de la hoja.
 - **Filtro** (`web/src/lib/pm-lectura-atascos.ts`, `ordenesAtascadas`). Órdenes de `ORDENES_CODEX` con `ORDEN_ID` en
-  formato `ORD-PRY-NNN`, `ESTADO` `ENVIADA`, `PR_URL` vacío y `ACTUALIZADO_EN` de hace más de 24 h: `tipo` `atascada`
-  y `horas` enteras hacia abajo. Si `ACTUALIZADO_EN` está vacío, no se reconoce o solo trae el día, sale con `tipo`
-  `sin fecha` y `horas` `null`: no se inventa una hora. Las de 24 h o menos, o con fecha futura, no salen. Orden: más
-  horas primero; las `sin fecha`, al final. Solo lee la hoja: nada de GitHub (CI, conflictos ni dictámenes).
+  formato `ORD-PRY-NNN`, `ESTADO` `ENVIADA`, `PR_URL` sin una URL válida (vacío o con otro texto) y `ACTUALIZADO_EN` de
+  hace más de 24 h: `tipo` `atascada` y `horas` enteras hacia abajo. El dashboard escribe `ACTUALIZADO_EN` solo con el
+  día: entonces la orden sale únicamente cuando pasaron más de 24 h desde el final de ese día en Mérida, con `tipo`
+  `atascada (precisión de día)` y `horas` contadas desde el inicio del día (el máximo posible; pueden ser hasta 24
+  menos). Si `ACTUALIZADO_EN` está vacío o no se reconoce, sale con `tipo` `sin fecha` y `horas` `null`. Las de 24 h o
+  menos, o con fecha futura, no salen. Orden: más horas primero; las `sin fecha`, al final. Solo lee la hoja: nada de GitHub (CI, conflictos ni dictámenes).
 - **Bandera.** `PM_LECTURA_ATASCOS`: solo el valor exacto `true`. Sin ella, el proxy responde 404 a esa ruta con
   cualquier token, método o sesión, antes de las rutas del PM (su `PATCH /api/operaciones/ordenes/<id>` también casaría
   con «atascos»).

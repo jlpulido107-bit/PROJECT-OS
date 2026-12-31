@@ -53,18 +53,29 @@ export async function esTokenDelPmParaAtascos(headers: Headers, env: NodeJS.Proc
 /** Lo único que sale de cada orden (criterio 2): sin título, notas ni otro texto libre de la hoja. */
 export interface OrdenAtascada {
   ordenId: string
-  /** `atascada`: más de 24 h desde ACTUALIZADO_EN. `sin fecha`: ACTUALIZADO_EN vacío, no reconocido o sin hora. */
-  tipo: 'atascada' | 'sin fecha'
-  /** Horas enteras (hacia abajo) desde ACTUALIZADO_EN; null si es `sin fecha`. */
+  /**
+   * `atascada`: más de 24 h desde ACTUALIZADO_EN. `atascada (precisión de día)`: la celda solo trae el día y ya pasaron
+   * más de 24 h desde que ese día terminó. `sin fecha`: ACTUALIZADO_EN vacío o no reconocido. La precisión va aquí y no
+   * en un campo aparte porque el criterio 2 fija cuatro campos.
+   */
+  tipo: 'atascada' | 'atascada (precisión de día)' | 'sin fecha'
+  /**
+   * Horas enteras (hacia abajo) desde ACTUALIZADO_EN; null si es `sin fecha`. Con precisión de día se cuentan desde el
+   * inicio de ese día en Mérida: es el máximo posible, y el valor real puede ser hasta 24 h menor.
+   */
   horas: number | null
   /** Solo https://github.com/… (urlGithub); cualquier otra, null. */
   issueUrl: string | null
 }
 
 /**
- * Órdenes en ENVIADA, sin PR_URL y con ACTUALIZADO_EN de hace más de 24 h, respecto de `ahoraMs`. Una sin fecha con hora
- * sale como `sin fecha`: una celda que solo trae el día no dice a qué hora cambió, y no se le inventa una. Las que tienen
- * fecha de hace 24 h o menos (o futura) no salen. Orden: más horas primero; las `sin fecha`, al final, por ID.
+ * Órdenes en ENVIADA, sin PR_URL y con ACTUALIZADO_EN de hace más de 24 h, respecto de `ahoraMs`. El dashboard escribe esa
+ * celda solo con el día (todayInMerida): como no dice a qué hora cambió, las 24 h se cuentan desde el final de ese día en
+ * Mérida, para no adelantar nunca una alarma. Las de 24 h o menos (o futuras) no salen; las de fecha vacía o no reconocida
+ * salen como `sin fecha`. Orden: más horas primero; las `sin fecha`, al final, por ID.
+ *
+ * «Sin PR_URL» es sin una URL http(s) válida: un texto que no lo es («pendiente», «#521») llega como null (parseSafeUrl) y
+ * cuenta como sin PR, porque no lleva a ningún PR. Así la orden sale en la lista en vez de ocultarse por una celda mal escrita.
  */
 export function ordenesAtascadas(ordenes: readonly Orden[], ahoraMs: number): OrdenAtascada[] {
   const lista: OrdenAtascada[] = []
@@ -72,13 +83,16 @@ export function ordenesAtascadas(ordenes: readonly Orden[], ahoraMs: number): Or
     if (!ORDEN_ID.test(o.id) || estadoOrden(o.estado) !== 'ENVIADA' || o.prUrl) continue
     const instante = o.actualizadoEnInstante
     const issueUrl = urlGithub(o.issueUrl)
-    if (!instante || !instante.hasTime) {
+    if (!instante) {
       lista.push({ ordenId: o.id, tipo: 'sin fecha', horas: null, issueUrl })
       continue
     }
     const transcurrido = ahoraMs - instante.epochMs
-    if (transcurrido > HORAS_ATASCO * HORA_MS) {
-      lista.push({ ordenId: o.id, tipo: 'atascada', horas: Math.floor(transcurrido / HORA_MS), issueUrl })
+    // Solo el día: epochMs es su inicio en Mérida, así que se suman las 24 h del propio día (Mérida no tiene horario de verano).
+    const umbral = instante.hasTime ? HORAS_ATASCO : 24 + HORAS_ATASCO
+    if (transcurrido > umbral * HORA_MS) {
+      const tipo = instante.hasTime ? 'atascada' : 'atascada (precisión de día)'
+      lista.push({ ordenId: o.id, tipo, horas: Math.floor(transcurrido / HORA_MS), issueUrl })
     }
   }
   return lista.sort((a, b) => (b.horas ?? -1) - (a.horas ?? -1) || a.ordenId.localeCompare(b.ordenId))

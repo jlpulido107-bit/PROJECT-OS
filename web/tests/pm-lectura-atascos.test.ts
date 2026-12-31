@@ -49,7 +49,7 @@ const ORDENES = [
   orden('ORD-POS-304', { actualizadoEnInstante: instante('2026-12-31T09:00:00-06:00') }), // 3 h: no sale
   orden('ORD-POS-305', { actualizadoEnInstante: instante('2027-01-02T09:00:00-06:00') }), // futura: no sale
   orden('ORD-SIG-306', { actualizadoEn: null, actualizadoEnInstante: null }), // sin fecha
-  orden('ORD-ECO-307', { actualizadoEnInstante: instante('2026-12-01') }), // solo el día: sin fecha, sin inventar hora
+  orden('ORD-ECO-307', { actualizadoEnInstante: instante('2026-12-28') }), // solo el día, hace 3 días: 84 h desde su inicio
   orden('ORD-POS-308', { actualizadoEnInstante: undefined }), // fila sin el campo
   orden('ORD-POS-309', { prUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/pull/9' }), // con PR
   orden('ORD-POS-310', { estado: 'PR_ABIERTO' }),
@@ -67,12 +67,12 @@ const decision = (r: NextRequest, e: NodeJS.ProcessEnv) => decide(r, {
 })
 
 describe('función pura (criterio 1)', () => {
-  it('solo ENVIADA, sin PR_URL y con más de 24 h; sin fecha con hora sale como «sin fecha»', () => {
+  it('solo ENVIADA, sin PR_URL y con más de 24 h; sin ACTUALIZADO_EN sale como «sin fecha»', () => {
     expect(ordenesAtascadas(ORDENES, AHORA)).toEqual([
+      { ordenId: 'ORD-ECO-307', tipo: 'atascada (precisión de día)', horas: 84, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/307' },
       { ordenId: 'ORD-POS-301', tipo: 'atascada', horas: 48, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/301' },
       { ordenId: 'ORD-POS-313', tipo: 'atascada', horas: 48, issueUrl: null },
       { ordenId: 'ORD-POS-302', tipo: 'atascada', horas: 24, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/302' },
-      { ordenId: 'ORD-ECO-307', tipo: 'sin fecha', horas: null, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/307' },
       { ordenId: 'ORD-POS-308', tipo: 'sin fecha', horas: null, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/308' },
       { ordenId: 'ORD-SIG-306', tipo: 'sin fecha', horas: null, issueUrl: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/306' },
     ])
@@ -95,19 +95,45 @@ describe('función pura (criterio 1)', () => {
     }
   })
 
-  it('de la hoja a la lista: ACTUALIZADO_EN con hora, solo con día o vacío', () => {
+  it('solo el día (lo que escribe el dashboard): atascada únicamente con más de 24 h desde el final de ese día en Mérida', () => {
+    const o = orden('ORD-POS-350', { actualizadoEnInstante: instante('2026-12-28') })
+    const en = (ahora: string, extraMs = 0) => ordenesAtascadas([o], Date.parse(ahora) + extraMs).map(({ tipo, horas }) => [tipo, horas])
+    // Recién enviada, a cualquier hora del mismo día o del siguiente: no sale, ni como «sin fecha».
+    for (const ahora of ['2026-12-28T00:00:00-06:00', '2026-12-28T23:59:59-06:00', '2026-12-29T12:00:00-06:00', '2026-12-29T23:59:59-06:00']) {
+      expect(en(ahora), ahora).toEqual([])
+    }
+    // El día 28 termina a las 00:00 del 29 en Mérida; 24 h después son las 00:00 del 30: ahí todavía no, un milisegundo más sí.
+    expect(en('2026-12-30T00:00:00-06:00')).toEqual([])
+    expect(en('2026-12-30T00:00:00-06:00', 1)).toEqual([['atascada (precisión de día)', 48]])
+    expect(en('2026-12-31T12:00:00-06:00')).toEqual([['atascada (precisión de día)', 84]])
+  })
+
+  it('de la hoja a la lista: un PR_URL que no es URL cuenta como sin PR', () => {
+    const headers = [...TAB_HEADERS.ORDENES_CODEX]
+    const fila = (id: string, pr: string) => headers.map((h) => (
+      { ORDEN_ID: id, PROYECTO_ID: 'POS', ESTADO: 'ENVIADA', PR_URL: pr, ACTUALIZADO_EN: '2026-12-28' } as Record<string, string>)[h] ?? '')
+    const ds = buildDataset({
+      ORDENES_CODEX: [headers, fila('ORD-POS-360', 'pendiente'), fila('ORD-POS-361', '#521'), fila('ORD-POS-362', ''),
+        fila('ORD-POS-363', 'https://github.com/jlpulido107-bit/PROJECT-OS/pull/363')],
+    }, { source: 'fixtures', fetchedAt: 0 })
+    expect(ordenesAtascadas(ds.ordenes, AHORA).map((o) => o.ordenId)).toEqual(['ORD-POS-360', 'ORD-POS-361', 'ORD-POS-362'])
+  })
+
+  it('de la hoja a la lista: ACTUALIZADO_EN con hora, solo con día (hoy y hace 3 días), vacío o basura', () => {
     const headers = [...TAB_HEADERS.ORDENES_CODEX]
     const fila = (celdas: Record<string, string>) => headers.map((h) => celdas[h] ?? '')
     const base = { ORDEN_ID: 'ORD-POS-340', PROYECTO_ID: 'POS', TAREA_ID: 'POS-090', TITULO: 'Título que no sale', ESTADO: 'enviada', RIESGO: 'MEDIO',
       ISSUE_URL: 'https://github.com/jlpulido107-bit/PROJECT-OS/issues/340', ACTUALIZADO_EN: '2026-12-29T10:15:00-06:00' }
     const ds = buildDataset({
-      ORDENES_CODEX: [headers, fila(base), fila({ ...base, ORDEN_ID: 'ORD-POS-341', ACTUALIZADO_EN: '2026-12-29' }),
+      ORDENES_CODEX: [headers, fila(base), fila({ ...base, ORDEN_ID: 'ORD-POS-341', ACTUALIZADO_EN: '2026-12-28' }),
         fila({ ...base, ORDEN_ID: 'ORD-POS-342', ACTUALIZADO_EN: '' }), fila({ ...base, ORDEN_ID: 'ORD-POS-343', ACTUALIZADO_EN: 'ayer' }),
-        fila({ ...base, ORDEN_ID: 'ORD-POS-344', PR_URL: 'https://github.com/jlpulido107-bit/PROJECT-OS/pull/344' })],
+        fila({ ...base, ORDEN_ID: 'ORD-POS-344', PR_URL: 'https://github.com/jlpulido107-bit/PROJECT-OS/pull/344' }),
+        fila({ ...base, ORDEN_ID: 'ORD-POS-345', ACTUALIZADO_EN: '2026-12-31' }), fila({ ...base, ORDEN_ID: 'ORD-POS-346', ACTUALIZADO_EN: '2026-02-30' })],
     }, { source: 'fixtures', fetchedAt: 0 })
-    expect(ds.ordenes.map((o) => o.actualizadoEn)).toEqual(['2026-12-29', '2026-12-29', null, null, '2026-12-29'])
+    expect(ds.ordenes.map((o) => o.actualizadoEn)).toEqual(['2026-12-29', '2026-12-28', null, null, '2026-12-29', '2026-12-31', null])
     expect(ordenesAtascadas(ds.ordenes, AHORA).map(({ ordenId, tipo, horas }) => [ordenId, tipo, horas])).toEqual([
-      ['ORD-POS-340', 'atascada', 49], ['ORD-POS-341', 'sin fecha', null], ['ORD-POS-342', 'sin fecha', null], ['ORD-POS-343', 'sin fecha', null],
+      ['ORD-POS-341', 'atascada (precisión de día)', 84], ['ORD-POS-340', 'atascada', 49],
+      ['ORD-POS-342', 'sin fecha', null], ['ORD-POS-343', 'sin fecha', null], ['ORD-POS-346', 'sin fecha', null],
     ])
   })
 })
