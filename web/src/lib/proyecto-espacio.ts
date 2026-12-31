@@ -192,7 +192,7 @@ export function listaProyecto(
     hitoId: t.hitoId,
     hitoNombre: t.hitoId ? nombreHito.get(t.hitoId) ?? null : null,
     fechaLimite: t.fechaLimite,
-    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: o.prUrl, issueUrl: issueSinPr(o) })),
+    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: urlGithub(o.prUrl), issueUrl: issueSinPr(o) })),
   }))
   const ordenesSinTarea = ordenes.filter((o) => o.proyectoId === proyectoId && !(o.tareaId !== null && ids.has(o.tareaId))).length
   return { filas, total: delProyecto.length, ordenesSinTarea }
