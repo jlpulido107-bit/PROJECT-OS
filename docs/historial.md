@@ -6,6 +6,22 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Órdenes fusionadas
 
+### 2026-12-25 a 2026-12-29 (fechas de fusión, hora de Mérida)
+
+- Despliegue (POS-083): 227 [#499](https://github.com/jlpulido107-bit/PROJECT-OS/pull/499), el 26: la excepción del maxScale vale solo para enteros mayores que 1, la guarda tiene prueba, P2 compara por nivel y la causa queda como hipótesis. PRIMERO y SEGUNDO CONFORME sobre `3374628`. Cierra los cuatro BAJA de 226 y deja dos BAJA nuevos.
+- /eco (POS-084 y POS-085):
+  - 231 [#503](https://github.com/jlpulido107-bit/PROJECT-OS/pull/503): contrato de /eco con la foto del libro de casos de RADAROS. Sustituye a 228. El PRIMERO pidió CAMBIOS por un MEDIA; tras una ronda de corrección, DELTA CONFORME sobre `d8cddec`.
+  - 232 [#509](https://github.com/jlpulido107-bit/PROJECT-OS/pull/509): un solo costo máximo y aviso de parámetros. Sustituye a 229. PRIMERO y SEGUNDO pidieron CAMBIOS; tras una ronda, DELTA y SEGUNDO CONFORME sobre `155b15e`.
+  - 237 [#513](https://github.com/jlpulido107-bit/PROJECT-OS/pull/513), el 29: foto del día 2, la cotización cambia el veredicto y EC-018 llega a EN_VENTA. Sustituye a 233 y 236. Tras una ronda, el DELTA sobre `b3de26e` quedó en CAMBIOS solo porque el issue pide 400 y 409 y la app da 422.
+- Espacio de proyecto (DEC-POS-061, POS-086):
+  - 234 [#505](https://github.com/jlpulido107-bit/PROJECT-OS/pull/505): pestañas Resumen y Lista. Tras una ronda, DELTA y SEGUNDO CONFORME sobre `b3f36d3`.
+  - 235 [#510](https://github.com/jlpulido107-bit/PROJECT-OS/pull/510): pestaña Tablero. Dos rondas de corrección: la 1 arregló los enlaces `/tareas/<id>`, que daban 404, y la 2, el desborde de la página. DELTA y SEGUNDO CONFORME sobre `8f06269`.
+- Estado del PR [#497](https://github.com/jlpulido107-bit/PROJECT-OS/pull/497), tras 222 a 226, el 25 por la noche.
+- Salen de «Siguiente» de ese estado:
+  - la confirmación de POS-083, hecha con `00078` y `00079`;
+  - los cuatro BAJA de 226, que cierra 227;
+  - la copia de `planear-proyecto` con un modelo fijo como segundo revisor. Ya no lo nombra ni en SIGSAH (ORD-SIG-097, [#201](https://github.com/jlpulido107-bit/SIGSAH/pull/201)) ni en RADAROS (ORD-ECO-063, [#132](https://github.com/jlpulido107-bit/RADAROS/pull/132)), fusionadas entre el 2026-11-26 y el 2026-12-03, según el bloque de ese periodo.
+
 ### 2026-12-13 a 2026-12-22 (fechas de fusión, hora de Mérida)
 
 - /eco y RADAROS (DEC-ECO-020 y 021):
@@ -113,6 +129,10 @@ en el historial de git de `docs/estado-actual.md` (p. ej. [#252](https://github.
 
 ## Despliegues anteriores
 
+- 2026-12-22 a 2026-12-28, con el botón y todas al primer intento, con humo remoto correcto:
+  - `00076-brj` (`710d910`, ORD-POS-226; [ejecución 51220232433](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/51220232433), el 22 por la noche);
+  - `00077-rhj` (`93b7ae7`, 227; [ejecución 51981480481](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/51981480481), 2026-12-26);
+  - `00078-s5b` (`aa5c91d`, 231 y 234; [ejecución 52388457436](https://github.com/jlpulido107-bit/PROJECT-OS/actions/runs/52388457436), 2026-12-28). Después de esta, el propietario confirmó «1 1».
 - 2026-12-20 a 2026-12-22, con el botón:
   - `00073-4st` (`cc66c90`, ORD-POS-222; ejecución 50713348092, tras dos fallos);
   - `00074-m57` (`f635157`, 223; ejecución 50904844905);
