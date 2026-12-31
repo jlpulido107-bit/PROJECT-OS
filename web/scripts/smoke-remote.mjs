@@ -42,7 +42,7 @@ const PRIVATE_PAGES = [
 const PRIVATE_APIS = [
   '/api/resumen', '/api/planificacion', '/api/control', '/api/operaciones/tareas', '/api/operaciones/tareas/POS-001', '/api/operaciones/tareas/POS-001/completar',
   '/api/operaciones/tiempos', '/api/operaciones/ideas', '/api/operaciones/capacidad', '/api/operaciones/plan-dia', '/api/operaciones/escenarios', '/api/operaciones/escenarios/archivar', '/api/operaciones/decisiones', '/api/operaciones/ordenes', '/api/operaciones/ordenes/ORD-POS-001',
-  '/api/operaciones/ordenes/ORD-POS-001/ejecutar', '/api/operaciones/ordenes/ORD-POS-001/supervision', '/api/operaciones/ordenes/ORD-POS-001/modelo-sesion',
+  '/api/operaciones/ordenes/atascos', '/api/operaciones/ordenes/ORD-POS-001/ejecutar', '/api/operaciones/ordenes/ORD-POS-001/supervision', '/api/operaciones/ordenes/ORD-POS-001/modelo-sesion',
   '/api/finanzas/movimientos', '/api/finanzas/recurrentes/confirmar',
   '/api/finanzas/agente/rendimiento', '/api/finanzas/agente/cargo-extra',
   '/api/eco/pipeline/productos', '/api/eco/pipeline/productos/PRD-0001', '/api/eco/pipeline/productos/PRD-0001/etapa',
@@ -58,10 +58,14 @@ for (const path of PRIVATE_PAGES) {
   await res.body?.cancel()
 }
 
+// ORD-POS-241: la lectura de atascos del PM no usa sesión; sin token, 404 (apagada) o 401 (encendida), sin datos.
+const ATASCOS = '/api/operaciones/ordenes/atascos'
 for (const path of PRIVATE_APIS) {
   const api = await get(path)
   const apiBody = await api.json().catch(() => ({}))
-  check(`${path} sin sesión → 401 sin datos`, api.status === 401 && Object.keys(apiBody).join() === 'error', api.status)
+  const sinDatos = Object.keys(apiBody).join() === 'error'
+  if (path === ATASCOS) check(`${path} sin token → 404 o 401 sin datos`, [401, 404].includes(api.status) && sinDatos, api.status)
+  else check(`${path} sin sesión → 401 sin datos`, api.status === 401 && sinDatos, api.status)
 }
 
 // ORD-POS-142: el calendario ICS no pide sesión; sin token responde 404 (encendido o apagado) y nunca el calendario.

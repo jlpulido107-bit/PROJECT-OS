@@ -177,6 +177,11 @@ export interface Orden {
   prUrl: string | null
   notas: string | null
   actualizadoEn: string | null
+  /**
+   * La misma celda ACTUALIZADO_EN con su hora (ORD-POS-241), o null si está vacía o no se reconoce. Opcional: solo la usa
+   * la lectura de atascos del PM (pm-lectura-atascos.ts); `actualizadoEn` sigue siendo la fecha civil de siempre.
+   */
+  actualizadoEnInstante?: Timestamp | null
 }
 
 /** Fila de SUPERVISION (V1.9, opcional). Sin texto libre del reporte: solo veredicto, referencia y motivo corto. */
