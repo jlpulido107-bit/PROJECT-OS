@@ -40,13 +40,21 @@ describe('árbol integrado V1.3–V1.6', () => {
       'eco/pipeline/bandeja/[id]/confirmar/route.ts', 'eco/pipeline/bandeja/[id]/rechazar/route.ts',
       'eco/pipeline/cotizaciones/[id]/route.ts', 'eco/pipeline/cotizaciones/pedir/route.ts', 'eco/pipeline/cotizaciones/route.ts', 'eco/pipeline/embarques/[id]/route.ts', 'eco/pipeline/embarques/route.ts',
       'eco/pipeline/productos/[id]/etapa/route.ts', 'eco/pipeline/productos/[id]/route.ts', 'eco/pipeline/productos/route.ts', 'eco/pipeline/proveedores/[id]/route.ts', 'eco/pipeline/proveedores/route.ts',
-      'finanzas/agente/cargo-extra/route.ts', 'finanzas/agente/rendimiento/route.ts', 'finanzas/movimientos/route.ts', 'finanzas/recurrentes/confirmar/route.ts', 'health/route.ts', 'marketing/encargos/route.ts', 'operaciones/capacidad/route.ts', 'operaciones/decisiones/route.ts', 'operaciones/escenarios/archivar/route.ts', 'operaciones/escenarios/route.ts', 'operaciones/ideas/route.ts', 'operaciones/ordenes/[id]/ejecutar/route.ts', 'operaciones/ordenes/[id]/modelo-sesion/route.ts', 'operaciones/ordenes/[id]/route.ts', 'operaciones/ordenes/[id]/supervision/route.ts', 'operaciones/ordenes/route.ts', 'operaciones/plan-dia/route.ts',
+      'finanzas/agente/cargo-extra/route.ts', 'finanzas/agente/rendimiento/route.ts', 'finanzas/movimientos/route.ts', 'finanzas/recurrentes/confirmar/route.ts', 'health/route.ts', 'marketing/encargos/route.ts', 'operaciones/capacidad/route.ts', 'operaciones/decisiones/route.ts', 'operaciones/escenarios/archivar/route.ts', 'operaciones/escenarios/route.ts', 'operaciones/ideas/route.ts', 'operaciones/ordenes/[id]/ejecutar/route.ts', 'operaciones/ordenes/[id]/modelo-sesion/route.ts', 'operaciones/ordenes/[id]/route.ts', 'operaciones/ordenes/[id]/supervision/route.ts', 'operaciones/ordenes/atascos/route.ts', 'operaciones/ordenes/route.ts', 'operaciones/plan-dia/route.ts',
       'operaciones/tareas/[id]/completar/route.ts', 'operaciones/tareas/[id]/route.ts', 'operaciones/tareas/route.ts', 'operaciones/tiempos/route.ts', 'planificacion/calendario.ics/route.ts', 'planificacion/route.ts', 'resumen/route.ts',
     ])
     for (const route of routes) {
       if (route.startsWith('auth/') || route === 'health/route.ts') continue
       const text = readFileSync(path.join(apiDir, route), 'utf8')
-      if (route.startsWith('operaciones/')) expect(text, route).toMatch(/handleWrite\(request,/)
+      // ORD-POS-241: única lectura bajo operaciones; sin sesión, solo GET, y bandera y token del PM antes de leer la hoja.
+      if (route === 'operaciones/ordenes/atascos/route.ts') {
+        expect(text, route).toMatch(/export async function GET\(/)
+        expect(text, route).not.toMatch(/export (async )?function (POST|PUT|PATCH|DELETE|HEAD|OPTIONS)|handleWrite|operationsService/)
+        expect(text.indexOf('pmLecturaAtascosHabilitada()'), route).toBeGreaterThan(-1)
+        expect(text.indexOf('pmLecturaAtascosHabilitada()'), route).toBeLessThan(text.indexOf('esTokenDelPmParaAtascos('))
+        expect(text.indexOf('esTokenDelPmParaAtascos('), route).toBeLessThan(text.indexOf('getDataset()'))
+      }
+      else if (route.startsWith('operaciones/')) expect(text, route).toMatch(/handleWrite\(request,/)
       // ORD-POS-092: el agente de finanzas, sin sesión, con su token y su guard propio (diseño v3 §2.3).
       else if (route.startsWith('finanzas/agente/')) {
         expect(text, route).toMatch(/handleFinanzasAgente\(request,/)

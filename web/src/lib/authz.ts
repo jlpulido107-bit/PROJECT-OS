@@ -4,6 +4,7 @@ import { allowedEmails, isEmailAllowed, isPublicPath } from './access'
 import { ANTIGRAVITY_RUTA, antigravityLecturaHabilitada, esTokenDeAntigravity } from './antigravity-lectura'
 import { CALENDARIO_ICS_RUTA } from './calendario-ics-acceso'
 import { DIRECTOR_MKT_RUTA, directorMktLecturaHabilitada, esTokenDelDirectorMkt } from './director-mkt-lectura'
+import { esTokenDelPmParaAtascos, PM_ATASCOS_RUTA, pmLecturaAtascosHabilitada } from './pm-lectura-atascos'
 import { esTokenDeTiempos, TIEMPOS_AGENTE_RUTA } from './tiempos-agente'
 
 export type AuthDecision =
@@ -16,12 +17,14 @@ export type AuthDecision =
   | { action: 'agent' }
   /**
    * Token de Tiempos válido en /api/planificacion (ORD-POS-112), del Director de Marketing en /api/marketing/encargos
-   * (ORD-POS-170) o de Antigravity en /api/antigravity/encargos (ORD-POS-185), con un método distinto de GET.
+   * (ORD-POS-170), de Antigravity en /api/antigravity/encargos (ORD-POS-185) o del PM en
+   * /api/operaciones/ordenes/atascos (ORD-POS-241), con un método distinto de GET.
    */
   | { action: 'method-not-allowed' }
   /**
    * /api/marketing/encargos sin DIRECTOR_MKT_LECTURA=true (ORD-POS-170) o /api/antigravity/encargos sin
-   * ANTIGRAVITY_LECTURA=true (ORD-POS-185): la ruta no existe para nadie.
+   * ANTIGRAVITY_LECTURA=true (ORD-POS-185), o /api/operaciones/ordenes/atascos sin PM_LECTURA_ATASCOS=true (ORD-POS-241):
+   * la ruta no existe para nadie.
    */
   | { action: 'not-found' }
   | { action: 'unauthenticated' }
@@ -41,12 +44,21 @@ export async function decide(
     directorMktEnv?: NodeJS.ProcessEnv
     /** Entorno de Antigravity (bandera y hashes); por defecto process.env. */
     antigravityEnv?: NodeJS.ProcessEnv
+    /** Entorno de la lectura de atascos del PM (bandera y hash del PM); por defecto process.env. */
+    atascosEnv?: NodeJS.ProcessEnv
   } = {},
 ): Promise<AuthDecision> {
   if (isPublicPath(req.nextUrl.pathname)) return { action: 'public' }
   // ORD-POS-142 (escritura §11.3): única exención sin sesión, GET y la ruta exacta del calendario ICS. El proxy no valida
   // el secreto ni lee la hoja: la ruta responde 404 sin PLANIFICACION_ICS, sin token o con uno que no coincide.
   if (req.method === 'GET' && req.nextUrl.pathname === CALENDARIO_ICS_RUTA) return { action: 'public' }
+  // ORD-POS-241: antes que las rutas del PM, porque su PATCH /api/operaciones/ordenes/<id> también casa con «atascos».
+  // Sin PM_LECTURA_ATASCOS=true la ruta responde 404 a todos; con ella, el token del PM solo la alcanza con GET.
+  if (PM_ATASCOS_RUTA.test(req.nextUrl.pathname)) {
+    const atascosEnv = opts.atascosEnv ?? process.env
+    if (!pmLecturaAtascosHabilitada(atascosEnv)) return { action: 'not-found' }
+    if (await esTokenDelPmParaAtascos(req.headers, atascosEnv)) return req.method === 'GET' ? { action: 'agent' } : { action: 'method-not-allowed' }
+  }
   const pmHash = opts.agentTokenSha256 ?? process.env.PM_AGENT_TOKEN_SHA256
   if (await isAgentRequest(req, pmHash, AGENT_ROUTES)) return { action: 'agent' }
   const finanzasHash = opts.finanzasAgenteTokenSha256 ?? process.env.FINANZAS_AGENTE_TOKEN_SHA256

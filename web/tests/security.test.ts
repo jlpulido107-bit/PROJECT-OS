@@ -145,7 +145,12 @@ describe('garantías de seguridad del código', () => {
   })
 
   it('todas las rutas de escritura pasan por la guarda del servidor', () => {
-    const routes = sources.filter((s) => s.file.startsWith(path.join('app', 'api', 'operaciones')) && s.file.endsWith('route.ts'))
+    // ORD-POS-241: la lectura de atascos del PM es la única ruta de operaciones que no escribe; se comprueba aparte.
+    const atascos = path.join('app', 'api', 'operaciones', 'ordenes', 'atascos', 'route.ts')
+    const routes = sources.filter((s) => s.file.startsWith(path.join('app', 'api', 'operaciones')) && s.file.endsWith('route.ts') && s.file !== atascos)
+    const lectura = sources.find((s) => s.file === atascos)!.text
+    expect(lectura).toMatch(/export async function GET\(/)
+    expect(lectura).not.toMatch(/handleWrite|operationsService|@\/lib\/operations|export async function (POST|PUT|PATCH|DELETE)/)
     expect(routes.length).toBe(15) // ORD-POS-165: + ordenes/[id]/modelo-sesion; ORD-POS-139: + /api/operaciones/capacidad; ORD-POS-140: + /api/operaciones/plan-dia; ORD-POS-141: + escenarios y escenarios/archivar
     for (const { file, text } of routes) {
       expect(text, file).toMatch(/handleWrite\(request,/)

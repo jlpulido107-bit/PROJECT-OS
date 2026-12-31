@@ -307,6 +307,8 @@ export function buildDataset(raw: RawTabs, meta: { source: DataSource; fetchedAt
     prUrl: r.url('PR_URL'),
     notas: r.text('NOTAS'),
     actualizadoEn: r.date('ACTUALIZADO_EN'),
+    // ORD-POS-241: la hora de la misma celda, sin registrar otra incidencia (r.date ya avisa si no se reconoce).
+    actualizadoEnInstante: parseTimestamp(r.text('ACTUALIZADO_EN')).value,
   }))
 
   const supervision = mapTab('SUPERVISION', raw, tabs, log, (r, id) => ({

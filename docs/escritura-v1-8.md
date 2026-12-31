@@ -997,3 +997,65 @@ puede leerlo con `security find-generic-password`: por eso el token solo lee est
 el token, deshabilita su versión
 (`gcloud secrets versions disable <versión> --secret=project-os-antigravity-token-sha256`) después de quitarla del
 despliegue y bórralo del llavero de «taller»: `security delete-generic-password -s project-os-antigravity-token -a antigravity`.
+
+## 17. Lectura de órdenes atascadas por el PM (ORD-POS-241, POS-090)
+
+El parte diario pide al PM detectar atascos; uno es «24 h ENVIADA sin PR». Esta lectura se lo dice en lugar de
+deducirlo a mano. No escribe nada y no cambia qué puede hacer el token del PM en las rutas de siempre (§6).
+
+- **Ruta.** `GET /api/operaciones/ordenes/atascos`: JSON `{ atascos }`. Cada elemento lleva solo `ordenId`, `tipo`,
+  `horas` e `issueUrl` (solo `https://github.com/…`, por `urlGithub`; si no, `null`). Sin título, notas ni otro texto
+  libre de la hoja.
+- **Filtro** (`web/src/lib/pm-lectura-atascos.ts`, `ordenesAtascadas`). Órdenes de `ORDENES_CODEX` con `ORDEN_ID` en
+  formato `ORD-PRY-NNN`, `ESTADO` `ENVIADA`, `PR_URL` vacío y `ACTUALIZADO_EN` de hace más de 24 h: `tipo` `atascada`
+  y `horas` enteras hacia abajo. Si `ACTUALIZADO_EN` está vacío, no se reconoce o solo trae el día, sale con `tipo`
+  `sin fecha` y `horas` `null`: no se inventa una hora. Las de 24 h o menos, o con fecha futura, no salen. Orden: más
+  horas primero; las `sin fecha`, al final. Solo lee la hoja: nada de GitHub (CI, conflictos ni dictámenes).
+- **Bandera.** `PM_LECTURA_ATASCOS`: solo el valor exacto `true`. Sin ella, el proxy responde 404 a esa ruta con
+  cualquier token, método o sesión, antes de las rutas del PM (su `PATCH /api/operaciones/ordenes/<id>` también casaría
+  con «atascos»).
+- **Token.** El que el PM ya tiene (`PM_AGENT_TOKEN_SHA256`): sin token ni secreto nuevos. Encendida, el token del PM
+  sin cookie de sesión recibe 200 con `GET` y 405 (`Allow: GET`) con otro método; sin token, con el de otro agente o
+  con cookie, 401.
+- **Sin registro.** La ruta no escribe en la hoja ni en `AUDITORIA` y no importa nada de `web/src/lib/operations`.
+- **Humo remoto.** `scripts/smoke-remote.mjs` acepta 404 (apagada) o 401 (encendida), sin datos.
+
+### Activar (solo el propietario, con una DEC-POS aprobada)
+
+**Ningún agente ejecuta estos comandos**: ni exporta la variable ni despliega. Requiere una DEC-POS APROBADA en
+DECISIONES que dé esta lectura al PM; sin ella, no se enciende.
+
+Requisito previo: `web/deploy/cloudrun/render.mjs` y `deploy.sh` aún no conocen `PM_LECTURA_ATASCOS` (esta orden no
+podía tocarlos): con ellos tal como están, la variable no llega al YAML y la ruta sigue en 404. Hace falta antes una orden
+que la agregue como `ANTIGRAVITY_LECTURA` (solo `true`, conservada por `--desde-activa` y quitada con `--quitar`), y la
+imagen de esta orden desplegada. No necesita secreto: usa el `SECRET_VERSION_PM_AGENT` que ya está.
+
+Con eso, en Cloud Shell, con tu cuenta:
+
+```bash
+export PM_LECTURA_ATASCOS=true
+web/deploy/cloudrun/deploy.sh --desde-activa --dry-run   # debe listar «+ PM_LECTURA_ATASCOS» y ninguna otra variable nueva
+web/deploy/cloudrun/deploy.sh --desde-activa             # escribe «desplegar» para aplicar
+unset PM_LECTURA_ATASCOS
+```
+
+### Comprobar
+
+1. Sin token: `curl -sS -o /dev/null -w '%{http_code}\n' https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/operaciones/ordenes/atascos`
+   da `401` (apagada daba `404`). `node scripts/smoke-remote.mjs --url "$SERVICE_URL"`, todo en OK.
+2. Desde POS · PM (el proxy de su entorno pone el token en `/api/operaciones/`; sin cabecera `Authorization`):
+
+   ```bash
+   curl -sS --max-time 60 -w '\nHTTP %{http_code}\n' \
+     "https://project-os-dashboard-235975889400.northamerica-south1.run.app/api/operaciones/ordenes/atascos"
+   ```
+
+   Da `HTTP 200` con `atascos`, cada uno con solo `ordenId`, `tipo`, `horas` e `issueUrl`. El mismo comando con
+   `-X POST` da `405`.
+3. En /ordenes, una orden con `PM_LECTURA_ATASCOS` en la columna BANDERA la muestra como «Lectura de órdenes atascadas
+   por el PM», encendida.
+
+### Revertir
+
+`web/deploy/cloudrun/deploy.sh --desde-activa --quitar PM_LECTURA_ATASCOS`. La ruta vuelve a 404 para todos y el PM
+vuelve a deducir los atascos a mano. No hay token que revocar: el del PM sigue igual en sus rutas.

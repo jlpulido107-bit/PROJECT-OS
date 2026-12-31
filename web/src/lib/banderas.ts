@@ -9,6 +9,7 @@ import { ecoPipelineWriteMode } from './radaros/pipeline-escritura-config'
 import { tiemposAgenteHabilitado } from './tiempos-agente'
 import { directorMktLecturaHabilitada } from './director-mkt-lectura'
 import { antigravityLecturaHabilitada } from './antigravity-lectura'
+import { pmLecturaAtascosHabilitada } from './pm-lectura-atascos'
 import { calendarioIcsTokenHash } from './calendario-ics-acceso'
 
 /**
@@ -32,6 +33,7 @@ export const BANDERAS: Readonly<Record<string, Bandera>> = {
   TIEMPOS_AGENTE: { nombre: 'Agente de Tiempos (lectura de /api/planificacion)', encendida: tiemposAgenteHabilitado },
   DIRECTOR_MKT_LECTURA: { nombre: 'Lectura de encargos por el Director de Marketing', encendida: directorMktLecturaHabilitada },
   ANTIGRAVITY_LECTURA: { nombre: 'Lectura de encargos por Antigravity', encendida: antigravityLecturaHabilitada },
+  PM_LECTURA_ATASCOS: { nombre: 'Lectura de órdenes atascadas por el PM', encendida: pmLecturaAtascosHabilitada },
   FINANZAS_AGENTE_MODE: { nombre: 'Agente de finanzas (registro de cortes)', encendida: (env) => finanzasAgenteMode(env) === 'sheets' },
   ECO_PIPELINE_WRITE_MODE: { nombre: 'Escritura del pipeline de /eco', encendida: (env) => ecoPipelineWriteMode(env) === 'sheets' },
   ECO_IDEAS_ALTA: { nombre: 'Alta de ideas en RADAROS por el PM', encendida: ecoIdeasAltaHabilitada },
