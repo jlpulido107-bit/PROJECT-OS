@@ -187,6 +187,26 @@ describe('Lista: tarea → órdenes', () => {
     expect(html).toContain('href="https://github.com/o/r/pull/9"')
   })
 
+  it('PR_URL pasa por urlGithub: solo https://github.com/… se enlaza (ORD-POS-239)', () => {
+    const malos = ['javascript:alert(1)', 'http://github.com/o/r/pull/1', 'https://github.com.evil.test/o/r/pull/1']
+    const d2 = ds({
+      TAREAS: [tarea('T1')],
+      ORDENES_CODEX: [
+        orden('ORD-ECO-1', 'T1', { PR_URL: 'https://github.com/o/r/pull/1' }),
+        ...malos.map((u, i) => orden(`ORD-ECO-${i + 2}`, 'T1', { PR_URL: u })),
+      ],
+    })
+    const l = listaProyecto('ECO', d2.tareas, d2.ordenes, d2.hitos, {})
+    expect(l.filas[0]!.ordenes.map((o) => [o.id, o.prUrl])).toEqual([
+      ['ORD-ECO-1', 'https://github.com/o/r/pull/1'], ['ORD-ECO-2', null], ['ORD-ECO-3', null], ['ORD-ECO-4', null],
+    ])
+    const html = renderToStaticMarkup(createElement(ListaTareas, { filas: l.filas }))
+    expect(html.match(/Ver PR/g)).toHaveLength(1)
+    expect(html.match(/Sin PR/g)).toHaveLength(3)
+    expect(html).toContain('href="https://github.com/o/r/pull/1"')
+    for (const u of malos) expect(html).not.toContain(u)
+  })
+
   it('el botón lleva aria-expanded y aria-controls (componente con estado)', () => {
     const src = readFileSync(path.join(__dirname, '..', 'src', 'components', 'proyecto', 'lista-tareas.tsx'), 'utf8')
     expect(src).toMatch(/aria-expanded=\{visible\} aria-controls=\{subId\}/)
