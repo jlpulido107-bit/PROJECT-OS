@@ -2,6 +2,7 @@ import { filterTasks, parseTaskFilters, sortTasks } from './aggregate'
 import { addDays } from './dates'
 import { WRITABLE_TASK_STATES, CLOSING_TASK_STATES } from './operations/constants'
 import { CLOSED_TASK_STATES, COMPLETED_STATE } from './schema'
+import { urlGithub } from './estado'
 import type { Hito, Orden, Tarea } from './types'
 
 /**
@@ -182,7 +183,7 @@ export function listaProyecto(
     hitoId: t.hitoId,
     hitoNombre: t.hitoId ? nombreHito.get(t.hitoId) ?? null : null,
     fechaLimite: t.fechaLimite,
-    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: o.prUrl })),
+    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: urlGithub(o.prUrl) })),
   }))
   const ordenesSinTarea = ordenes.filter((o) => o.proyectoId === proyectoId && !(o.tareaId !== null && ids.has(o.tareaId))).length
   return { filas, total: delProyecto.length, ordenesSinTarea }
