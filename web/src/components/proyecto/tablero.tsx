@@ -100,7 +100,8 @@ function Tarjeta({ t }: { t: TarjetaTablero }) {
               <li key={o.id}>
                 <span className={`mono ${styles.id}`}>{o.id}</span> <Text value={o.nombre} empty="Sin título" />{' '}
                 <StateBadge code={o.estado} />
-                {o.prUrl ? <> <ExternalLink href={o.prUrl}>Ver PR</ExternalLink></> : null}
+                {o.prUrl ? <> <ExternalLink href={o.prUrl}>Ver PR</ExternalLink></>
+                  : o.issueUrl ? <> <ExternalLink href={o.issueUrl}>Ver issue</ExternalLink></> : null}
               </li>
             ))}
           </ul>

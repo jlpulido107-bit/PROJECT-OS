@@ -2,6 +2,7 @@ import { filterTasks, parseTaskFilters, sortTasks } from './aggregate'
 import { addDays } from './dates'
 import { WRITABLE_TASK_STATES, CLOSING_TASK_STATES } from './operations/constants'
 import { CLOSED_TASK_STATES, COMPLETED_STATE } from './schema'
+import { urlGithub } from './estado'
 import type { Hito, Orden, Tarea } from './types'
 
 /**
@@ -130,6 +131,8 @@ export interface OrdenFila {
   estado: string | null
   riesgo: string | null
   prUrl: string | null
+  /** ISSUE_URL validado con urlGithub, solo si la orden no tiene un PR_URL válido (ORD-POS-240); si no, null. */
+  issueUrl: string | null
 }
 
 export interface TareaFila {
@@ -151,6 +154,13 @@ export interface Lista {
   /** Órdenes del proyecto cuya TAREA_ID no es una tarea de este proyecto. */
   ordenesSinTarea: number
 }
+
+/**
+ * Enlace al issue de una orden que aún no tiene PR (ORD-POS-240): ISSUE_URL pasa por urlGithub y solo cuenta si
+ * PR_URL no es una URL válida de GitHub. Con PR válido, o sin issue válido, null.
+ */
+export const issueSinPr = (o: Pick<Orden, 'issueUrl' | 'prUrl'>): string | null =>
+  urlGithub(o.prUrl) ? null : urlGithub(o.issueUrl)
 
 /** Órdenes agrupadas por TAREA_ID, cada grupo por ORDEN_ID (orden natural). Las órdenes sin TAREA_ID no entran. */
 export function ordenesPorTarea(ordenes: Orden[]): Map<string, Orden[]> {
@@ -182,7 +192,7 @@ export function listaProyecto(
     hitoId: t.hitoId,
     hitoNombre: t.hitoId ? nombreHito.get(t.hitoId) ?? null : null,
     fechaLimite: t.fechaLimite,
-    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: o.prUrl })),
+    ordenes: (grupos.get(t.id) ?? []).map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, riesgo: o.riesgo, prUrl: o.prUrl, issueUrl: issueSinPr(o) })),
   }))
   const ordenesSinTarea = ordenes.filter((o) => o.proyectoId === proyectoId && !(o.tareaId !== null && ids.has(o.tareaId))).length
   return { filas, total: delProyecto.length, ordenesSinTarea }

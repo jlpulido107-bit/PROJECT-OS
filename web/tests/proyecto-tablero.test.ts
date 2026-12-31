@@ -319,6 +319,44 @@ describe('render accesible', () => {
   })
 })
 
+describe('«Ver issue» en las tarjetas (ORD-POS-240)', () => {
+  it('con issue y sin PR, con los dos, sin ninguno y con issue inválido', () => {
+    const issue = 'https://github.com/o/r/issues/462'
+    const t = tableroProyecto('ECO', ds({
+      TAREAS: [tarea('T1')],
+      ORDENES_CODEX: [
+        orden('ORD-ECO-1', 'T1', { ISSUE_URL: issue }),
+        orden('ORD-ECO-2', 'T1', { ESTADO: 'PR_ABIERTO', ISSUE_URL: 'https://github.com/o/r/issues/2', PR_URL: 'https://github.com/o/r/pull/3' }),
+        orden('ORD-ECO-3', 'T1'),
+        orden('ORD-ECO-4', 'T1', { ISSUE_URL: 'https://example.com/o/r/issues/4' }),
+      ],
+    }), HOY)
+    const tarjeta = t.columnas.flatMap((c) => c.tarjetas).find((x) => x.id === 'T1')!
+    if (tarjeta.tipo !== 'tarea') throw new Error('se esperaba una tarjeta de tarea')
+    expect(tarjeta.ordenes.map((o) => [o.id, o.prUrl, o.issueUrl])).toEqual([
+      ['ORD-ECO-1', null, issue],
+      ['ORD-ECO-2', 'https://github.com/o/r/pull/3', null],
+      ['ORD-ECO-3', null, null],
+      ['ORD-ECO-4', null, null],
+    ])
+    const html = renderToStaticMarkup(createElement(Tablero, { columnas: t.columnas, enlaceListo: '/x', todasListo: false }))
+    const items = html.split('<li>').slice(1).map((x) => x.split('</li>')[0]!).filter((x) => /ORD-ECO-\d/.test(x))
+    expect(items).toHaveLength(4)
+    expect(items[0]).toContain(`href="${issue}"`)
+    expect(items[0]).toContain('Ver issue')
+    expect(items[0]).toMatch(/target="_blank"/)
+    expect(items[1]).toContain('Ver PR')
+    expect(items[1]).not.toContain('Ver issue')
+    expect(items[1]).not.toContain('issues/2')
+    for (const i of [2, 3]) {
+      expect(items[i]).not.toContain('Ver issue')
+      expect(items[i]).not.toContain('Ver PR')
+      expect(items[i]).not.toContain('<a ')
+    }
+    expect(items[3]).not.toContain('example.com')
+  })
+})
+
 describe('página', () => {
   it('con los datos de prueba, /proyectos/ECO?vista=tablero pinta la pestaña activa y el tablero', async () => {
     estado.data = buildDataset(buildFixtureTabs(HOY), { source: 'fixtures', fetchedAt: 0 })

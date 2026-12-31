@@ -3,7 +3,7 @@ import { addDays } from './dates'
 import { urlGithub } from './estado'
 import { esDelPropietario } from './inicio'
 import { ESTADOS_ORDEN, estadoOrden, SIGUIENTE_PASO, vistaOrden } from './ordenes'
-import { ordenesPorTarea } from './proyecto-espacio'
+import { issueSinPr, ordenesPorTarea } from './proyecto-espacio'
 import type { Dataset, Decision, Orden, Tarea } from './types'
 
 /**
@@ -101,7 +101,7 @@ export function estadoMasAtrasado(ordenes: Orden[]): string | null {
   return lista.reduce((a, b) => (ESTADOS_ORDEN.indexOf(b) < ESTADOS_ORDEN.indexOf(a) ? b : a))
 }
 
-export interface OrdenTarjeta { id: string; nombre: string | null; estado: string | null; prUrl: string | null }
+export interface OrdenTarjeta { id: string; nombre: string | null; estado: string | null; prUrl: string | null; issueUrl: string | null }
 
 export type TarjetaTablero =
   | {
@@ -179,7 +179,7 @@ export function tableroProyecto(proyectoId: string, ds: Fuentes, hoy: string, to
       prioridad: t.prioridad,
       responsable: t.responsable,
       hito: t.hitoId ? { id: t.hitoId, nombre: nombreHito.get(t.hitoId) ?? null } : null,
-      ordenes: ordenes.map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, prUrl: urlGithub(o.prUrl) })),
+      ordenes: ordenes.map((o) => ({ id: o.id, nombre: o.titulo, estado: o.estado, prUrl: urlGithub(o.prUrl), issueUrl: issueSinPr(o) })),
       estadoAtrasado: estadoMasAtrasado(ordenes),
       acciones,
     })
